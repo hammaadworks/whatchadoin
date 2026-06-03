@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlmodel import Session, select
 from app.core.auth import verify_admin_token
-from app.database import get_session
-from app.models import SystemConfig
+from app.database import SessionDep
+from app.models.config import SystemConfig
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -14,9 +14,9 @@ async def verify_admin(token: str = Depends(verify_admin_token)):
 
 @router.post("/token")
 async def change_admin_token(
+    session: SessionDep,
     new_token: str = Body(..., embed=True),
     token: str = Depends(verify_admin_token),
-    session: Session = Depends(get_session)
 ):
     """Admin endpoint to update the authentication token."""
     statement = select(SystemConfig).where(SystemConfig.key == "admin_token")

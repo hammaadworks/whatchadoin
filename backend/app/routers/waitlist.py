@@ -1,56 +1,40 @@
-from typing import List, Optional
+from typing import List
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlmodel import Session, select
-from app.database import get_session
-from app.models import WaitlistEntry, WaitlistCreate
+from fastapi import APIRouter, Query, Depends
+
+from app.database import SessionDep
+from app.schemas.saas import WaitlistCreate, WaitlistRead
+from app.services.saas_service import SaasService
 from app.core.auth import verify_admin_token
 
 router = APIRouter(prefix="/waitlist", tags=["Waitlist"])
 
-@router.post("/signup", response_model=WaitlistEntry)
-def signup(entry: WaitlistCreate, session: Session = Depends(get_session)):
+@router.post("/signup", response_model=WaitlistRead)
+def signup(entry: WaitlistCreate, session: SessionDep):
     """Add a new lead to the waitlist."""
-    # Check if already exists
-    statement = select(WaitlistEntry).where(WaitlistEntry.email == entry.email)
-    existing = session.exec(statement).first()
-    if existing:
-        return existing
-    
-    db_entry = WaitlistEntry.from_orm(entry)
-    session.add(db_entry)
-    session.commit()
-    session.refresh(db_entry)
-    return db_entry
+    return SaasService.signup_waitlist(session, entry)
 
 @router.get("/count")
-def get_waitlist_count(session: Session = Depends(get_session)):
+def get_waitlist_count(session: SessionDep):
     """Return total number of signups for social proof."""
-    statement = select(WaitlistEntry)
-    results = session.exec(statement).all()
-    return {"count": len(results)}
+    return {"count": SaasService.get_waitlist_count(session)}
 
-@router.get("/", response_model=List[WaitlistEntry])
+@router.get("/", response_model=List[WaitlistRead])
 def get_all_leads(
+    session: SessionDep,
     offset: int = 0,
     limit: int = Query(default=100, lte=100),
-    session: Session = Depends(get_session),
     admin_token: str = Depends(verify_admin_token)
 ):
     """Admin endpoint to list all leads."""
-    statement = select(WaitlistEntry).offset(offset).limit(limit)
-    return session.exec(statement).all()
+    return SaasService.list_waitlist(session, offset, limit)
 
 @router.delete("/{lead_id}")
 def delete_lead(
     lead_id: uuid.UUID, 
-    session: Session = Depends(get_session),
+    session: SessionDep,
     admin_token: str = Depends(verify_admin_token)
 ):
     """Admin endpoint to delete a lead from the waitlist."""
-    db_entry = session.get(WaitlistEntry, lead_id)
-    if not db_entry:
-        raise HTTPException(status_code=404, detail="Lead not found")
-    session.delete(db_entry)
-    session.commit()
+    SaasService.delete_waitlist_entry(session, lead_id)
     return {"ok": True}

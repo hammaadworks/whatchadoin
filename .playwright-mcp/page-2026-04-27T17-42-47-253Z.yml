@@ -1,0 +1,98 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e293] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=e294]:
+      - img [ref=e295]
+    - generic [ref=e298]:
+      - button "Open issues overlay" [ref=e299]:
+        - generic [ref=e300]:
+          - generic [ref=e301]: "1"
+          - generic [ref=e302]: "2"
+        - generic [ref=e303]:
+          - text: Issue
+          - generic [ref=e304]: s
+      - button "Collapse issues badge" [ref=e305]:
+        - img [ref=e306]
+  - alert [ref=e288]
+  - generic [ref=e308]:
+    - banner:
+      - generic [ref=e309]:
+        - generic [ref=e311]:
+          - generic [ref=e312]:
+            - generic [ref=e313] [cursor=pointer]:
+              - img "Habit Bank Logo" [ref=e315]
+              - generic [ref=e316]: HabitBank
+            - generic [ref=e318]: STABLE_NODE
+          - paragraph [ref=e319]:
+            - text: "SYSTEM_PRTCL:"
+            - generic [ref=e321]: DASHBOARD
+        - generic [ref=e322]:
+          - button "Initialize_New" [ref=e323]:
+            - img [ref=e324]
+            - text: Initialize_New
+          - generic [ref=e325]:
+            - button "Toggle Theme" [ref=e326]:
+              - img [ref=e328]
+            - generic [ref=e331] [cursor=pointer]:
+              - generic [ref=e333]: HA
+              - generic [ref=e334]:
+                - generic [ref=e335]: Active_Node
+                - generic [ref=e336]: hammaad
+    - complementary [ref=e337]:
+      - generic [ref=e338]:
+        - generic [ref=e340] [cursor=pointer]:
+          - img "Habit Bank Logo" [ref=e342]
+          - generic [ref=e343]: HabitBank
+        - button [ref=e344]:
+          - img [ref=e345]
+      - navigation [ref=e346]:
+        - button "Dashboard" [ref=e347]:
+          - img [ref=e348]
+          - generic [ref=e351]: Dashboard
+        - button "Analytics" [ref=e352]:
+          - img [ref=e353]
+          - generic [ref=e356]: Analytics
+        - button "AI Assistant" [ref=e357]:
+          - img [ref=e358]
+          - generic [ref=e361]: AI Assistant
+        - button "Settings" [ref=e362]:
+          - img [ref=e363]
+          - generic [ref=e366]: Settings
+      - generic [ref=e367]:
+        - link "GitHub" [ref=e368] [cursor=pointer]:
+          - /url: https://github.com/hammaadworks/habit_bank
+          - img [ref=e369]
+          - generic [ref=e371]: GitHub
+        - button "Feedback" [ref=e372]:
+          - img [ref=e373]
+          - generic [ref=e375]: Feedback
+        - button "Logout" [ref=e376]:
+          - img [ref=e377]
+          - generic [ref=e380]: Logout
+    - main [ref=e382]:
+      - generic [ref=e384]:
+        - generic [ref=e385]:
+          - img [ref=e388]
+          - generic [ref=e391]:
+            - paragraph [ref=e392]: "\"Excellence is not an act, but a habit.\""
+            - generic [ref=e395]: Identity Throughput // V1.0
+        - generic [ref=e398]:
+          - generic [ref=e399]:
+            - paragraph [ref=e400]: © 2026 Habit_Bank_Organization // All_Rights_Reserved
+            - generic [ref=e401]:
+              - generic [ref=e402]:
+                - img [ref=e403]
+                - text: Secure_Protocol_v2.0.4
+              - generic [ref=e407]: Operational_Node
+          - generic [ref=e409]:
+            - link [ref=e410] [cursor=pointer]:
+              - /url: "#"
+              - img [ref=e411]
+            - link [ref=e414] [cursor=pointer]:
+              - /url: "#"
+              - img [ref=e415]
+            - link [ref=e418] [cursor=pointer]:
+              - /url: "#"
+              - img [ref=e419]
+          - generic [ref=e421]:
+            - paragraph [ref=e422]: "Build: 2026.04.11_STABLE"
+            - paragraph [ref=e423]: Temporal_Identity_Ledger

@@ -1,52 +1,25 @@
 from typing import List
-import uuid
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, select
-from app.database import get_session
-from app.models import Feedback, FeedbackCreate, FeedbackRead, User
+from fastapi import APIRouter, Depends
+
+from app.database import SessionDep
+from app.schemas.saas import FeedbackCreate, FeedbackRead
+from app.services.saas_service import SaasService
 from app.core.auth import verify_admin_token
 
-router = APIRouter(prefix="/feedback", tags=["Feedback"])
+router = APIRouter(prefix="/feedback", tags=["feedback"])
+
+@router.post("/", response_model=FeedbackRead)
+def submit_feedback(feedback: FeedbackCreate, session: SessionDep):
+    """Allows a user to submit feedback."""
+    db_feedback = SaasService.create_feedback(session, feedback)
+    # We need to return FeedbackRead, so we fetch it again via service to get username
+    feedbacks = SaasService.list_feedback(session)
+    return next(f for f in feedbacks if f.id == db_feedback.id)
 
 @router.get("/", response_model=List[FeedbackRead])
-def list_feedback(
-    session: Session = Depends(get_session),
+def get_all_feedback(
+    session: SessionDep,
     admin_token: str = Depends(verify_admin_token)
 ):
-    """List all feedback (Admin endpoint)."""
-    statement = select(Feedback, User.username).join(User)
-    results = session.exec(statement).all()
-    
-    # Map results to FeedbackRead schema
-    return [
-        FeedbackRead(
-            id=f.id,
-            user_id=f.user_id,
-            user_username=username,
-            content=f.content,
-            created_at=f.created_at
-        ) for f, username in results
-    ]
-
-@router.post("/", response_model=Feedback)
-def create_feedback(entry: FeedbackCreate, session: Session = Depends(get_session)):
-    """User endpoint to submit feedback."""
-    db_entry = Feedback.from_orm(entry)
-    session.add(db_entry)
-    session.commit()
-    session.refresh(db_entry)
-    return db_entry
-
-@router.delete("/{feedback_id}")
-def delete_feedback(
-    feedback_id: uuid.UUID, 
-    session: Session = Depends(get_session),
-    admin_token: str = Depends(verify_admin_token)
-):
-    """Admin endpoint to delete feedback."""
-    db_entry = session.get(Feedback, feedback_id)
-    if not db_entry:
-        raise HTTPException(status_code=404, detail="Feedback not found")
-    session.delete(db_entry)
-    session.commit()
-    return {"ok": True}
+    """Admin endpoint to retrieve all feedback with user details."""
+    return SaasService.list_feedback(session)

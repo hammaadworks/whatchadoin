@@ -1,3 +1,14 @@
+This will be an Obsidian Plugin!
+we'll combine the best aspects and designs of
+whatcha-doin and habit_bank to unleash the best
+productivity engine ever on obsidian or web too?
+
+# Merger Alert
+
+> whatcha-do.in and habit bank will soon be merged
+> into an obsidian plugin and a web view
+
+
 <div align="center">
   <br />
   <picture>

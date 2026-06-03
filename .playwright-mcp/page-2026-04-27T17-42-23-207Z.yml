@@ -1,0 +1,250 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - navigation [ref=e3]:
+      - generic [ref=e4]:
+        - img [ref=e6]
+        - generic [ref=e10]: Habit_Bank
+      - generic [ref=e11]:
+        - link "Protocol" [ref=e12] [cursor=pointer]:
+          - /url: "#features"
+        - link "ROI_Calc" [ref=e13] [cursor=pointer]:
+          - /url: "#calculator"
+        - link "Nodes" [ref=e14] [cursor=pointer]:
+          - /url: "#pricing"
+      - link "Access_Terminal" [ref=e16] [cursor=pointer]:
+        - /url: /dashboard/
+    - generic [ref=e19]:
+      - generic [ref=e20]:
+        - img [ref=e21]
+        - text: Protocol_V2.0_Live
+      - heading "Bankrupt your habits. Master your time." [level=1] [ref=e23]:
+        - text: Bankrupt your habits.
+        - text: Master your time.
+      - paragraph [ref=e24]: Stop tracking streaks. Start managing your temporal debt. Habit Bank is the world's first financial ledger for your identity.
+      - generic [ref=e25]:
+        - textbox "ENTER_IDENTITY_EMAIL" [ref=e27]
+        - button "JOIN_WAITLIST" [ref=e28]:
+          - text: JOIN_WAITLIST
+          - img [ref=e29]
+      - generic [ref=e31]:
+        - link "ENTER_THE_BANK" [ref=e32] [cursor=pointer]:
+          - /url: /dashboard/
+          - text: ENTER_THE_BANK
+          - img [ref=e33]
+        - link "WATCH_LIVE_BUILD" [ref=e35] [cursor=pointer]:
+          - /url: https://www.youtube.com/watch?v=dTBmzfqOz_U&list=PLakFdD-pYBdzU5o4QDx40LGmP4a78YzXb&index=1
+          - text: WATCH_LIVE_BUILD
+          - img [ref=e36]
+    - generic [ref=e39]:
+      - generic [ref=e40]:
+        - generic [ref=e41]:
+          - heading "The Cost of Insolvency" [level=2] [ref=e42]
+          - paragraph [ref=e43]: Streak trackers lie to you. Every missed day is a withdrawal from your future identity. See exactly how much time you're losing to the void.
+        - generic [ref=e44]:
+          - generic [ref=e45]:
+            - generic [ref=e46]:
+              - generic [ref=e47]: Daily_Habit_Goal (Mins)
+              - generic [ref=e48]: 60m
+            - slider [ref=e49] [cursor=pointer]: "60"
+          - generic [ref=e50]:
+            - generic [ref=e51]:
+              - generic [ref=e52]: Miss_Rate (Days/Week)
+              - generic [ref=e53]: 2d
+            - slider [ref=e54] [cursor=pointer]: "2"
+      - generic [ref=e57]:
+        - generic [ref=e58]:
+          - paragraph [ref=e59]: 10_Year_Projection
+          - heading "-1040h" [level=3] [ref=e60]
+        - generic [ref=e61]:
+          - generic [ref=e62]:
+            - paragraph [ref=e63]: Total_Days_Lost
+            - paragraph [ref=e64]: 43 Days
+          - generic [ref=e65]:
+            - paragraph [ref=e66]: Temporal_Deficit
+            - paragraph [ref=e67]: Critical
+        - button "STOP_THE_BLEEDING" [ref=e68]
+    - generic [ref=e69]:
+      - generic [ref=e70]:
+        - heading "The New Standard." [level=2] [ref=e71]
+        - paragraph [ref=e72]: SOLVENT vs. BANKRUPT
+      - generic [ref=e73]:
+        - generic [ref=e75]: Legacy_Trackers
+        - generic [ref=e76]: Habit_Bank_Pro
+        - generic [ref=e77]:
+          - generic [ref=e78]: Missing a Day
+          - generic [ref=e79]: Resets Streak to Zero
+          - generic [ref=e80]: Accrues Time Debt (Payable)
+        - generic [ref=e81]:
+          - generic [ref=e82]: Doing Extra
+          - generic [ref=e83]: No reward
+          - generic [ref=e84]: Banks Future Buffer
+        - generic [ref=e85]:
+          - generic [ref=e86]: Prioritization
+          - generic [ref=e87]: Random / Alphabetical
+          - generic [ref=e88]: Dynamic Debt Sorting
+        - generic [ref=e89]:
+          - generic [ref=e90]: Metrics
+          - generic [ref=e91]: Binary Yes/No
+          - generic [ref=e92]: Universal Time Ledger
+        - generic [ref=e93]:
+          - generic [ref=e94]: Psychology
+          - generic [ref=e95]: Fear of failure
+          - generic [ref=e96]: Financial Discipline
+    - generic [ref=e98]:
+      - generic [ref=e99]:
+        - generic [ref=e100]:
+          - paragraph [ref=e101]: Identity_Verification
+          - heading "The Wall of Solvency." [level=2] [ref=e102]:
+            - text: The Wall of
+            - text: Solvency.
+        - generic [ref=e103]:
+          - generic [ref=e104]:
+            - generic [ref=e105]: HB
+            - generic [ref=e106]: HB
+            - generic [ref=e107]: HB
+            - generic [ref=e108]: HB
+          - generic [ref=e109]:
+            - generic [ref=e110]:
+              - img [ref=e111]
+              - generic [ref=e113]: 4.9/5
+            - paragraph [ref=e114]: Trusted by 2,000+ Identities
+      - generic [ref=e115]:
+        - generic [ref=e116]:
+          - generic [ref=e117]:
+            - img [ref=e118]
+            - img [ref=e120]
+            - img [ref=e122]
+            - img [ref=e124]
+            - img [ref=e126]
+          - paragraph [ref=e128]: "\"Habit Bank fixed my relationship with productivity. I no longer fear missing a day because I can pay it back.\""
+          - generic [ref=e129]:
+            - generic [ref=e130]: SC
+            - generic [ref=e131]:
+              - paragraph [ref=e132]: Sarah Chen
+              - paragraph [ref=e133]: System Architect
+        - generic [ref=e134]:
+          - generic [ref=e135]:
+            - img [ref=e136]
+            - img [ref=e138]
+            - img [ref=e140]
+            - img [ref=e142]
+            - img [ref=e144]
+          - paragraph [ref=e146]: "\"The only tracker that respects the laws of physics. Time is currency, and this is the best wallet for it.\""
+          - generic [ref=e147]:
+            - generic [ref=e148]: MT
+            - generic [ref=e149]:
+              - paragraph [ref=e150]: Marcus Thorne
+              - paragraph [ref=e151]: Founder @ PeakFlow
+        - generic [ref=e152]:
+          - generic [ref=e153]:
+            - img [ref=e154]
+            - img [ref=e156]
+            - img [ref=e158]
+            - img [ref=e160]
+            - img [ref=e162]
+          - paragraph [ref=e164]: "\"The level of detail in the temporal ledger is insane. It's like having a financial auditor for your daily routine.\""
+          - generic [ref=e165]:
+            - generic [ref=e166]: ER
+            - generic [ref=e167]:
+              - paragraph [ref=e168]: Elena Rodriguez
+              - paragraph [ref=e169]: Product Designer
+    - generic [ref=e170]:
+      - generic [ref=e171]:
+        - heading "Access Tiers." [level=2] [ref=e172]
+        - paragraph [ref=e173]: SELECT_YOUR_CAPACITY
+      - generic [ref=e174]:
+        - generic [ref=e175]:
+          - generic [ref=e176]:
+            - paragraph [ref=e177]: FREE_NODE
+            - generic [ref=e178]:
+              - generic [ref=e179]: $0
+              - generic [ref=e180]: / NODE_CYCLE
+          - list [ref=e181]:
+            - listitem [ref=e182]:
+              - img [ref=e184]
+              - text: 3 Active Habits
+            - listitem [ref=e187]:
+              - img [ref=e189]
+              - text: Standard Ledger
+            - listitem [ref=e192]:
+              - img [ref=e194]
+              - text: Basic Analytics
+          - button "INITIALIZE" [ref=e197]
+        - generic [ref=e198]:
+          - generic [ref=e199]: MOST_SOLVENT_NODE
+          - generic [ref=e200]:
+            - paragraph [ref=e201]: IDENTITY_PRO
+            - generic [ref=e202]:
+              - generic [ref=e203]: $12
+              - generic [ref=e204]: / NODE_CYCLE
+          - list [ref=e205]:
+            - listitem [ref=e206]:
+              - img [ref=e208]
+              - text: Unlimited Habits
+            - listitem [ref=e211]:
+              - img [ref=e213]
+              - text: Time Travel Engine
+            - listitem [ref=e216]:
+              - img [ref=e218]
+              - text: Deep Logging Access
+            - listitem [ref=e221]:
+              - img [ref=e223]
+              - text: Priority Queue
+          - button "ASCEND_NOW" [ref=e226]
+        - generic [ref=e227]:
+          - generic [ref=e228]:
+            - paragraph [ref=e229]: ENTERPRISE
+            - generic [ref=e231]: CUSTOM
+          - list [ref=e232]:
+            - listitem [ref=e233]:
+              - img [ref=e235]
+              - text: API Access
+            - listitem [ref=e238]:
+              - img [ref=e240]
+              - text: Biometric Sync
+            - listitem [ref=e243]:
+              - img [ref=e245]
+              - text: Dedicated Auditor
+            - listitem [ref=e248]:
+              - img [ref=e250]
+              - text: Team Analytics
+          - button "CONTACT_SYSTEM" [ref=e253]
+    - contentinfo [ref=e254]:
+      - generic [ref=e255]:
+        - generic [ref=e256]:
+          - generic [ref=e257]:
+            - img [ref=e259]
+            - generic [ref=e263]: Habit_Bank
+          - paragraph [ref=e264]: Building the next generation of temporal asset management. Your time is your most valuable capital.
+        - generic [ref=e265]:
+          - heading "Protocol" [level=4] [ref=e266]
+          - list [ref=e267]:
+            - listitem [ref=e268]:
+              - link "Ledger_Engine" [ref=e269] [cursor=pointer]:
+                - /url: "#"
+            - listitem [ref=e270]:
+              - link "Waterfall_Allocation" [ref=e271] [cursor=pointer]:
+                - /url: "#"
+            - listitem [ref=e272]:
+              - link "API_Docs" [ref=e273] [cursor=pointer]:
+                - /url: "#"
+        - generic [ref=e274]:
+          - heading "Social" [level=4] [ref=e275]
+          - list [ref=e276]:
+            - listitem [ref=e277]:
+              - link "X / Twitter" [ref=e278] [cursor=pointer]:
+                - /url: "#"
+            - listitem [ref=e279]:
+              - link "GitHub" [ref=e280] [cursor=pointer]:
+                - /url: "#"
+            - listitem [ref=e281]:
+              - link "YouTube_Live" [ref=e282] [cursor=pointer]:
+                - /url: "#"
+      - generic [ref=e283]:
+        - paragraph [ref=e284]: © 2026 HABIT_BANK_OPERATIONS // ALL_RIGHTS_RESERVED
+        - generic [ref=e285]:
+          - link "Privacy_Policy" [ref=e286] [cursor=pointer]:
+            - /url: "#"
+          - link "Terms_of_Service" [ref=e287] [cursor=pointer]:
+            - /url: "#"
+  - alert [ref=e288]

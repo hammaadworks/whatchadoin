@@ -9,7 +9,8 @@ export function TimezoneSetting({ user, onUpdate }: { user: User, onUpdate: () =
   const [localVal, setLocalVal] = useState(formatTimezoneOffset(user.timezone_offset || 0));
 
   useEffect(() => {
-    setLocalVal(formatTimezoneOffset(user.timezone_offset || 0));
+    const formatted = formatTimezoneOffset(user.timezone_offset || 0);
+    setLocalVal(formatted);
   }, [user.timezone_offset]);
 
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { User as UserIcon, Plus, LogOut, ArrowRight, ShieldCheck } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { fetchApi } from "@/lib/api";
@@ -23,7 +23,7 @@ export function UserSelector({
   const [newUsername, setNewUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       const data = await fetchApi("/users/");
       setUsers(data);
@@ -32,11 +32,11 @@ export function UserSelector({
       console.error("Failed to fetch users:", err);
       setError("Connect to Secure_Node failed. Verify backend status.");
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchUsers();
-  }, []);
+  }, [fetchUsers]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { ShieldCheck, Globe, Mail, MessageSquare, Quote } from "lucide-react";
 
@@ -13,7 +14,11 @@ const QUOTES = [
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
-  const quote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+  const [quote, setQuote] = useState(QUOTES[0]);
+
+  useEffect(() => {
+    setQuote(QUOTES[Math.floor(Math.random() * QUOTES.length)]);
+  }, []);
 
   return (
     <div className="w-full space-y-16 sm:space-y-24 mt-20 sm:mt-32">
@@ -32,7 +37,7 @@ export function Footer() {
             transition={{ duration: 0.8, ease: [0.23, 1, 0.32, 1] }}
             className="text-2xl sm:text-4xl md:text-5xl font-black font-heading tracking-tight text-foreground leading-[1.1] sm:leading-[1.1]"
           >
-            "{quote.text}"
+            &quot;{quote.text}&quot;
           </motion.p>
           <motion.div 
             initial={{ opacity: 0 }}
