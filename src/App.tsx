@@ -2,13 +2,13 @@ import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import MyDay from './components/MyDay';
 import ConfirmModal from './components/ConfirmModal';
-import {saveSyncConfig} from './sync';
+import {saveSyncConfig, normalizeRemotePayload, granularUnionMerge} from './sync';
+import {storageManager} from './services/storageManager';
 import {BookOpen, Calendar, ChevronDown, Clock, Hash, ListTodo, PanelLeftClose, PanelLeftOpen, Star, TrendingUp} from 'lucide-react';
 import './index.css';
 import MobileTabBar from './components/MobileTabBar';
 import QuotesWidget from './components/QuotesWidget';
 import Header from './components/Header';
-import {loadActiveRoutineId, loadRoutines} from './utils/dataStore';
 import {sanitizeAllStorage} from './utils';
 import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
 import type {CalendarSubTab} from './types/ui';
@@ -87,59 +87,32 @@ const WalletModal = safeLazy(() => import('./components/WalletModal'));
 const RoutineModal = safeLazy(() => import('./components/RoutineModal'));
 const SettingsModal = safeLazy(() => import('./components/SettingsModal'));
 const DispatchPane = safeLazy(() => import('./components/dispatch/DispatchPane'));
-import {mergeDispatchData} from './utils/dispatchStore';
 
 export default function App() {
-    const [routines, setRoutines] = useState<any[]>(loadRoutines);
-
-    const [lifeGoals, setLifeGoals] = useState<any[]>(() => {
-        try {
-            const parsed = JSON.parse(localStorage.getItem('whatchadoin_life_goals') || '[]');
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
+    const lastStoreRef = useRef<{
+        routines?: any[];
+        lifeGoals?: any[];
+        moneyGoals?: any[];
+        milestones?: Record<string, string>;
+        activeRoutineId?: string;
+        aiConfig?: any;
+    }>({
+        routines: storageManager.getRoutines(),
+        lifeGoals: storageManager.getGoals().life,
+        moneyGoals: storageManager.getGoals().money,
+        milestones: storageManager.getMilestones(),
+        activeRoutineId: storageManager.getState().activeRoutineId,
+        aiConfig: storageManager.getState().settings?.aiConfig
     });
-
-    const [moneyGoals, setMoneyGoals] = useState<any[]>(() => {
-        try {
-            const parsed = JSON.parse(localStorage.getItem('whatchadoin_money_goals') || '[]');
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
-    });
-
-    const [activeRoutineId, setActiveRoutineId] = useState<string>(loadActiveRoutineId);
-
-    const [milestones, setMilestones] = useState<Record<string, string>>(() => {
-        try {
-            const raw = localStorage.getItem('whatchadoin_milestones');
-            if (raw) return JSON.parse(raw);
-        } catch (e) {
-            console.error('Failed to parse milestones from storage', e);
-        }
-        // Auto-migration: gather milestones from all existing routines
-        const merged: Record<string, string> = {};
-        try {
-            const routinesRaw = localStorage.getItem('whatchadoin_routines');
-            if (routinesRaw) {
-                const parsed = JSON.parse(routinesRaw);
-                if (Array.isArray(parsed)) {
-                    parsed.forEach((r: any) => {
-                        if (r.milestones && typeof r.milestones === 'object') {
-                            Object.assign(merged, r.milestones);
-                        }
-                    });
-                }
-            }
-        } catch {
-        }
-        return merged;
-    });
+    const [routines, setRoutines] = useState<any[]>(() => storageManager.getRoutines());
+    const [lifeGoals, setLifeGoals] = useState<any[]>(() => storageManager.getGoals().life);
+    const [moneyGoals, setMoneyGoals] = useState<any[]>(() => storageManager.getGoals().money);
+    const [activeRoutineId, setActiveRoutineId] = useState<string>(() => storageManager.getState().activeRoutineId);
+    const [milestones, setMilestones] = useState<Record<string, string>>(() => storageManager.getMilestones());
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_milestones', JSON.stringify(milestones));
+        if (lastStoreRef.current.milestones === milestones) return;
+        storageManager.updateMilestones(milestones);
     }, [milestones]);
 
     useEffect(() => {
@@ -147,55 +120,36 @@ export default function App() {
             if (e.detail) {
                 setMilestones(e.detail);
             } else {
-                try {
-                    const raw = localStorage.getItem('whatchadoin_milestones');
-                    if (raw) setMilestones(JSON.parse(raw));
-                } catch {
-                }
+                setMilestones(storageManager.getMilestones());
             }
         };
         window.addEventListener('whatchadoin_milestones_updated', handleMilestonesUpdate);
-        const handleStorage = (e: StorageEvent) => {
-            if (e.key === 'whatchadoin_milestones' && e.newValue) {
-                try {
-                    setMilestones(JSON.parse(e.newValue));
-                } catch {
-                }
-            }
-        };
-        window.addEventListener('storage', handleStorage);
         return () => {
             window.removeEventListener('whatchadoin_milestones_updated', handleMilestonesUpdate);
-            window.removeEventListener('storage', handleStorage);
         };
     }, []);
 
     useEffect(() => {
-        const handleSyncApplied = () => {
-            try {
-                const r = loadRoutines();
-                if (r && Array.isArray(r) && r.length > 0) setRoutines(r);
-                const activeId = loadActiveRoutineId();
-                if (activeId) setActiveRoutineId(activeId);
+        const unsub = storageManager.subscribe((st) => {
+            lastStoreRef.current = {
+                routines: st.routines,
+                lifeGoals: st.goals.life,
+                moneyGoals: st.goals.money,
+                milestones: st.milestones,
+                activeRoutineId: st.activeRoutineId,
+                aiConfig: st.settings?.aiConfig
+            };
+            setRoutines(st.routines);
+            setActiveRoutineId(st.activeRoutineId);
+            setLifeGoals(st.goals.life);
+            setMoneyGoals(st.goals.money);
+            setMilestones(st.milestones);
+            if (st.settings?.aiConfig) setAiConfig(st.settings.aiConfig);
+        });
 
-                const lg = localStorage.getItem('whatchadoin_life_goals');
-                if (lg) setLifeGoals(JSON.parse(lg));
-
-                const mg = localStorage.getItem('whatchadoin_money_goals');
-                if (mg) setMoneyGoals(JSON.parse(mg));
-
-                const ms = localStorage.getItem('whatchadoin_milestones');
-                if (ms) setMilestones(JSON.parse(ms));
-
-                const ai = localStorage.getItem('whatchadoin_ai_config');
-                if (ai) setAiConfig(JSON.parse(ai));
-            } catch (e) {
-                console.error('Error applying cloud sync in App', e);
-            }
+        return () => {
+            unsub();
         };
-
-        window.addEventListener('whatchadoin_cloud_sync_applied', handleSyncApplied);
-        return () => window.removeEventListener('whatchadoin_cloud_sync_applied', handleSyncApplied);
     }, []);
 
     const [activeCenterTab, setActiveCenterTab] = useState<string>('myday');
@@ -356,7 +310,14 @@ export default function App() {
             }
         }
         return {
-            activeProfileId: 'default', profiles: [{
+            activeProfileId: 'gemini', profiles: [{
+                id: 'gemini',
+                name: 'Gemini 3.8 Flash',
+                provider: 'gemini',
+                model: 'gemini-3.8-flash',
+                apiKey: import.meta.env.VITE_GEMINI_API_KEY ?? '',
+                customEndpoint: ''
+            }, {
                 id: 'default',
                 name: 'Default Profile',
                 provider: 'openai',
@@ -367,9 +328,10 @@ export default function App() {
         };
     });
 
-    // Watch aiConfig and update local storage, then broadcast event if dock is open
+    // Watch aiConfig and update storage, then broadcast event if dock is open
     useEffect(() => {
-        localStorage.setItem('whatchadoin_ai_config', JSON.stringify(aiConfig));
+        if (lastStoreRef.current.aiConfig === aiConfig) return;
+        storageManager.updateSettings({ aiConfig });
         window.dispatchEvent(new CustomEvent('ai_config_updated', {detail: aiConfig}));
     }, [aiConfig]);
 
@@ -395,15 +357,18 @@ export default function App() {
     }, [aiDockState]);
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_life_goals', JSON.stringify(lifeGoals));
+        if (lastStoreRef.current.lifeGoals === lifeGoals) return;
+        storageManager.updateLifeGoals(lifeGoals);
     }, [lifeGoals]);
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_money_goals', JSON.stringify(moneyGoals));
+        if (lastStoreRef.current.moneyGoals === moneyGoals) return;
+        storageManager.updateMoneyGoals(moneyGoals);
     }, [moneyGoals]);
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_routines', JSON.stringify(routines));
+        if (lastStoreRef.current.routines === routines) return;
+        storageManager.updateRoutines(routines);
     }, [routines]);
 
     useEffect(() => {
@@ -413,7 +378,8 @@ export default function App() {
     }, [routines, activeRoutineId]);
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_active_routine_id', activeRoutineId);
+        if (lastStoreRef.current.activeRoutineId === activeRoutineId) return;
+        storageManager.setActiveRoutineId(activeRoutineId);
     }, [activeRoutineId]);
 
     const activeRoutine = routines.find(v => v.id === activeRoutineId) || routines[0];
@@ -533,46 +499,8 @@ export default function App() {
 
 
     const exportAllData = () => {
-        const allPlans: Record<string, any> = {};
-        const allFolders: Record<string, any> = {};
-        routines.forEach((v: any) => {
-            allPlans[v.id] = JSON.parse(localStorage.getItem(`whatchadoin_plans_${v.id}`) || '[]');
-            allFolders[v.id] = JSON.parse(localStorage.getItem(`whatchadoin_plans_folders_${v.id}`) || '[]');
-        });
-
-        const lifePlans = JSON.parse(localStorage.getItem('whatchadoin_life_plans') || '[]');
-        const lifeFolders = JSON.parse(localStorage.getItem('whatchadoin_life_plans_folders') || '[]');
-        const quickTasks = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-        const coinsEntries = JSON.parse(localStorage.getItem('whatchadoin_coins_entries') || '[]');
-        const coinsTargets = JSON.parse(localStorage.getItem('whatchadoin_coins_targets') || '{}');
-        const counters = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
-        const currency = localStorage.getItem('whatchadoin_currency') || 'USD';
-        const quotes = JSON.parse(localStorage.getItem('whatchadoin_quotes') || '[]');
-        const aiConfig = JSON.parse(localStorage.getItem('whatchadoin_ai_config') || '{}');
-        const milestonesData = JSON.parse(localStorage.getItem('whatchadoin_milestones') || '{}');
-        const contentDispatch = JSON.parse(localStorage.getItem('whatchadoin_content_dispatch') || 'null');
-
-        const backupData = {
-            isFullBackup: true,
-            routines: routines,
-            activeRoutineId: activeRoutineId,
-            allPlans,
-            allFolders,
-            lifeGoals: lifeGoals,
-            moneyGoals: moneyGoals,
-            quickTasks,
-            coinsEntries,
-            coinsTargets,
-            counters,
-            lifePlans,
-            lifeFolders,
-            currency,
-            quotes,
-            aiConfig,
-            milestones: milestonesData,
-            contentDispatch
-        };
-        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+        const currentState = storageManager.getState();
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentState, null, 2));
         const downloadAnchorNode = document.createElement('a');
         downloadAnchorNode.setAttribute("href", dataStr);
         downloadAnchorNode.setAttribute("download", `whatchadoin_os_full_backup_${Date.now()}.json`);
@@ -587,235 +515,36 @@ export default function App() {
         const reader = new FileReader();
         reader.onload = (event: any) => {
             try {
-                const data = JSON.parse(event.target.result.toString());
-                if (!data || typeof data !== 'object') {
-                    throw new Error('Invalid backup file');
-                }
+                const rawContent = event.target.result.toString();
+                const importedState = normalizeRemotePayload(rawContent);
 
                 setConfirmConfig({
                     title: 'Import & Merge Backup',
                     message: 'This will merge the imported routines, plans, goals, counters, and tasks with your existing data. Existing items will be preserved and new items will be added. Do you want to proceed?',
                     isDanger: false,
                     onConfirm: () => {
-                        // 1. Routines
-                        const incomingRoutines: any[] = data.isFullBackup && Array.isArray(data.routines)
-                            ? data.routines
-                            : (data.routine && data.routine.id ? [data.routine] : []);
+                        const current = storageManager.getState();
+                        const merged = granularUnionMerge(current, importedState);
+                        storageManager.setState(merged, true);
 
-                        if (incomingRoutines.length > 0) {
-                            const existingMap = new Map<string, any>(routines.map((r: any) => [r.id, r]));
-                            const mergedRoutines = [...routines];
-                            incomingRoutines.forEach((r: any) => {
-                                if (!r || !r.id) return;
-                                if (existingMap.has(r.id)) {
-                                    const idx = mergedRoutines.findIndex((item: any) => item.id === r.id);
-                                    if (idx !== -1) {
-                                        mergedRoutines[idx] = { ...mergedRoutines[idx], ...r };
-                                    }
-                                } else {
-                                    mergedRoutines.push(r);
-                                    existingMap.set(r.id, r);
-                                }
-                            });
-                            setRoutines(mergedRoutines);
-                            localStorage.setItem('whatchadoin_routines', JSON.stringify(mergedRoutines));
-                        }
+                        setRoutines(merged.routines);
+                        setActiveRoutineId(merged.activeRoutineId);
+                        setLifeGoals(merged.goals.life);
+                        setMoneyGoals(merged.goals.money);
+                        setMilestones(merged.milestones);
+                        if (merged.settings?.aiConfig) setAiConfig(merged.settings.aiConfig);
 
-                        // 2. Routine Plans & Folders
-                        const planSources: Record<string, any[]> = data.allPlans || {};
-                        const folderSources: Record<string, any[]> = data.allFolders || {};
-                        if (data.routine && data.routine.id) {
-                            if (data.plans) planSources[data.routine.id] = data.plans;
-                            if (data.plansFolders) folderSources[data.routine.id] = data.plansFolders;
-                        }
-
-                        Object.keys(planSources).forEach(rId => {
-                            const existing = JSON.parse(localStorage.getItem(`whatchadoin_plans_${rId}`) || '[]');
-                            const existingIds = new Set(existing.map((p: any) => p.id));
-                            const merged = [...existing];
-                            (planSources[rId] || []).forEach((p: any) => {
-                                if (p && p.id && !existingIds.has(p.id)) {
-                                    merged.push(p);
-                                    existingIds.add(p.id);
-                                }
-                            });
-                            localStorage.setItem(`whatchadoin_plans_${rId}`, JSON.stringify(merged));
-                        });
-
-                        Object.keys(folderSources).forEach(rId => {
-                            const existing = JSON.parse(localStorage.getItem(`whatchadoin_plans_folders_${rId}`) || '[]');
-                            const existingIds = new Set(existing.map((f: any) => f.id));
-                            const merged = [...existing];
-                            (folderSources[rId] || []).forEach((f: any) => {
-                                if (f && f.id && !existingIds.has(f.id)) {
-                                    merged.push(f);
-                                    existingIds.add(f.id);
-                                }
-                            });
-                            localStorage.setItem(`whatchadoin_plans_folders_${rId}`, JSON.stringify(merged));
-                        });
-
-                        // 3. Life Plans & Folders
-                        if (Array.isArray(data.lifePlans)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_life_plans') || '[]');
-                            const existingIds = new Set(existing.map((p: any) => p.id));
-                            const merged = [...existing];
-                            data.lifePlans.forEach((p: any) => {
-                                if (p && p.id && !existingIds.has(p.id)) {
-                                    merged.push(p);
-                                    existingIds.add(p.id);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_life_plans', JSON.stringify(merged));
-                        }
-                        if (Array.isArray(data.lifeFolders)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_life_plans_folders') || '[]');
-                            const existingIds = new Set(existing.map((f: any) => f.id));
-                            const merged = [...existing];
-                            data.lifeFolders.forEach((f: any) => {
-                                if (f && f.id && !existingIds.has(f.id)) {
-                                    merged.push(f);
-                                    existingIds.add(f.id);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_life_plans_folders', JSON.stringify(merged));
-                        }
-
-                        // 4. Life Goals
-                        if (Array.isArray(data.lifeGoals)) {
-                            setLifeGoals((prev: any[]) => {
-                                const existingIds = new Set(prev.map((g: any) => g.id));
-                                const newGoals = data.lifeGoals.filter((g: any) => g && g.id && !existingIds.has(g.id));
-                                const merged = [...prev, ...newGoals];
-                                localStorage.setItem('whatchadoin_life_goals', JSON.stringify(merged));
-                                return merged;
-                            });
-                        }
-
-                        // 5. Money Goals
-                        if (Array.isArray(data.moneyGoals)) {
-                            setMoneyGoals((prev: any[]) => {
-                                const existingIds = new Set(prev.map((g: any) => g.id));
-                                const newGoals = data.moneyGoals.filter((g: any) => g && g.id && !existingIds.has(g.id));
-                                const merged = [...prev, ...newGoals];
-                                localStorage.setItem('whatchadoin_money_goals', JSON.stringify(merged));
-                                return merged;
-                            });
-                        }
-
-                        // 6. Quick Tasks
-                        if (Array.isArray(data.quickTasks)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-                            const existingIds = new Set(existing.map((t: any) => t.id));
-                            const merged = [...existing];
-                            data.quickTasks.forEach((t: any) => {
-                                if (t && t.id && !existingIds.has(t.id)) {
-                                    merged.push(t);
-                                    existingIds.add(t.id);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
-                        }
-
-                        // 7. Coins Entries & Targets
-                        if (Array.isArray(data.coinsEntries)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_coins_entries') || '[]');
-                            const existingIds = new Set(existing.map((c: any) => c.id));
-                            const merged = [...existing];
-                            data.coinsEntries.forEach((c: any) => {
-                                if (c && c.id && !existingIds.has(c.id)) {
-                                    merged.push(c);
-                                    existingIds.add(c.id);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_coins_entries', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
-                        }
-                        if (data.coinsTargets && typeof data.coinsTargets === 'object') {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_coins_targets') || '{}');
-                            const merged = { ...existing, ...data.coinsTargets };
-                            localStorage.setItem('whatchadoin_coins_targets', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
-                        }
-
-                        // 8. Counters
-                        if (Array.isArray(data.counters)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
-                            const existingMap = new Map<string, any>(existing.map((c: any) => [c.id, c]));
-                            const merged = [...existing];
-                            data.counters.forEach((c: any) => {
-                                if (!c || !c.id) return;
-                                if (existingMap.has(c.id)) {
-                                    const idx = merged.findIndex((item: any) => item.id === c.id);
-                                    if (idx !== -1) {
-                                        merged[idx] = { ...merged[idx], ...c };
-                                    }
-                                } else {
-                                    merged.push(c);
-                                    existingMap.set(c.id, c);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_counters', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
-                        }
-
-                        // 9. Milestones
-                        if (data.milestones && typeof data.milestones === 'object') {
-                            setMilestones(prev => {
-                                const merged = { ...prev, ...data.milestones };
-                                localStorage.setItem('whatchadoin_milestones', JSON.stringify(merged));
-                                window.dispatchEvent(new CustomEvent('whatchadoin_milestones_updated'));
-                                return merged;
-                            });
-                        }
-
-                        // 10. Quotes
-                        if (Array.isArray(data.quotes)) {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_quotes') || '[]');
-                            const existingTexts = new Set(existing.map((q: any) => q.text));
-                            const merged = [...existing];
-                            data.quotes.forEach((q: any) => {
-                                if (q && q.text && !existingTexts.has(q.text)) {
-                                    merged.push(q);
-                                    existingTexts.add(q.text);
-                                }
-                            });
-                            localStorage.setItem('whatchadoin_quotes', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_quotes_updated'));
-                        }
-
-                        // 11. Currency & AI Config
-                        if (data.currency) {
-                            localStorage.setItem('whatchadoin_currency', data.currency);
-                            window.dispatchEvent(new CustomEvent('whatchadoin_currency_updated'));
-                        }
-                        if (data.aiConfig) {
-                            localStorage.setItem('whatchadoin_ai_config', JSON.stringify(data.aiConfig));
-                            setAiConfig(data.aiConfig);
-                        }
-
-                        // 12. Content Dispatch
-                        if (data.contentDispatch && typeof data.contentDispatch === 'object') {
-                            const existing = JSON.parse(localStorage.getItem('whatchadoin_content_dispatch') || 'null');
-                            const merged = mergeDispatchData(existing, data.contentDispatch);
-                            localStorage.setItem('whatchadoin_content_dispatch', JSON.stringify(merged));
-                            window.dispatchEvent(new CustomEvent('whatchadoin_dispatch_updated'));
-                        }
-
-                        sanitizeAllStorage();
-                        window.dispatchEvent(new CustomEvent('whatchadoin_plans_updated'));
                         setShowRoutineModal(false);
                         setShowSettingsModal(false);
                         setConfirmConfig(null);
                     },
                     onCancel: () => setConfirmConfig(null)
                 });
-            } catch (err) {
+            } catch (err: any) {
                 console.error('Failed to import backup', err);
                 setConfirmConfig({
                     title: 'Import Failed',
-                    message: 'The selected file is not a valid whatchadoin backup JSON file.',
+                    message: 'The selected file is not a valid whatchadoin backup JSON file: ' + (err?.message || 'Invalid format'),
                     isDanger: true,
                     onConfirm: () => setConfirmConfig(null),
                     onCancel: null

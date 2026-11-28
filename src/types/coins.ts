@@ -1,9 +1,11 @@
 export interface CoinsEntry {
     id: string;
-    date: string; // YYYY-MM
+    year: number;
+    month: number;
     amount: number;
     source: string;
     notes?: string;
+    date?: string; // YYYY-MM
     createdAt?: number;
     [key: string]: unknown;
 }

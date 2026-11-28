@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo} from 'react';
+import { Video, FileText } from 'lucide-react';
 import type {DayMapping, Habit, Routine, RoutineGoal} from '../types/routine';
 import type {LifeGoal, MoneyGoal} from '../types/goals';
 import type {CalendarSubTab} from '../types/ui';
@@ -240,6 +241,25 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                             const isToday = dateStr === formatDate(new Date());
                             const isSelected = selectedTargetDate === dateStr;
                             const completed = isDateComplete(dateStr);
+
+                            const goalsForDay = getGoalsForDateStr(dateStr);
+                            const dayLog = activeRoutine.dailyLogs?.[dateStr] || {};
+                            const dayProg = (activeRoutine as any).habitProgress?.[dateStr] || {};
+                            let completedHabitsCount = 0;
+                            let partialHabitsCount = 0;
+                            goalsForDay.forEach((g: any) => {
+                                if (dayLog[g.id] === true) {
+                                    completedHabitsCount++;
+                                } else if (dayProg[g.id]?.current > 0) {
+                                    partialHabitsCount++;
+                                }
+                            });
+                            const isPartialDay = !completed && (completedHabitsCount > 0 || partialHabitsCount > 0) && goalsForDay.length > 0;
+
+                            const dayExperiences = (activeRoutine as any).habitExperiences?.[dateStr];
+                            const hasExperiences = !!(dayExperiences && Object.values(dayExperiences).some((exp: any) => exp && (exp.note || exp.mediaUrl || exp.rating)));
+                            const hasMediaExperience = !!(dayExperiences && Object.values(dayExperiences).some((exp: any) => exp && exp.mediaUrl));
+
                             const dayMilestonesText = milestones[dateStr] || '';
                             const hasMilestone = dayMilestonesText.trim().length > 0;
 
@@ -249,7 +269,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                             while ((match = tagRegex.exec(dayMilestonesText)) !== null) {
                                 if (match[1]) tags.push(match[1]);
                             }
-                            const mentionRegex = /@([a-zA-Z0-9_\-]+)/g;
+                            const mentionRegex = /@([a-zA-Z0-9_-]+)/g;
                             while ((match = mentionRegex.exec(dayMilestonesText)) !== null) {
                                 if (match[1]) tags.push(match[1]);
                             }
@@ -296,6 +316,10 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                                     borderColor = 'var(--accent)';
                                     textColor = 'var(--accent)';
                                     fontWeight = 'bold';
+                                } else if (isPartialDay) {
+                                    bg = 'rgba(234, 179, 8, 0.08)';
+                                    borderColor = 'rgba(234, 179, 8, 0.5)';
+                                    textColor = '#fff';
                                 } else {
                                     bg = 'rgba(255, 255, 255, 0.03)';
                                     borderColor = 'var(--panel-border)';
@@ -348,6 +372,38 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                                 }}
                             >
                                 {d.getDate()}
+                                {hasExperiences && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            bottom: '3px',
+                                            right: '4px',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            color: hasMediaExperience ? '#38bdf8' : 'var(--accent)',
+                                            opacity: 0.9
+                                        }}
+                                        title={hasMediaExperience ? "Media proof attached" : "Habit reflection logged"}
+                                    >
+                                        {hasMediaExperience ? <Video size={10} /> : <FileText size={10} />}
+                                    </div>
+                                )}
+                                {isPartialDay && !completed && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            bottom: '2px',
+                                            left: '20%',
+                                            right: '20%',
+                                            height: '2px',
+                                            background: 'var(--accent)',
+                                            borderRadius: '2px',
+                                            opacity: 0.85
+                                        }}
+                                        title={`In progress: ${completedHabitsCount}/${goalsForDay.length} habits complete`}
+                                    />
+                                )}
                                 {tagColors.length > 0 && (<div
                                     onClick={(e) => {
                                         e.stopPropagation();

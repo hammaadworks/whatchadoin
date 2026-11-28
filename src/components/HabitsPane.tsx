@@ -1407,6 +1407,8 @@ export default function HabitsPane({
                         handleDragStartBundle={handleDragStartBundle}
                         isPublicView={isPublicView}
                         updateActiveRoutine={updateActiveRoutine}
+                        activeRoutine={activeRoutine}
+                        habitProgress={activeRoutine?.habitProgress || {}}
                     />
                 )
             )}

@@ -1,9 +1,10 @@
 import * as React from 'react';
-import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info } from 'lucide-react';
+import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
 import OrderControls from '../OrderControls';
 import BundlesSection from './BundlesSection';
-import type { HabitBundle } from '../../types/routine';
+import type { HabitBundle, HabitExperience } from '../../types/routine';
+import HabitExperienceModal from './HabitExperienceModal';
 import { moveItemRelativeTo } from '../../hooks/useDragReorder';
 import { getGoalColor, getCardBgStyle, parseDuration, getEffectiveHabitBlocks } from '@/utils.ts';
 import { formatTime } from '@/features/timeline/timeUtils';
@@ -45,6 +46,8 @@ interface HabitListProps {
     handleDragStartBundle?: (e: any, bundle: HabitBundle) => void;
     isPublicView?: boolean;
     updateActiveRoutine?: (updates: any) => void;
+    activeRoutine?: any;
+    habitProgress?: any;
 }
 
 export default function HabitList({
@@ -60,6 +63,8 @@ export default function HabitList({
     setHabitFilterLifeGoalId,
     effectiveDate,
     dailyLogs,
+    activeRoutine,
+    habitProgress,
     displayedRoutineGoals,
     checkRoutineAddressed,
     routineGoals,
@@ -86,6 +91,37 @@ export default function HabitList({
     updateActiveRoutine
 }: HabitListProps) {
     const [expandedHabitIds, setExpandedHabitIds] = React.useState<Record<string, boolean>>({});
+    const [experienceGoal, setExperienceGoal] = React.useState<any | null>(null);
+
+    const handleSaveExperience = React.useCallback((dateStr: string, habitId: string, exp: HabitExperience) => {
+        if (!updateActiveRoutine) return;
+        updateActiveRoutine({
+            habitExperiences: (prevExps: any) => {
+                const currentExps = prevExps || {};
+                const dayExps = { ...(currentExps[dateStr] || {}) };
+                dayExps[habitId] = exp;
+                return {
+                    ...currentExps,
+                    [dateStr]: dayExps
+                };
+            }
+        });
+    }, [updateActiveRoutine]);
+
+    const handleDeleteExperience = React.useCallback((dateStr: string, habitId: string) => {
+        if (!updateActiveRoutine) return;
+        updateActiveRoutine({
+            habitExperiences: (prevExps: any) => {
+                const currentExps = prevExps || {};
+                const dayExps = { ...(currentExps[dateStr] || {}) };
+                delete dayExps[habitId];
+                return {
+                    ...currentExps,
+                    [dateStr]: dayExps
+                };
+            }
+        });
+    }, [updateActiveRoutine]);
 
     const toggleExpanded = (habitId: string) => {
         setExpandedHabitIds(prev => ({
@@ -243,6 +279,76 @@ export default function HabitList({
         }
     };
 
+    const handleStepProgress = (goal: any, stepMinutes: number) => {
+        if (!effectiveDate || !updateActiveRoutine) return;
+        const baseMins = typeof goal.duration === 'number' && goal.duration > 0 ? goal.duration : (goal.time ? parseDuration(goal.time) : 15);
+        const targetAmount = baseMins > 0 ? baseMins : 15;
+
+        const currentLogs = { ...(dailyLogs || {}) };
+        const dayLog = { ...(currentLogs[effectiveDate] || {}) };
+
+        const currentProg = { ...(habitProgress || {}) };
+        const dayProg = { ...(currentProg[effectiveDate] || {}) };
+        const prevCurrent = dayProg[goal.id]?.current || (dayLog[goal.id] === true ? targetAmount : 0);
+        const newCurrent = Math.max(0, prevCurrent + stepMinutes);
+        const isComplete = newCurrent >= targetAmount;
+
+        dayLog[goal.id] = isComplete;
+        currentLogs[effectiveDate] = dayLog;
+
+        dayProg[goal.id] = {
+            current: newCurrent,
+            target: targetAmount,
+            unit: 'minutes',
+            updatedAt: new Date().toISOString()
+        };
+        currentProg[effectiveDate] = dayProg;
+
+        const updates: any = {
+            dailyLogs: currentLogs,
+            habitProgress: currentProg
+        };
+
+        if (activeRoutine?.timeLogs) {
+            const currentTimeLogs = { ...(activeRoutine.timeLogs || {}) };
+            const dayTimeLogs = [...(currentTimeLogs[effectiveDate] || [])];
+            dayTimeLogs.push({
+                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                startTime: '12:00 PM',
+                endTime: '12:00 PM',
+                duration: stepMinutes,
+                desc: `Manual step (${stepMinutes > 0 ? `+${stepMinutes}` : stepMinutes}m)`,
+                tagGoalId: goal.id,
+                tagName: goal.name,
+                color: goal.color
+            });
+            currentTimeLogs[effectiveDate] = dayTimeLogs;
+            updates.timeLogs = currentTimeLogs;
+        }
+
+        updateActiveRoutine(updates);
+
+        try {
+            const counters = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
+            let counterUpdated = false;
+            const updatedCounters = counters.map((c: any) => {
+                if (c.name && goal.name && (c.name.toLowerCase().includes(goal.name.toLowerCase()) || goal.name.toLowerCase().includes(c.name.toLowerCase()))) {
+                    counterUpdated = true;
+                    return {
+                        ...c,
+                        todayCount: Math.max(0, (c.todayCount || 0) + (stepMinutes > 0 ? 1 : -1)),
+                        backlog: Math.max(0, (c.backlog || 0) - (stepMinutes > 0 ? 1 : -1))
+                    };
+                }
+                return c;
+            });
+            if (counterUpdated) {
+                localStorage.setItem('whatchadoin_counters', JSON.stringify(updatedCounters));
+                window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+            }
+        } catch {}
+    };
+
     const activeGoals = displayedRoutineGoals.filter(g => !getIsCompleted(g));
     const completedGoals = displayedRoutineGoals.filter(g => getIsCompleted(g));
 
@@ -268,6 +374,7 @@ export default function HabitList({
         const isReorderable = !searchQuery && !sortByName;
         const isExpanded = isMultiInstance && !!expandedHabitIds[goal.id];
         const progress = getHabitProgress(goal.id, blocks);
+        const habitExp: HabitExperience | undefined = effectiveDate ? (activeRoutine?.habitExperiences?.[effectiveDate]?.[goal.id]) : undefined;
 
         return (
             <div
@@ -386,6 +493,78 @@ export default function HabitList({
                                     </div>
                                 )}
 
+                                {effectiveDate && (
+                                    <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    >
+                                        {(() => {
+                                            const prog = habitProgress?.[effectiveDate]?.[goal.id];
+                                            const currentM = prog?.current || (isCompletedForView ? baseMins : 0);
+                                            const remainingM = Math.max(0, baseMins - currentM);
+                                            const isPartial = currentM > 0 && currentM < baseMins;
+
+                                            return (
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                                                    {isPartial && (
+                                                        <span
+                                                            style={{
+                                                                fontSize: '10px',
+                                                                fontWeight: 'bold',
+                                                                color: '#EAB308',
+                                                                background: 'rgba(234, 179, 8, 0.15)',
+                                                                border: '1px solid rgba(234, 179, 8, 0.3)',
+                                                                borderRadius: '4px',
+                                                                padding: '1px 5px',
+                                                                whiteSpace: 'nowrap'
+                                                            }}
+                                                            title={`${currentM}m of ${baseMins}m logged (${remainingM}m remaining)`}
+                                                        >
+                                                            {currentM}m/{baseMins}m
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStepProgress(goal, 5)}
+                                                        style={{
+                                                            fontSize: '9.5px',
+                                                            fontWeight: 'bold',
+                                                            padding: '1px 5px',
+                                                            borderRadius: '4px',
+                                                            background: 'rgba(255, 255, 255, 0.08)',
+                                                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                                                            color: '#fff',
+                                                            cursor: 'pointer',
+                                                            whiteSpace: 'nowrap'
+                                                        }}
+                                                        title="Add 5 minutes to this habit"
+                                                    >
+                                                        +5m
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStepProgress(goal, 15)}
+                                                        style={{
+                                                            fontSize: '9.5px',
+                                                            fontWeight: 'bold',
+                                                            padding: '1px 5px',
+                                                            borderRadius: '4px',
+                                                            background: 'rgba(255, 255, 255, 0.08)',
+                                                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                                                            color: '#fff',
+                                                            cursor: 'pointer',
+                                                            whiteSpace: 'nowrap'
+                                                        }}
+                                                        title="Add 15 minutes to this habit"
+                                                    >
+                                                        +15m
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                )}
+
                                 {hasMultipleInstances && (
                                     effectiveDate ? (
                                         <button
@@ -476,6 +655,35 @@ export default function HabitList({
                         flexShrink: 0,
                         alignItems: 'center'
                     }}>
+                        {effectiveDate && (
+                            <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExperienceGoal(goal);
+                                }}
+                                style={{
+                                    padding: '5px',
+                                    cursor: 'pointer',
+                                    color: habitExp ? (habitExp.mediaUrl ? '#38bdf8' : '#eab308') : 'var(--text-secondary)',
+                                    background: habitExp ? (habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.15)' : 'rgba(234, 179, 8, 0.15)') : 'transparent',
+                                    borderRadius: '4px',
+                                    border: habitExp ? `1px solid ${habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.3)' : 'rgba(234, 179, 8, 0.3)'}` : '1px solid transparent'
+                                }}
+                                title={habitExp ? (habitExp.note ? `Reflection: "${habitExp.note}"` : "View habit experience") : "Add reflection or media proof"}
+                            >
+                                {habitExp?.mediaUrl ? (
+                                    <Video size={13} />
+                                ) : habitExp?.note ? (
+                                    <FileText size={13} />
+                                ) : habitExp?.rating ? (
+                                    <Star size={13} fill="#eab308" />
+                                ) : (
+                                    <Sparkles size={13} style={{ opacity: isCompletedForView ? 0.9 : 0.4 }} />
+                                )}
+                            </button>
+                        )}
                         {/* Dedicated Accordion Chevron for multi-instance habits */}
                         {isMultiInstance && (
                             <button
@@ -857,6 +1065,18 @@ export default function HabitList({
                     </div>
                 )}
             </div>
+
+            {effectiveDate && (
+                <HabitExperienceModal
+                    isOpen={!!experienceGoal}
+                    onClose={() => setExperienceGoal(null)}
+                    habit={experienceGoal}
+                    dateStr={effectiveDate}
+                    experience={experienceGoal ? activeRoutine?.habitExperiences?.[effectiveDate]?.[experienceGoal.id] : undefined}
+                    onSave={handleSaveExperience}
+                    onDelete={handleDeleteExperience}
+                />
+            )}
         </>
     );
 }

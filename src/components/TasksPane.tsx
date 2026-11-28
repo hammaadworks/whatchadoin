@@ -5,6 +5,7 @@ import { moveItemRelativeTo } from '../hooks/useDragReorder';
 import OrderControls from './OrderControls';
 import ConfirmModal from './ConfirmModal';
 import { sanitizeEntities, formatCompactDuration } from '../utils';
+import { storageManager } from '../services/storageManager';
 
 export interface QuickTask {
   isPublic?: boolean;
@@ -17,7 +18,7 @@ export interface QuickTask {
 
 export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) {
   const [quickTasks, setQuickTasks] = useState<QuickTask[]>(() => {
-    return sanitizeEntities<QuickTask>(JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]'));
+    return sanitizeEntities<QuickTask>(storageManager.getQuickTasks() as any);
   });
   const [newQuickTask, setNewQuickTask] = useState('');
   const [newTaskPublic, setNewTaskPublic] = useState(true);
@@ -25,19 +26,22 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   const taskInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(quickTasks));
+    storageManager.updateQuickTasks(quickTasks as any);
   }, [quickTasks]);
 
   useEffect(() => {
     const handleUpdate = () => {
-      const raw = localStorage.getItem('whatchadoin_quick_tasks') || '[]';
-      setQuickTasks(prev => {
-        if (JSON.stringify(prev) === raw) return prev;
-        return sanitizeEntities<QuickTask>(JSON.parse(raw));
-      });
+      const tasks = storageManager.getQuickTasks();
+      setQuickTasks(sanitizeEntities<QuickTask>(tasks as any));
     };
     window.addEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
-    return () => window.removeEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
+    const unsub = storageManager.subscribe((state) => {
+      setQuickTasks(sanitizeEntities<QuickTask>(state.tasks.quick as any));
+    });
+    return () => {
+      window.removeEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
+      unsub();
+    };
   }, []);
 
   useEffect(() => {

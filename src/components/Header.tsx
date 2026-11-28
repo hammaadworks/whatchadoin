@@ -2,6 +2,7 @@ import {useState, useEffect} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {Bot, Command, Globe, Lock, Send, Settings, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
+import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
 import {loadDispatchData, calculateDailyMetrics, getTodayDateStr} from '../utils/dispatchStore';
@@ -213,6 +214,9 @@ export default function Header({
                             </span>
                         </button>
                     )}
+
+                    {/* WebMCP Voice Mic Button */}
+                    <WebMCPVoiceMic />
 
                     {/* AI Agent Button - Preserved in code, hidden */}
                     <button

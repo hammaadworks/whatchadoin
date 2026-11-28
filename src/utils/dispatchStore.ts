@@ -8,6 +8,8 @@ import type {
     BaseSlotTemplate
 } from '../types/dispatch';
 
+import { storageManager } from '../services/storageManager';
+
 export const CONTENT_DISPATCH_STORAGE_KEY = 'whatchadoin_content_dispatch';
 
 export function getTodayDateStr(): string {
@@ -159,19 +161,15 @@ export function pruneOldDays(data: ContentDispatchStorage, referenceDateStr = ge
 }
 
 export function loadDispatchData(): ContentDispatchStorage {
-    if (typeof localStorage === 'undefined') {
-        return { personas: DEFAULT_PERSONAS, days: {} };
-    }
     try {
-        const raw = localStorage.getItem(CONTENT_DISPATCH_STORAGE_KEY);
-        if (!raw) {
+        const stored = storageManager.getContentDispatch();
+        if (!stored) {
             return {
                 personas: DEFAULT_PERSONAS,
                 days: {}
             };
         }
-        const parsed = JSON.parse(raw) as ContentDispatchStorage;
-        // Never overwrite with dummy data if the user explicitly deleted or has an empty array
+        const parsed = (typeof stored === 'string' ? JSON.parse(stored) : stored) as ContentDispatchStorage;
         if (!Array.isArray(parsed.personas)) {
             parsed.personas = [];
         }
@@ -185,11 +183,12 @@ export function loadDispatchData(): ContentDispatchStorage {
 }
 
 export function saveDispatchData(data: ContentDispatchStorage): void {
-    if (typeof localStorage === 'undefined') return;
     try {
         const pruned = pruneOldDays(data);
-        localStorage.setItem(CONTENT_DISPATCH_STORAGE_KEY, JSON.stringify(pruned));
-        window.dispatchEvent(new CustomEvent('whatchadoin_dispatch_updated'));
+        storageManager.updateContentDispatch(pruned);
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('whatchadoin_dispatch_updated'));
+        }
     } catch (e) {
         console.error('Failed to save content dispatch data:', e);
     }

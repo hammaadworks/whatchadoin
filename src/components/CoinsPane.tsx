@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from "react";
+import { storageManager } from "../services/storageManager";
 import {
     Area,
     AreaChart,
@@ -48,15 +49,8 @@ import {
 } from "lucide-react";
 import {useCurrency} from "../hooks/useCurrency";
 import CurrencyAmountInput from "./CurrencyAmountInput";
-
-export interface CoinsEntry {
-    id: string;
-    year: number;
-    month: number;
-    amount: number;
-    source: string;
-    notes: string;
-}
+import type { CoinsEntry } from "../types/coins";
+export type { CoinsEntry };
 
 export interface CoinsStats {
     total: number;
@@ -312,27 +306,22 @@ export default function CoinsPane({
     useEffect(() => {
         const reload = () => {
             try {
-                const res = localStorage.getItem("whatchadoin_coins_entries");
-                if (res) setEntries(JSON.parse(res));
+                const coins = storageManager.getCoins();
+                if (coins.entries) setEntries(coins.entries);
+                if (coins.targets) setTargets(coins.targets);
             } catch {
                 // fresh ledger
-            }
-            try {
-                const res2 = localStorage.getItem("whatchadoin_coins_targets");
-                if (res2) setTargets(JSON.parse(res2));
-            } catch {
-                // no coinsTargets set yet
             } finally {
                 setLoaded(true);
             }
         };
 
         reload();
-        const handleStorage = (e: StorageEvent) => {
-            if (e.key === "whatchadoin_coins_entries" && e.newValue) setEntries(JSON.parse(e.newValue));
-            if (e.key === "whatchadoin_coins_targets" && e.newValue) setTargets(JSON.parse(e.newValue));
-        };
         const handleCoinsUpdated = () => reload();
+        const unsub = storageManager.subscribe((state) => {
+            if (state.coins.entries) setEntries(state.coins.entries);
+            if (state.coins.targets) setTargets(state.coins.targets);
+        });
         const handleFab = () => {
             setMode("monthly");
             setEntryYear(CURRENT_YEAR);
@@ -348,11 +337,10 @@ export default function CoinsPane({
             }, 100);
         };
 
-        window.addEventListener("storage", handleStorage);
         window.addEventListener("whatchadoin_coins_updated", handleCoinsUpdated);
         window.addEventListener("fab:add-coins", handleFab);
         return () => {
-            window.removeEventListener("storage", handleStorage);
+            unsub();
             window.removeEventListener("whatchadoin_coins_updated", handleCoinsUpdated);
             window.removeEventListener("fab:add-coins", handleFab);
         };
@@ -361,7 +349,7 @@ export default function CoinsPane({
     async function persistTargets(next: any) {
         setTargets(next);
         try {
-            localStorage.setItem("whatchadoin_coins_targets", JSON.stringify(next));
+            storageManager.updateCoinsTargets(next);
             window.dispatchEvent(new Event("whatchadoin_coins_updated"));
         } catch {
             // failed
@@ -372,7 +360,7 @@ export default function CoinsPane({
         setEntries(next);
         setSaveState("saving");
         try {
-            localStorage.setItem("whatchadoin_coins_entries", JSON.stringify(next));
+            storageManager.updateCoinsEntries(next);
             window.dispatchEvent(new Event("whatchadoin_coins_updated"));
             setSaveState("saved");
             setTimeout(() => setSaveState("idle"), 1200);

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mcp": "node --experimental-strip-types ./mcp-server/index.ts",
+    "test:sync": "tsx scripts/verify-sync-and-schema.ts"
   },
   "dependencies": {
     "lucide-react": "^1.27.0",
@@ -27,6 +29,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "oxlint": "^1.71.0",
+    "tsx": "^4.19.2",
     "typescript": "^7.0.2",
     "vite": "^8.1.1"
   }

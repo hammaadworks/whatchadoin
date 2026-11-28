@@ -72,6 +72,23 @@ export interface RoutineGoal {
     [key: string]: unknown;
 }
 
+export interface HabitProgressEntry {
+    current: number;
+    target: number;
+    unit?: 'minutes' | 'reps' | 'count' | string;
+    updatedAt?: string;
+}
+
+export type MediaType = 'video' | 'image' | 'link' | 'social';
+
+export interface HabitExperience {
+    note?: string;
+    mediaUrl?: string;
+    mediaType?: MediaType;
+    rating?: number; // 1-5 reflection rating
+    recordedAt?: string; // ISO 8601 string
+}
+
 export interface DayMapping {
     [dayOfWeek: number]: string; // 0=Sun, 1=Mon, ..., 6=Sat -> templateId
 }
@@ -89,7 +106,9 @@ export interface Routine {
     routineGoals?: RoutineGoal[];
     habitBundles?: HabitBundle[];
     dailyLogs?: Record<string, Record<string, boolean>>;
-    timeLogs?: Record<string, Record<string, number>>;
+    habitExperiences?: Record<string, Record<string, HabitExperience>>;
+    habitProgress?: Record<string, Record<string, HabitProgressEntry>>;
+    timeLogs?: Record<string, any>;
     [key: string]: unknown;
 }
 

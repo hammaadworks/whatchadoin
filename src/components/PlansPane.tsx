@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import {getAllGoalsForMention, normalizeListNewlines, sanitizeEntities} from '../utils';
+import { storageManager } from '../services/storageManager';
 
 interface Note {
     id: string;
@@ -162,17 +163,15 @@ export default function PlansPane({
     isPublicView, routineGoals, habits, lifeGoals, moneyGoals, activeRoutineId}: PlansPaneProps) {
 
     const [notes, setNotes] = useState<Note[]>(() => {
-        const rSaved = localStorage.getItem(`whatchadoin_plans_${activeRoutineId}`);
-        const rNotes = rSaved ? sanitizeEntities<Note>(JSON.parse(rSaved)).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')})) : [];
-        const lSaved = localStorage.getItem(`whatchadoin_life_plans`);
-        const lNotes = lSaved ? sanitizeEntities<Note>(JSON.parse(lSaved)).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')})) : [];
+        const plansData = storageManager.getPlans(activeRoutineId);
+        const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+        const lNotes = sanitizeEntities<Note>(plansData.lifePlans || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
         return [...lNotes, ...rNotes];
     });
     const [folders, setFolders] = useState<FolderType[]>(() => {
-        const rSaved = localStorage.getItem(`whatchadoin_plans_folders_${activeRoutineId}`);
-        const rFolders = rSaved ? JSON.parse(rSaved).map((f: any) => ({...f, isLife: false})) : [];
-        const lSaved = localStorage.getItem(`whatchadoin_life_plans_folders`);
-        const lFolders = lSaved ? JSON.parse(lSaved).map((f: any) => ({...f, isLife: true})) : [];
+        const plansData = storageManager.getPlans(activeRoutineId);
+        const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
+        const lFolders = (plansData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
         return [...lFolders, ...rFolders];
     });
 
@@ -211,12 +210,7 @@ export default function PlansPane({
     const textareaRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
     // All goals, habits, money goals, and tasks for mentioning
-    let quickTasks: any[] = [];
-    try {
-        quickTasks = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-    } catch {
-        quickTasks = [];
-    }
+    const quickTasks = storageManager.getQuickTasks() || [];
 
     const {allGoals, filteredGoals} = getAllGoalsForMention(routineGoals, habits, lifeGoals, mentionQuery, moneyGoals, quickTasks);
 
@@ -226,10 +220,9 @@ export default function PlansPane({
     useEffect(() => {
         if (currentRoutineIdRef.current !== activeRoutineId) {
             currentRoutineIdRef.current = activeRoutineId;
-            const rSaved = localStorage.getItem(`whatchadoin_plans_${activeRoutineId}`);
-            const rNotes = rSaved ? sanitizeEntities<Note>(JSON.parse(rSaved)).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')})) : [];
-            const rFoldersSaved = localStorage.getItem(`whatchadoin_plans_folders_${activeRoutineId}`);
-            const rFolders = rFoldersSaved ? JSON.parse(rFoldersSaved).map((f: any) => ({...f, isLife: false})) : [];
+            const plansData = storageManager.getPlans(activeRoutineId);
+            const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+            const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
 
             setNotes(prev => {
                 const lNotes = prev.filter(n => n.isLife);
@@ -247,8 +240,8 @@ export default function PlansPane({
         if (currentRoutineIdRef.current === activeRoutineId) {
             const rNotes = notes.filter(n => !n.isLife);
             const lNotes = notes.filter(n => n.isLife);
-            localStorage.setItem(`whatchadoin_plans_${activeRoutineId}`, JSON.stringify(rNotes));
-            localStorage.setItem(`whatchadoin_life_plans`, JSON.stringify(lNotes));
+            storageManager.updatePlans(activeRoutineId, rNotes);
+            storageManager.updateLifePlans(lNotes);
         }
     }, [notes, activeRoutineId]);
 
@@ -256,10 +249,12 @@ export default function PlansPane({
         if (currentRoutineIdRef.current === activeRoutineId) {
             const rFolders = folders.filter(f => !f.isLife);
             const lFolders = folders.filter(f => f.isLife);
-            localStorage.setItem(`whatchadoin_plans_folders_${activeRoutineId}`, JSON.stringify(rFolders));
-            localStorage.setItem(`whatchadoin_life_plans_folders`, JSON.stringify(lFolders));
+            const currentRNotes = notes.filter(n => !n.isLife);
+            const currentLNotes = notes.filter(n => n.isLife);
+            storageManager.updatePlans(activeRoutineId, currentRNotes, rFolders);
+            storageManager.updateLifePlans(currentLNotes, lFolders);
         }
-    }, [folders, activeRoutineId]);
+    }, [folders, notes, activeRoutineId]);
 
     const createNote = useCallback((folderId: string | null = null, isLife = false) => {
         if (folderId) {
@@ -362,28 +357,29 @@ export default function PlansPane({
 
     useEffect(() => {
         const handleUpdate = () => {
-            const rSaved = localStorage.getItem(`whatchadoin_plans_${activeRoutineId}`);
-            const rNotes = rSaved ? sanitizeEntities<Note>(JSON.parse(rSaved)).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')})) : [];
-            const lSaved = localStorage.getItem(`whatchadoin_life_plans`);
-            const lNotes = lSaved ? sanitizeEntities<Note>(JSON.parse(lSaved)).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')})) : [];
+            const plansData = storageManager.getPlans(activeRoutineId);
+            const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+            const lNotes = sanitizeEntities<Note>(plansData.lifePlans || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
             const merged = [...lNotes, ...rNotes];
             setNotes(prev => {
                 if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
                 return merged;
             });
 
-            const rFoldersSaved = localStorage.getItem(`whatchadoin_plans_folders_${activeRoutineId}`);
-            const rFolders = rFoldersSaved ? JSON.parse(rFoldersSaved).map((f: any) => ({...f, isLife: false})) : [];
-            const lFoldersSaved = localStorage.getItem(`whatchadoin_life_plans_folders`);
-            const lFolders = lFoldersSaved ? JSON.parse(lFoldersSaved).map((f: any) => ({...f, isLife: true})) : [];
+            const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
+            const lFolders = (plansData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
             const mergedFolders = [...lFolders, ...rFolders];
             setFolders(prev => {
                 if (JSON.stringify(prev) === JSON.stringify(mergedFolders)) return prev;
                 return mergedFolders;
             });
         };
+        const unsub = storageManager.subscribe(() => handleUpdate());
         window.addEventListener('whatchadoin_plans_updated', handleUpdate);
-        return () => window.removeEventListener('whatchadoin_plans_updated', handleUpdate);
+        return () => {
+            unsub();
+            window.removeEventListener('whatchadoin_plans_updated', handleUpdate);
+        };
     }, [activeRoutineId]);
 
     const updateActiveNote = (updates: Partial<Note>) => {

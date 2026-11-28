@@ -4,6 +4,7 @@ import {createRoot} from 'react-dom/client'
 import './index.css'
 import App from './App'
 const AIAgentApp = React.lazy(() => import('./components/AIAgentApp'))
+import {storageManager} from './services/storageManager'
 import {initSync} from './sync'
 import {polyfill} from "mobile-drag-drop";
 import {scrollBehaviourDragImageTranslateOverride} from "mobile-drag-drop/scroll-behaviour";
@@ -32,6 +33,7 @@ polyfill({
 window.addEventListener('touchmove', function () {
 }, {passive: false});
 
+storageManager.init();
 initSync();
 
 

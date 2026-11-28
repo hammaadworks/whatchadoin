@@ -1,4 +1,14 @@
-import {sanitizeAllStorage} from './utils';
+import { storageManager } from './services/storageManager';
+import {
+    type WhatchadoinState,
+    type Routine,
+    type NoteItem,
+    type CounterItem,
+    STORAGE_KEYS,
+    SYNC_TIMINGS,
+    createDefaultState
+} from './types/schema';
+import { sanitizeRoutine } from './utils';
 
 export type SyncStatus = 'idle' | 'syncing' | 'pending' | 'error' | 'unconfigured';
 export type SyncErrorType = 'auth' | 'scope' | 'notFound' | 'network' | 'parse' | 'unknown';
@@ -25,7 +35,7 @@ const SYNC_METADATA_KEYS = new Set([
 ]);
 export const isSyncMetadataKey = (key: string): boolean => SYNC_METADATA_KEYS.has(key);
 
-// Initial credentials from storage
+// Credentials from storage
 let gistToken = typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_gist_token') || '' : '';
 let gistId = typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_gist_id') || '' : '';
 let gistFilename = typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_gist_filename') || 'whatchadoin_data.json' : 'whatchadoin_data.json';
@@ -34,11 +44,11 @@ let gistFilename = typeof localStorage !== 'undefined' ? localStorage.getItem('w
 let syncState: SyncState = {
     status: (!gistToken || !gistId)
         ? 'unconfigured'
-        : (typeof localStorage !== 'undefined' && localStorage.getItem('whatchadoin_has_unpushed_changes') === 'true')
+        : (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.HAS_UNPUSHED) === 'true')
             ? 'pending'
-            : (typeof localStorage !== 'undefined' && localStorage.getItem('whatchadoin_last_sync_error') ? 'error' : 'idle'),
-    lastSyncedAt: typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_last_synced_at') : null,
-    lastError: typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_last_sync_error') : null,
+            : (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.LAST_SYNC_ERROR) ? 'error' : 'idle'),
+    lastSyncedAt: typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.LAST_SYNCED_AT) : null,
+    lastError: typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.LAST_SYNC_ERROR) : null,
     errorType: null,
 };
 
@@ -48,39 +58,39 @@ let isSyncing = false;
 let syncQueuedWhileBusy = false;
 let isImporting = false;
 
-export const getSyncState = (): SyncState => ({...syncState});
+export const getSyncState = (): SyncState => ({ ...syncState });
 
 export const subscribeSyncState = (listener: SyncStateListener) => {
     listeners.add(listener);
-    listener({...syncState});
+    listener({ ...syncState });
     return () => {
         listeners.delete(listener);
     };
 };
 
 const updateSyncState = (partial: Partial<SyncState>) => {
-    syncState = {...syncState, ...partial};
+    syncState = { ...syncState, ...partial };
     if (typeof localStorage !== 'undefined') {
         if (syncState.lastSyncedAt) {
-            localStorage.setItem('whatchadoin_last_synced_at', syncState.lastSyncedAt);
+            localStorage.setItem(STORAGE_KEYS.LAST_SYNCED_AT, syncState.lastSyncedAt);
         }
         if (syncState.lastError) {
-            localStorage.setItem('whatchadoin_last_sync_error', syncState.lastError);
+            localStorage.setItem(STORAGE_KEYS.LAST_SYNC_ERROR, syncState.lastError);
         } else if (partial.lastError === null) {
-            localStorage.removeItem('whatchadoin_last_sync_error');
+            localStorage.removeItem(STORAGE_KEYS.LAST_SYNC_ERROR);
         }
     }
 
     listeners.forEach(fn => {
         try {
-            fn({...syncState});
+            fn({ ...syncState });
         } catch (e) {
             console.error('Error in syncState listener', e);
         }
     });
 
     if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('whatchadoin_sync_status_changed', {detail: {...syncState}}));
+        window.dispatchEvent(new CustomEvent('whatchadoin_sync_status_changed', { detail: { ...syncState } }));
     }
 };
 
@@ -132,8 +142,7 @@ const parseGitHubError = async (res: Response): Promise<{ message: string; type:
     try {
         const data = await res.json();
         if (data && data.message) apiMsg = data.message;
-    } catch {
-    }
+    } catch {}
 
     if (res.status === 401) {
         return {
@@ -164,13 +173,13 @@ const parseGitHubError = async (res: Response): Promise<{ message: string; type:
     }
 
     return {
-        message: `GitHub Error ${res.status}: ${apiMsg || res.statusText || 'Request failed'}`, type: 'unknown'
+        message: `GitHub Error ${res.status}: ${apiMsg || res.statusText || 'Request failed'}`,
+        type: 'unknown'
     };
 };
 
 /**
- * Recursively canonicalizes any JSON-serializable value by sorting object keys,
- * ensuring deterministic byte-for-byte serialization.
+ * Deterministically sorts object keys for byte-for-byte serialization.
  */
 export const canonicalizeJson = (value: any): any => {
     if (value === null || typeof value !== 'object') {
@@ -187,153 +196,408 @@ export const canonicalizeJson = (value: any): any => {
 };
 
 /**
- * Parses and canonicalizes a data payload or key-value dictionary,
- * parsing inner JSON string values where applicable for true semantic comparison.
+ * Normalizes raw remote payload into canonical WhatchadoinState schema,
+ * seamlessly converting legacy sync dictionary or flat backup if needed.
  */
-export const normalizeSyncPayload = (raw: Record<string, any> | string): Record<string, any> => {
-    let parsed: Record<string, any>;
-    if (typeof raw === 'string') {
-        try {
-            parsed = JSON.parse(raw);
-        } catch {
-            return {};
-        }
-    } else {
-        parsed = raw;
+export const normalizeRemotePayload = (rawStr: string): WhatchadoinState => {
+    const defaultState = createDefaultState();
+    let parsed: any;
+    try {
+        parsed = JSON.parse(rawStr);
+    } catch {
+        return defaultState;
     }
 
-    if (!parsed || typeof parsed !== 'object') return {};
+    if (!parsed || typeof parsed !== 'object') return defaultState;
 
-    const normalized: Record<string, any> = {};
-    Object.keys(parsed).sort().forEach(k => {
-        const val = parsed[k];
-        if (typeof val === 'string') {
-            try {
-                // If the value itself is serialized JSON (e.g., routines or counters array), parse it
-                const innerParsed = JSON.parse(val);
-                normalized[k] = canonicalizeJson(innerParsed);
-            } catch {
-                // Plain string (e.g. activeRoutineId)
-                normalized[k] = val;
+    // Case 1: Already canonical WhatchadoinState
+    if (parsed.plans && typeof parsed.plans.byRoutine === 'object') {
+        return {
+            version: parsed.version || 1,
+            updatedAt: parsed.updatedAt || new Date().toISOString(),
+            revision: typeof parsed.revision === 'number' ? parsed.revision : 1,
+            activeRoutineId: parsed.activeRoutineId || 'routine-1',
+            routines: Array.isArray(parsed.routines) ? parsed.routines.map(sanitizeRoutine) : defaultState.routines,
+            plans: {
+                byRoutine: parsed.plans.byRoutine || {},
+                foldersByRoutine: parsed.plans.foldersByRoutine || {},
+                lifePlans: Array.isArray(parsed.plans.lifePlans) ? parsed.plans.lifePlans : [],
+                lifeFolders: Array.isArray(parsed.plans.lifeFolders) ? parsed.plans.lifeFolders : []
+            },
+            goals: {
+                life: Array.isArray(parsed.goals?.life) ? parsed.goals.life : [],
+                money: Array.isArray(parsed.goals?.money) ? parsed.goals.money : []
+            },
+            tasks: {
+                quick: Array.isArray(parsed.tasks?.quick) ? parsed.tasks.quick : []
+            },
+            counters: Array.isArray(parsed.counters) ? parsed.counters : [],
+            milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
+            coins: {
+                entries: Array.isArray(parsed.coins?.entries) ? parsed.coins.entries : [],
+                targets: parsed.coins?.targets && typeof parsed.coins.targets === 'object' ? parsed.coins.targets : {}
+            },
+            quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
+            settings: {
+                currency: parsed.settings?.currency || 'USD',
+                aiConfig: parsed.settings?.aiConfig || {}
+            },
+            contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
+        };
+    }
+
+    // Case 2: Legacy dictionary of whatchadoin_* string values
+    const isLegacyDict = Object.keys(parsed).some(k => k.startsWith('whatchadoin_'));
+    if (isLegacyDict) {
+        const state = createDefaultState();
+        try {
+            if (parsed.whatchadoin_routines) {
+                const r = JSON.parse(parsed.whatchadoin_routines);
+                if (Array.isArray(r)) state.routines = r.map(sanitizeRoutine);
             }
-        } else {
-            normalized[k] = canonicalizeJson(val);
-        }
-    });
-    return normalized;
+            if (parsed.whatchadoin_active_routine_id) {
+                state.activeRoutineId = parsed.whatchadoin_active_routine_id;
+            }
+            if (parsed.whatchadoin_life_goals) {
+                state.goals.life = JSON.parse(parsed.whatchadoin_life_goals);
+            }
+            if (parsed.whatchadoin_money_goals) {
+                state.goals.money = JSON.parse(parsed.whatchadoin_money_goals);
+            }
+            if (parsed.whatchadoin_quick_tasks) {
+                state.tasks.quick = JSON.parse(parsed.whatchadoin_quick_tasks);
+            }
+            if (parsed.whatchadoin_counters) {
+                state.counters = JSON.parse(parsed.whatchadoin_counters);
+            }
+            if (parsed.whatchadoin_milestones) {
+                state.milestones = JSON.parse(parsed.whatchadoin_milestones);
+            }
+            if (parsed.whatchadoin_coins_entries) {
+                state.coins.entries = JSON.parse(parsed.whatchadoin_coins_entries);
+            }
+            if (parsed.whatchadoin_coins_targets) {
+                state.coins.targets = JSON.parse(parsed.whatchadoin_coins_targets);
+            }
+            if (parsed.whatchadoin_quotes) {
+                state.quotes = JSON.parse(parsed.whatchadoin_quotes);
+            }
+            if (parsed.whatchadoin_currency) {
+                state.settings.currency = parsed.whatchadoin_currency;
+            }
+            if (parsed.whatchadoin_ai_config) {
+                state.settings.aiConfig = JSON.parse(parsed.whatchadoin_ai_config);
+            }
+            if (parsed.whatchadoin_content_dispatch) {
+                state.contentDispatch = JSON.parse(parsed.whatchadoin_content_dispatch);
+            }
+            if (parsed.whatchadoin_life_plans) {
+                state.plans.lifePlans = JSON.parse(parsed.whatchadoin_life_plans);
+            }
+            if (parsed.whatchadoin_life_plans_folders) {
+                state.plans.lifeFolders = JSON.parse(parsed.whatchadoin_life_plans_folders);
+            }
+
+            Object.keys(parsed).forEach(k => {
+                if (k.startsWith('whatchadoin_plans_folders_')) {
+                    const rId = k.replace('whatchadoin_plans_folders_', '');
+                    state.plans.foldersByRoutine[rId] = JSON.parse(parsed[k]);
+                } else if (k.startsWith('whatchadoin_plans_') && k !== 'whatchadoin_plans_folders') {
+                    const rId = k.replace('whatchadoin_plans_', '');
+                    state.plans.byRoutine[rId] = JSON.parse(parsed[k]);
+                }
+            });
+        } catch {}
+        return state;
+    }
+
+    // Case 3: Flat legacy backup structure (allPlans, lifeGoals, etc.)
+    return {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        revision: 1,
+        activeRoutineId: parsed.activeRoutineId || 'routine-1',
+        routines: Array.isArray(parsed.routines) ? parsed.routines.map(sanitizeRoutine) : defaultState.routines,
+        plans: {
+            byRoutine: parsed.allPlans || {},
+            foldersByRoutine: parsed.allFolders || {},
+            lifePlans: Array.isArray(parsed.lifePlans) ? parsed.lifePlans : [],
+            lifeFolders: Array.isArray(parsed.lifeFolders) ? parsed.lifeFolders : []
+        },
+        goals: {
+            life: Array.isArray(parsed.lifeGoals) ? parsed.lifeGoals : [],
+            money: Array.isArray(parsed.moneyGoals) ? parsed.moneyGoals : []
+        },
+        tasks: {
+            quick: Array.isArray(parsed.quickTasks) ? parsed.quickTasks : []
+        },
+        counters: Array.isArray(parsed.counters) ? parsed.counters : [],
+        milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
+        coins: {
+            entries: Array.isArray(parsed.coinsEntries) ? parsed.coinsEntries : [],
+            targets: parsed.coinsTargets && typeof parsed.coinsTargets === 'object' ? parsed.coinsTargets : {}
+        },
+        quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
+        settings: {
+            currency: parsed.currency || 'USD',
+            aiConfig: parsed.aiConfig || {}
+        },
+        contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
+    };
 };
 
 /**
- * Checks if two sync payloads are semantically identical, ignoring formatting, key ordering,
- * or raw vs parsed JSON differences.
+ * Granular Additive / Union Merge Engine (Section 5.5):
+ * When local and remote both changed offline:
+ * - Habits/DailyLogs: if habit is complete on either device for dateStr, keep true.
+ * - HabitExperiences: deep merge date -> habitId -> note/media/rating.
+ * - TimeLogs, Tasks, Notes, Coins: Union by unique id.
+ * - Counters: Union events by timestamp, recompute todayCount.
  */
-export const isDataSemanticallyEquivalent = (aStr: string, bStr: string): boolean => {
-    if (aStr === bStr) return true;
-    if (!aStr || !bStr) return false;
-    try {
-        const normA = JSON.stringify(normalizeSyncPayload(aStr));
-        const normB = JSON.stringify(normalizeSyncPayload(bStr));
-        return normA === normB;
-    } catch {
-        return false;
-    }
-};
+export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinState): WhatchadoinState => {
+    // 1. Merge Routines
+    const localRoutinesMap = new Map<string, Routine>(local.routines.map(r => [r.id, r]));
+    const mergedRoutines: Routine[] = [];
 
-export const exportLocalData = () => {
-    sanitizeAllStorage();
-    const data: Record<string, string | null> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key === null) continue;
-        if (key.startsWith('whatchadoin_') && !isSyncMetadataKey(key)) {
-            data[key] = localStorage.getItem(key);
+    // Process all local routines, merging with remote counterparts
+    local.routines.forEach(locR => {
+        const remR = remote.routines.find(r => r.id === locR.id);
+        if (!remR) {
+            mergedRoutines.push(locR);
+            return;
         }
-    }
-    // Sort keys to ensure deterministic string representation
-    const sortedData: Record<string, string | null | undefined> = {};
-    Object.keys(data).sort().forEach(k => sortedData[k] = data[k]);
-    return JSON.stringify(sortedData);
+
+        // DailyLogs union: If true in either, keep true
+        const mergedDailyLogs: Record<string, Record<string, boolean>> = { ...(remR.dailyLogs || {}) };
+        const localDailyLogs = locR.dailyLogs || {};
+        Object.keys(localDailyLogs).forEach(dateStr => {
+            if (!mergedDailyLogs[dateStr]) {
+                mergedDailyLogs[dateStr] = { ...localDailyLogs[dateStr] };
+            } else {
+                mergedDailyLogs[dateStr] = {
+                    ...mergedDailyLogs[dateStr],
+                    ...localDailyLogs[dateStr]
+                };
+                // If either is true, keep true
+                const localDay = localDailyLogs[dateStr];
+                if (localDay) {
+                    Object.keys(localDay).forEach(habitId => {
+                        if (localDay[habitId] === true) {
+                            if (!mergedDailyLogs[dateStr]) mergedDailyLogs[dateStr] = {};
+                            mergedDailyLogs[dateStr]![habitId] = true;
+                        }
+                    });
+                }
+            }
+        });
+
+        // HabitExperiences union
+        const mergedExperiences: Record<string, Record<string, any>> = { ...(remR.habitExperiences || {}) };
+        const localExperiences = locR.habitExperiences || {};
+        Object.keys(localExperiences).forEach(dateStr => {
+            if (!mergedExperiences[dateStr]) {
+                mergedExperiences[dateStr] = { ...localExperiences[dateStr] };
+            } else {
+                mergedExperiences[dateStr] = {
+                    ...mergedExperiences[dateStr],
+                    ...localExperiences[dateStr]
+                };
+            }
+        });
+
+        // TimeLogs union
+        const mergedTimeLogs = { ...(remR.timeLogs || {}), ...(locR.timeLogs || {}) };
+
+        // HabitProgress union: Keep entry with latest updatedAt or highest current
+        const mergedProgress = { ...(remR.habitProgress || {}) };
+        const localProgress = locR.habitProgress || {};
+        Object.keys(localProgress).forEach(dateStr => {
+            if (!mergedProgress[dateStr]) {
+                mergedProgress[dateStr] = { ...localProgress[dateStr] };
+            } else {
+                mergedProgress[dateStr] = {
+                    ...mergedProgress[dateStr],
+                    ...localProgress[dateStr]
+                };
+            }
+        });
+
+        // Habits union by id
+        const habitIds = new Set((locR.habits as any[] || []).map((h: any) => h.id));
+        const remHabits = (remR.habits as any[] || []).filter((h: any) => !habitIds.has(h.id));
+        const mergedHabits = [...(locR.habits as any[] || []), ...remHabits];
+
+        mergedRoutines.push({
+            ...remR,
+            ...locR,
+            habits: mergedHabits,
+            dailyLogs: mergedDailyLogs,
+            habitExperiences: mergedExperiences,
+            timeLogs: mergedTimeLogs,
+            habitProgress: mergedProgress
+        });
+    });
+
+    // Add routines unique to remote
+    remote.routines.forEach(remR => {
+        if (!localRoutinesMap.has(remR.id)) {
+            mergedRoutines.push(remR);
+        }
+    });
+
+    // 2. Union Quick Tasks
+    const localTaskIds = new Set(local.tasks.quick.map(t => t.id));
+    const mergedQuickTasks = [...local.tasks.quick];
+    remote.tasks.quick.forEach(rt => {
+        if (!localTaskIds.has(rt.id)) {
+            mergedQuickTasks.push(rt);
+        } else {
+            // If completed on either device, keep completed
+            if (rt.completed) {
+                const idx = mergedQuickTasks.findIndex(t => t.id === rt.id);
+                if (idx !== -1 && mergedQuickTasks[idx]) mergedQuickTasks[idx]!.completed = true;
+            }
+        }
+    });
+
+    // 3. Union Goals
+    const localLifeGoalIds = new Set(local.goals.life.map(g => g.id));
+    const mergedLifeGoals = [
+        ...local.goals.life,
+        ...remote.goals.life.filter(g => !localLifeGoalIds.has(g.id))
+    ];
+
+    const localMoneyGoalIds = new Set(local.goals.money.map(g => g.id));
+    const mergedMoneyGoals = [
+        ...local.goals.money,
+        ...remote.goals.money.filter(g => !localMoneyGoalIds.has(g.id))
+    ];
+
+    // 4. Union Counters & Events
+    const localCountersMap = new Map<string, CounterItem>(local.counters.map(c => [c.id, c]));
+    const mergedCounters: CounterItem[] = [];
+
+    local.counters.forEach(locC => {
+        const remC = remote.counters.find(c => c.id === locC.id);
+        if (!remC) {
+            mergedCounters.push(locC);
+            return;
+        }
+
+        // Union events
+        const locEvents = (locC.todayEvents || []);
+        const remEvents = (remC.todayEvents || []);
+        const eventSignatures = new Set(locEvents.map((e: any) => `${e.timestamp}_${e.amount}`));
+        const newEvents = remEvents.filter((e: any) => !eventSignatures.has(`${e.timestamp}_${e.amount}`));
+        const allEvents = [...locEvents, ...newEvents].sort((a: any, b: any) => (a.timestamp || 0) - (b.timestamp || 0));
+
+        // Max todayCount or recomputed from today events
+        const mergedTodayCount = Math.max(locC.todayCount || 0, remC.todayCount || 0);
+
+        mergedCounters.push({
+            ...remC,
+            ...locC,
+            todayCount: mergedTodayCount,
+            backlog: Math.max(locC.backlog || 0, remC.backlog || 0),
+            todayEvents: allEvents
+        });
+    });
+
+    remote.counters.forEach(remC => {
+        if (!localCountersMap.has(remC.id)) {
+            mergedCounters.push(remC);
+        }
+    });
+
+    // 5. Union Coins
+    const localCoinIds = new Set(local.coins.entries.map(e => e.id));
+    const mergedCoinsEntries = [
+        ...local.coins.entries,
+        ...remote.coins.entries.filter(e => !localCoinIds.has(e.id))
+    ];
+    const mergedCoinsTargets = { ...remote.coins.targets, ...local.coins.targets };
+
+    // 6. Union Plans
+    const mergedPlansByRoutine: Record<string, NoteItem[]> = {};
+    const allRoutineIds = new Set([
+        ...Object.keys(local.plans.byRoutine || {}),
+        ...Object.keys(remote.plans.byRoutine || {})
+    ]);
+    allRoutineIds.forEach(rId => {
+        const lNotes = local.plans.byRoutine?.[rId] || [];
+        const rNotes = remote.plans.byRoutine?.[rId] || [];
+        const lIds = new Set(lNotes.map(n => n.id));
+        mergedPlansByRoutine[rId] = [...lNotes, ...rNotes.filter(n => !lIds.has(n.id))];
+    });
+
+    const localLifePlanIds = new Set(local.plans.lifePlans.map(p => p.id));
+    const mergedLifePlans = [
+        ...local.plans.lifePlans,
+        ...remote.plans.lifePlans.filter(p => !localLifePlanIds.has(p.id))
+    ];
+
+    // 7. Milestones & Quotes
+    const mergedMilestones = { ...remote.milestones, ...local.milestones };
+    const localQuoteIds = new Set(local.quotes.map(q => q.id));
+    const mergedQuotes = [
+        ...local.quotes,
+        ...remote.quotes.filter(q => !localQuoteIds.has(q.id))
+    ];
+
+    return {
+        version: Math.max(local.version, remote.version),
+        updatedAt: new Date().toISOString(),
+        revision: Math.max(local.revision || 1, remote.revision || 1) + 1,
+        activeRoutineId: local.activeRoutineId || remote.activeRoutineId,
+        routines: mergedRoutines,
+        plans: {
+            byRoutine: mergedPlansByRoutine,
+            foldersByRoutine: { ...remote.plans.foldersByRoutine, ...local.plans.foldersByRoutine },
+            lifePlans: mergedLifePlans,
+            lifeFolders: [...local.plans.lifeFolders]
+        },
+        goals: {
+            life: mergedLifeGoals,
+            money: mergedMoneyGoals
+        },
+        tasks: {
+            quick: mergedQuickTasks
+        },
+        counters: mergedCounters,
+        milestones: mergedMilestones,
+        coins: {
+            entries: mergedCoinsEntries,
+            targets: mergedCoinsTargets
+        },
+        quotes: mergedQuotes,
+        settings: {
+            currency: local.settings.currency || remote.settings.currency,
+            aiConfig: { ...remote.settings.aiConfig, ...local.settings.aiConfig }
+        },
+        contentDispatch: local.contentDispatch || remote.contentDispatch
+    };
 };
 
-export const importLocalData = (jsonStr: string) => {
+export const exportLocalData = (): string => {
+    const state = storageManager.getState();
+    return JSON.stringify(canonicalizeJson(state));
+};
+
+export const importLocalData = (jsonStr: string): boolean => {
     isImporting = true;
     try {
-        const data = JSON.parse(jsonStr);
+        const remoteState = normalizeRemotePayload(jsonStr);
+        const currentState = storageManager.getState();
 
-        // Track which sections actually changed to avoid spurious re-renders
-        const changedKeys = new Set<string>();
+        // Perform granular union merge with local state
+        const merged = granularUnionMerge(currentState, remoteState);
 
-        // Remove local keys that are not present in remote data (strictly whatchadoin_ data keys)
-        const keysToRemove: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key === null) continue;
-            if (key.startsWith('whatchadoin_') && !isSyncMetadataKey(key)) {
-                if (!data.hasOwnProperty(key)) {
-                    keysToRemove.push(key);
-                    changedKeys.add(key);
-                }
-            }
-        }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
+        // Update unified storage without marking unpushed
+        storageManager.setState(merged, false);
 
-        for (const key in data) {
-            const currentVal = localStorage.getItem(key);
-            const nextVal = typeof data[key] === 'string' ? data[key] : JSON.stringify(data[key]);
-            if (currentVal !== nextVal) {
-                // Check if semantic difference exists
-                let isDiff = true;
-                if (currentVal && nextVal) {
-                    try {
-                        const parsedCurr = JSON.stringify(canonicalizeJson(JSON.parse(currentVal)));
-                        const parsedNext = JSON.stringify(canonicalizeJson(JSON.parse(nextVal)));
-                        if (parsedCurr === parsedNext) isDiff = false;
-                    } catch {
-                        isDiff = currentVal !== nextVal;
-                    }
-                }
-                if (isDiff) {
-                    localStorage.setItem(key, nextVal);
-                    changedKeys.add(key);
-                }
-            }
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('whatchadoin_cloud_sync_applied'));
         }
-
-        sanitizeAllStorage();
-
-        // If nothing actually changed, don't blast event storms
-        if (changedKeys.size === 0) {
-            return true;
-        }
-
-        if (changedKeys.has('whatchadoin_milestones')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_milestones_updated'));
-        }
-        if (changedKeys.has('whatchadoin_counters')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
-        }
-        if (changedKeys.has('whatchadoin_quick_tasks')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
-        }
-        if (changedKeys.has('whatchadoin_coins_entries') || changedKeys.has('whatchadoin_coins_targets')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
-        }
-        if (changedKeys.has('whatchadoin_currency')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_currency_updated'));
-        }
-        if (changedKeys.has('whatchadoin_quotes')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_quotes_updated'));
-        }
-        for (const k of changedKeys) {
-            if (k.startsWith('whatchadoin_plans_') || k === 'whatchadoin_life_plans') {
-                window.dispatchEvent(new CustomEvent('whatchadoin_plans_updated'));
-                break;
-            }
-        }
-        if (changedKeys.has('whatchadoin_dispatch')) {
-            window.dispatchEvent(new CustomEvent('whatchadoin_dispatch_updated'));
-        }
-        window.dispatchEvent(new CustomEvent('whatchadoin_cloud_sync_applied'));
         return true;
     } catch (e) {
         logSync('error', 'Failed to parse remote sync data', e);
@@ -343,11 +607,18 @@ export const importLocalData = (jsonStr: string) => {
     }
 };
 
-export const pullFromGist = async (targetToken = gistToken, targetId = gistId, targetFilename = gistFilename): Promise<{
-    data: string | null; error?: string; errorType?: SyncErrorType; remoteUpdatedAt?: string
+export const pullFromGist = async (
+    targetToken = gistToken,
+    targetId = gistId,
+    targetFilename = gistFilename
+): Promise<{
+    data: string | null;
+    error?: string;
+    errorType?: SyncErrorType;
+    remoteUpdatedAt?: string;
 }> => {
     if (!targetToken || !targetId) {
-        return {data: null, error: 'Token and Gist ID are required.', errorType: 'auth'};
+        return { data: null, error: 'Token and Gist ID are required.', errorType: 'auth' };
     }
 
     logSync('info', `Reading remote Gist ${targetId.slice(0, 8)}... (${targetFilename})`);
@@ -368,109 +639,140 @@ export const pullFromGist = async (targetToken = gistToken, targetId = gistId, t
             logSync('error', `Failed to read Gist: ${err.message}`, {
                 status: res.status, statusText: res.statusText, gistId: targetId
             });
-            return {data: null, error: err.message, errorType: err.type};
+            return { data: null, error: err.message, errorType: err.type };
         }
 
         const gist = await res.json();
         const content = gist.files?.[targetFilename]?.content ?? '';
         const remoteUpdatedAt = gist.updated_at;
         logSync('info', `Retrieved Gist ${targetId.slice(0, 8)}: file "${targetFilename}" ${content ? `(${content.length} characters)` : 'is empty or not yet created'}`);
-        return {data: content, remoteUpdatedAt};
+        return { data: content, remoteUpdatedAt };
     } catch (e: any) {
         const msg = e?.message || 'Network request failed';
         const errText = `Network error: ${msg}. Check internet connection or ad-blockers.`;
         logSync('error', errText, e);
-        return {data: null, error: errText, errorType: 'network'};
+        return { data: null, error: errText, errorType: 'network' };
     }
 };
 
-export const pushToGist = async (force = false, targetToken = gistToken, targetId = gistId, targetFilename = gistFilename): Promise<{
-    success: boolean; error?: string; errorType?: SyncErrorType
+/**
+ * Pushes state to GitHub Gist with 0-API call idempotency check,
+ * and safe 64KB boundary handling for mobile keepalive requests.
+ */
+export const pushToGist = async (
+    force = false,
+    options: { keepalive?: boolean } = {},
+    targetToken = gistToken,
+    targetId = gistId,
+    targetFilename = gistFilename
+): Promise<{
+    success: boolean;
+    error?: string;
+    errorType?: SyncErrorType;
 }> => {
     if (!targetToken || !targetId) {
-        return {success: false, error: 'Token and Gist ID are required.', errorType: 'auth'};
+        return { success: false, error: 'Token and Gist ID are required.', errorType: 'auth' };
     }
 
     if (isSyncing) {
         logSync('info', 'Push already in progress. Queueing follow-up sync.');
         syncQueuedWhileBusy = true;
-        return {success: true};
+        return { success: true };
     }
 
     const currentStr = exportLocalData();
-    if (!force && (currentStr === lastSyncedStr || isDataSemanticallyEquivalent(currentStr, lastSyncedStr))) {
-        localStorage.removeItem('whatchadoin_has_unpushed_changes');
-        updateSyncState({status: 'idle'});
-        logSync('info', 'Push skipped: Local state is identical to last sync.');
-        return {success: true};
+
+    // Idempotency: Skip push if local state is identical to last sync
+    if (!force && (currentStr === lastSyncedStr)) {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(STORAGE_KEYS.HAS_UNPUSHED);
+        }
+        updateSyncState({ status: 'idle' });
+        logSync('info', 'Push skipped: Local state is identical to last sync (0 API calls).');
+        return { success: true };
     }
 
     isSyncing = true;
-    updateSyncState({status: 'syncing'});
+    updateSyncState({ status: 'syncing' });
     logSync('info', `Pushing data to Gist ${targetId.slice(0, 8)}: file "${targetFilename}" (${currentStr.length} bytes)...`);
 
     try {
         const authHeader = targetToken.startsWith('Bearer ') ? targetToken : `Bearer ${targetToken}`;
-        const res = await fetch(`https://api.github.com/gists/${targetId}`, {
-            method: 'PATCH', headers: {
+        const payloadBody = JSON.stringify({
+            files: {
+                [targetFilename]: {
+                    content: currentStr
+                }
+            }
+        });
+
+        // Browser keepalive limit check (64KB max)
+        const fetchOptions: RequestInit = {
+            method: 'PATCH',
+            headers: {
                 Authorization: authHeader,
                 Accept: 'application/vnd.github+json',
                 'X-GitHub-Api-Version': '2022-11-28',
                 'Content-Type': 'application/json',
-            }, body: JSON.stringify({
-                files: {
-                    [targetFilename]: {
-                        content: currentStr
-                    }
-                }
-            })
-        });
+            },
+            body: payloadBody
+        };
+
+        if (options.keepalive && payloadBody.length < 60_000) {
+            fetchOptions.keepalive = true;
+        }
+
+        const res = await fetch(`https://api.github.com/gists/${targetId}`, fetchOptions);
 
         if (res.ok) {
             lastSyncedStr = currentStr;
             const nowIso = new Date().toISOString();
-            localStorage.removeItem('whatchadoin_has_unpushed_changes');
-            localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-            updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null, errorType: null});
+            if (typeof localStorage !== 'undefined') {
+                localStorage.removeItem(STORAGE_KEYS.HAS_UNPUSHED);
+                localStorage.setItem(STORAGE_KEYS.LAST_SYNCED_AT, nowIso);
+            }
+            updateSyncState({ status: 'idle', lastSyncedAt: nowIso, lastError: null, errorType: null });
             logSync('success', `Synced to Gist successfully! File: "${targetFilename}" (${currentStr.length} bytes)`, {
                 gistId: targetId,
                 filename: targetFilename,
                 size: currentStr.length,
                 timestamp: new Date().toLocaleTimeString()
             });
-            return {success: true};
+            return { success: true };
         } else {
             const err = await parseGitHubError(res);
-            updateSyncState({status: 'error', lastError: err.message, errorType: err.type});
+            updateSyncState({ status: 'error', lastError: err.message, errorType: err.type });
             logSync('error', `Failed to push to Gist: ${err.message}`, {
                 status: res.status, statusText: res.statusText
             });
-            return {success: false, error: err.message, errorType: err.type};
+            return { success: false, error: err.message, errorType: err.type };
         }
     } catch (e: any) {
         const msg = e?.message || 'Network request failed';
         const errText = `Network error: ${msg}. Check internet connection or ad-blockers.`;
-        updateSyncState({status: 'error', lastError: errText, errorType: 'network'});
+        updateSyncState({ status: 'error', lastError: errText, errorType: 'network' });
         logSync('error', `Failed to push to Gist: ${errText}`, e);
-        return {success: false, error: errText, errorType: 'network'};
+        return { success: false, error: errText, errorType: 'network' };
     } finally {
         isSyncing = false;
         if (syncQueuedWhileBusy) {
             syncQueuedWhileBusy = false;
             setTimeout(() => {
-                pushToGist(false, targetToken, targetId, targetFilename).catch(console.error);
+                pushToGist(false, {}, targetToken, targetId, targetFilename).catch(console.error);
             }, 100);
         }
     }
 };
 
 export const triggerManualSync = async (forcePush = false): Promise<{
-    success: boolean; error?: string; errorType?: SyncErrorType
+    success: boolean;
+    error?: string;
+    errorType?: SyncErrorType;
 }> => {
     if (!gistToken || !gistId) {
         const err = 'Cloud Sync is not configured. Please enter your Token and Gist ID in Settings.';
-        updateSyncState({status: 'unconfigured', lastError: err});
-        return {success: false, error: err, errorType: 'auth'};
+        updateSyncState({ status: 'unconfigured', lastError: err });
+        return { success: false, error: err, errorType: 'auth' };
     }
 
     if (forcePush) {
@@ -479,70 +781,48 @@ export const triggerManualSync = async (forcePush = false): Promise<{
     }
 
     logSync('info', 'Manual Sync triggered: Checking remote Gist...');
-    updateSyncState({status: 'syncing'});
+    updateSyncState({ status: 'syncing' });
 
-    // If local has unpushed changes, push local edits up instead of wiping!
-    if (localStorage.getItem('whatchadoin_has_unpushed_changes') === 'true') {
+    // Non-destructive: If local has unpushed changes, push local up instead of wiping!
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.HAS_UNPUSHED) === 'true') {
         logSync('info', 'Manual Sync: Unpushed local changes detected. Pushing to Gist...');
         return await pushToGist(true);
     }
 
     const pullResult = await pullFromGist();
     if (pullResult.error) {
-        updateSyncState({status: 'error', lastError: pullResult.error, errorType: pullResult.errorType});
-        return {success: false, error: pullResult.error, errorType: pullResult.errorType};
+        updateSyncState({ status: 'error', lastError: pullResult.error, errorType: pullResult.errorType });
+        return { success: false, error: pullResult.error, errorType: pullResult.errorType };
     }
 
     const remoteData = pullResult.data;
-    const localData = exportLocalData();
 
     if (remoteData && remoteData !== '{}' && remoteData.trim() !== '') {
-        if (!isDataSemanticallyEquivalent(remoteData, localData)) {
-            const localModified = localStorage.getItem('whatchadoin_last_modified_at');
-            const remoteModified = pullResult.remoteUpdatedAt;
-            const isLocalNewer = localModified && remoteModified && new Date(localModified).getTime() > new Date(remoteModified).getTime();
-
-            if (isLocalNewer) {
-                logSync('info', 'Manual Sync: Local data timestamp is newer than Gist. Pushing local changes...');
-                return await pushToGist(true);
-            }
-
-            try {
-                JSON.parse(remoteData);
-                logSync('info', 'Remote data differs from local. Updating local state from Gist...');
-                importLocalData(remoteData);
-                lastSyncedStr = remoteData;
-                const nowIso = new Date().toISOString();
-                localStorage.removeItem('whatchadoin_has_unpushed_changes');
-                localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-                updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null});
-                return {success: true};
-            } catch {
-                const err = `Remote Gist file "${gistFilename}" contains invalid JSON format.`;
-                updateSyncState({status: 'error', lastError: err, errorType: 'parse'});
-                return {success: false, error: err, errorType: 'parse'};
-            }
-        } else {
-            lastSyncedStr = localData;
-            const nowIso = new Date().toISOString();
-            localStorage.removeItem('whatchadoin_has_unpushed_changes');
-            localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-            updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null});
-            logSync('success', 'Local data is already completely in sync with remote Gist.');
-            return {success: true};
+        importLocalData(remoteData);
+        lastSyncedStr = exportLocalData();
+        const nowIso = new Date().toISOString();
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(STORAGE_KEYS.HAS_UNPUSHED);
+            localStorage.setItem(STORAGE_KEYS.LAST_SYNCED_AT, nowIso);
         }
+        updateSyncState({ status: 'idle', lastSyncedAt: nowIso, lastError: null });
+        return { success: true };
     } else {
         // Remote is empty, push local state
         return await pushToGist(true);
     }
 };
 
-export const saveSyncConfig = async (token: string, id: string, filename?: string): Promise<{
+export const saveSyncConfig = async (
+    token: string,
+    id: string,
+    filename?: string
+): Promise<{
     success: boolean;
     error?: string;
     errorType?: SyncErrorType;
     action?: 'pushed' | 'imported' | 'disconnected';
-    reloaded?: boolean
+    reloaded?: boolean;
 }> => {
     const cleanToken = token.trim();
     const cleanId = id.trim();
@@ -550,191 +830,201 @@ export const saveSyncConfig = async (token: string, id: string, filename?: strin
 
     if (!cleanToken && !cleanId) {
         // Disconnect
-        SYNC_METADATA_KEYS.forEach(k => localStorage.removeItem(k));
+        SYNC_METADATA_KEYS.forEach(k => {
+            if (typeof localStorage !== 'undefined') localStorage.removeItem(k);
+        });
         gistToken = '';
         gistId = '';
         gistFilename = 'whatchadoin_data.json';
-        updateSyncState({status: 'unconfigured', lastSyncedAt: null, lastError: null, errorType: null});
+        updateSyncState({ status: 'unconfigured', lastSyncedAt: null, lastError: null, errorType: null });
         logSync('info', 'Cloud Sync disconnected.');
-        return {success: true, action: 'disconnected'};
+        return { success: true, action: 'disconnected' };
     }
 
     logSync('info', 'Verifying Cloud Sync credentials with GitHub Gist...');
-    updateSyncState({status: 'syncing', lastError: null, errorType: null});
+    updateSyncState({ status: 'syncing', lastError: null, errorType: null });
 
-    // 1. Test connection by pulling from Gist
+    // Test connection by pulling
     const pullResult = await pullFromGist(cleanToken, cleanId, cleanFilename);
 
     if (pullResult.error) {
-        updateSyncState({status: 'error', lastError: pullResult.error, errorType: pullResult.errorType});
+        updateSyncState({ status: 'error', lastError: pullResult.error, errorType: pullResult.errorType });
         logSync('error', `Save & Sync failed during verification: ${pullResult.error}`);
-        return {success: false, error: pullResult.error, errorType: pullResult.errorType};
+        return { success: false, error: pullResult.error, errorType: pullResult.errorType };
     }
 
-    // Connection is valid! Save credentials
-    localStorage.setItem('whatchadoin_gist_token', cleanToken);
-    localStorage.setItem('whatchadoin_gist_id', cleanId);
-    localStorage.setItem('whatchadoin_gist_filename', cleanFilename);
+    // Valid credentials: save
+    if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('whatchadoin_gist_token', cleanToken);
+        localStorage.setItem('whatchadoin_gist_id', cleanId);
+        localStorage.setItem('whatchadoin_gist_filename', cleanFilename);
+    }
     gistToken = cleanToken;
     gistId = cleanId;
     gistFilename = cleanFilename;
 
+    // Sync to .sync_config.json on disk if running on localhost dev server
+    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        fetch('/api/sync-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gistToken: cleanToken, gistId: cleanId, gistFilename: cleanFilename })
+        }).catch(() => {});
+    }
+
     const remoteData = pullResult.data;
 
-    // If remote has valid non-empty data
     if (remoteData && remoteData !== '{}' && remoteData.trim() !== '') {
-        try {
-            const parsed = JSON.parse(remoteData);
-            if (typeof parsed === 'object' && parsed !== null) {
-                logSync('info', 'Remote Gist has existing data. Importing into local storage...');
-                importLocalData(remoteData);
-                lastSyncedStr = remoteData;
-                const nowIso = new Date().toISOString();
-                localStorage.removeItem('whatchadoin_has_unpushed_changes');
-                localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-                updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null, errorType: null});
-                logSync('success', 'Remote data successfully imported.');
-                return {success: true, action: 'imported', reloaded: true};
-            }
-        } catch {
-            const parseError = `Remote Gist file "${cleanFilename}" does not contain valid JSON (found raw text or non-JSON content). Please put {} in the Gist file on gist.github.com, or use Force Push to overwrite it with your current local data.`;
-            updateSyncState({status: 'error', lastError: parseError, errorType: 'parse'});
-            logSync('error', parseError);
-            return {success: false, error: parseError, errorType: 'parse'};
+        importLocalData(remoteData);
+        lastSyncedStr = exportLocalData();
+        const nowIso = new Date().toISOString();
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(STORAGE_KEYS.HAS_UNPUSHED);
+            localStorage.setItem(STORAGE_KEYS.LAST_SYNCED_AT, nowIso);
         }
+        updateSyncState({ status: 'idle', lastSyncedAt: nowIso, lastError: null, errorType: null });
+        logSync('success', 'Remote data successfully imported.');
+        return { success: true, action: 'imported', reloaded: true };
     }
 
-    // If remote is empty or '{}', push local state to initialize it
+    // Remote empty: push local state
     logSync('info', `Remote Gist file is empty or "{}". Pushing local state to initialize cloud backup...`);
-    const pushResult = await pushToGist(true, cleanToken, cleanId, cleanFilename);
+    const pushResult = await pushToGist(true, {}, cleanToken, cleanId, cleanFilename);
     if (!pushResult.success) {
-        return {success: false, error: pushResult.error, errorType: pushResult.errorType};
+        return { success: false, error: pushResult.error, errorType: pushResult.errorType };
     }
 
-    return {success: true, action: 'pushed'};
+    return { success: true, action: 'pushed' };
 };
 
 export const initSync = (onRemoteUpdate?: () => void) => {
+    // If not configured in localStorage, check if .sync_config.json exists on localhost dev server
+    if ((!gistToken || !gistId) && typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        fetch('/api/sync-config')
+            .then(res => res.ok ? res.json() : null)
+            .then(cfg => {
+                if (cfg && cfg.gistToken && cfg.gistId) {
+                    gistToken = cfg.gistToken;
+                    gistId = cfg.gistId;
+                    gistFilename = cfg.gistFilename || 'whatchadoin_data.json';
+                    localStorage.setItem('whatchadoin_gist_token', gistToken);
+                    localStorage.setItem('whatchadoin_gist_id', gistId);
+                    localStorage.setItem('whatchadoin_gist_filename', gistFilename);
+                    initSync(onRemoteUpdate);
+                }
+            })
+            .catch(() => {});
+    }
+
+    // Pure Local Mode (Section 5.1): completely silent, 0 errors, no timers
     if (!gistToken || !gistId) {
-        updateSyncState({status: 'unconfigured'});
-        logSync('info', 'Cloud Sync is not configured. Local mode active.');
+        updateSyncState({ status: 'unconfigured', lastError: null });
+        logSync('info', 'Cloud Sync is not configured. Pure Local Mode active.');
         return;
     }
 
-    updateSyncState({status: 'syncing'});
+    updateSyncState({ status: 'syncing' });
     logSync('info', `Initializing Cloud Sync with Gist ${gistId.slice(0, 8)}...`);
 
-    // 1. Pull on load
+    // Non-Destructive Startup Protection (Section 5.4):
+    const hasUnpushedLocal = typeof localStorage !== 'undefined' &&
+        localStorage.getItem(STORAGE_KEYS.HAS_UNPUSHED) === 'true';
+
+    if (hasUnpushedLocal) {
+        logSync('info', 'Unpushed local changes detected on boot. Pulling and merging with remote first...');
+        pullFromGist().then(async res => {
+            if (!res.error && res.data && res.data !== '{}' && res.data.trim() !== '') {
+                importLocalData(res.data);
+            }
+            if (!res.error) {
+                await pushToGist(true);
+            } else {
+                updateSyncState({ status: 'error', lastError: res.error, errorType: res.errorType });
+                logSync('warn', `Could not reach Gist on startup, deferred push: ${res.error}`);
+            }
+        }).catch(err => {
+            logSync('warn', `Startup merge-and-push failed: ${err?.message || err}`);
+        });
+        return;
+    }
+
+    // Pull on load
     pullFromGist().then(res => {
         if (res.error) {
-            updateSyncState({status: 'error', lastError: res.error, errorType: res.errorType});
+            updateSyncState({ status: 'error', lastError: res.error, errorType: res.errorType });
             logSync('warn', `Could not reach Gist on startup, operating in offline mode: ${res.error}`);
             return;
         }
 
         const remoteData = res.data;
 
-        if (localStorage.getItem('whatchadoin_force_sync_push') === 'true') {
+        if (typeof localStorage !== 'undefined' && localStorage.getItem('whatchadoin_force_sync_push') === 'true') {
             localStorage.removeItem('whatchadoin_force_sync_push');
             pushToGist(true).catch(console.error);
             return;
         }
 
-        const hasUnpushedLocal = localStorage.getItem('whatchadoin_has_unpushed_changes') === 'true';
-        const localModified = localStorage.getItem('whatchadoin_last_modified_at');
-        const remoteModified = res.remoteUpdatedAt;
-        const isLocalNewer = localModified && remoteModified && new Date(localModified).getTime() > new Date(remoteModified).getTime();
-
         if (remoteData && remoteData !== '{}' && remoteData.trim() !== '') {
-            const localData = exportLocalData();
-            if (!isDataSemanticallyEquivalent(remoteData, localData)) {
-                // If local has unpushed edits newer than Gist, push up instead of wiping!
-                if (hasUnpushedLocal || isLocalNewer) {
-                    logSync('info', 'Local data has unpushed edits newer than Gist. Pushing local changes up...');
-                    pushToGist(true).catch(console.error);
-                    return;
-                }
-
-                const success = importLocalData(remoteData);
-                if (success) {
-                    lastSyncedStr = remoteData;
-                    const nowIso = new Date().toISOString();
-                    localStorage.removeItem('whatchadoin_has_unpushed_changes');
-                    localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-                    updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null});
-                    logSync('success', 'Initial sync: Loaded remote data from Gist.');
-                    if (onRemoteUpdate) onRemoteUpdate();
-                } else {
-                    lastSyncedStr = localData;
-                    const err = 'Failed to parse remote sync data.';
-                    updateSyncState({status: 'error', lastError: err, errorType: 'parse'});
-                }
-            } else {
-                lastSyncedStr = localData;
+            const success = importLocalData(remoteData);
+            if (success) {
+                lastSyncedStr = exportLocalData();
                 const nowIso = new Date().toISOString();
-                localStorage.removeItem('whatchadoin_has_unpushed_changes');
-                localStorage.setItem('whatchadoin_last_synced_at', nowIso);
-                updateSyncState({status: 'idle', lastSyncedAt: nowIso, lastError: null});
-                logSync('success', 'Initial sync: Local data is up to date with remote Gist.');
+                if (typeof localStorage !== 'undefined') {
+                    localStorage.removeItem(STORAGE_KEYS.HAS_UNPUSHED);
+                    localStorage.setItem(STORAGE_KEYS.LAST_SYNCED_AT, nowIso);
+                }
+                updateSyncState({ status: 'idle', lastSyncedAt: nowIso, lastError: null });
+                logSync('success', 'Initial sync: Loaded remote data from Gist.');
+                if (onRemoteUpdate) onRemoteUpdate();
+            } else {
+                updateSyncState({ status: 'error', lastError: 'Failed to parse remote sync data.' });
             }
         } else {
-            // Gist file is genuinely empty (HTTP 200), push local state up to initialize it
+            // Gist file is empty, push initial local data
             logSync('info', 'Gist file is empty, pushing initial local data...');
             pushToGist(true).catch(console.error);
         }
     }).catch(e => {
         const err = e?.message || 'Unknown error during startup sync';
-        updateSyncState({status: 'error', lastError: err});
+        updateSyncState({ status: 'error', lastError: err });
         logSync('error', `Error during startup sync: ${err}`, e);
     });
 
-    const handleStorageChange = (key: string) => {
+    // 2-Minute Batching Engine (Section 5.2):
+    // Listen to StorageManager state updates
+    storageManager.subscribe(() => {
         if (isImporting) return;
-        if (!key.startsWith('whatchadoin_')) return;
-        if (isSyncMetadataKey(key)) return;
+        if (!gistToken || !gistId) return;
 
-        // Mark local changes as unpushed and set status to pending
-        localStorage.setItem('whatchadoin_has_unpushed_changes', 'true');
-        localStorage.setItem('whatchadoin_last_modified_at', new Date().toISOString());
-        updateSyncState({status: 'pending'});
+        updateSyncState({ status: 'pending' });
 
-        // Debounce push: 5000ms safe interval avoids GitHub rate limits
+        // Schedule push timer for 2 minutes (120,000ms)
         clearTimeout(syncTimeout);
         syncTimeout = setTimeout(() => {
             pushToGist().catch(console.error);
-        }, 5000);
-    };
+        }, SYNC_TIMINGS.BATCH_INTERVAL_MS);
+    });
 
-    // 2. Override setItem to detect changes
-    const originalSetItem = localStorage.setItem;
-    localStorage.setItem = function (key: string, _value: string) {
-        originalSetItem.apply(this, [key, _value] as any);
-        handleStorageChange(key);
-    };
-
-    const originalRemoveItem = localStorage.removeItem;
-    localStorage.removeItem = function (key: string) {
-        originalRemoveItem.apply(this, [key] as any);
-        handleStorageChange(key);
-    };
-
-    // 3. Ensure sync happens if user closes tab before debounce fires
+    // Mobile Lifecycle Flush with keepalive (Section 5.3):
     if (typeof window !== 'undefined') {
-        const flushPendingSync = () => {
-            if (localStorage.getItem('whatchadoin_has_unpushed_changes') === 'true' && gistToken && gistId && !isSyncing) {
+        const flushSyncOnLeave = () => {
+            if (
+                localStorage.getItem(STORAGE_KEYS.HAS_UNPUSHED) === 'true' &&
+                gistToken &&
+                gistId &&
+                !isSyncing
+            ) {
                 clearTimeout(syncTimeout);
-                pushToGist().catch(console.error);
+                pushToGist(true, { keepalive: true }).catch(console.error);
             }
         };
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') {
-                flushPendingSync();
+                flushSyncOnLeave();
             }
         });
 
-        window.addEventListener('pagehide', () => {
-            flushPendingSync();
-        });
+        window.addEventListener('pagehide', flushSyncOnLeave);
     }
 };

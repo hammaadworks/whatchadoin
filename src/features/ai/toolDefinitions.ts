@@ -887,6 +887,54 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                 required: ["currency"]
             }
         }
+    },
+    {
+        type: "function",
+        function: {
+            name: "read_lagging",
+            description: "Identifies the oldest uncompleted date and required duration for habits to give a single-day focus. Can query globally or scoped to a specific habit or routine.",
+            parameters: {
+                type: "object",
+                properties: {
+                    habitName: { type: "string", description: "Optional name of specific habit to check (e.g. 'calisthenics', 'quran', 'walking')" },
+                    routineId: { type: "string", description: "Optional routine ID or name (defaults to active routine)" },
+                    scope: { type: "string", enum: ["single_focus", "all_lagging"], description: "Whether to return only the single oldest target date or all lagging days" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "auto_fill_habit",
+            description: "Performs a global sweep across routines to backfill uncompleted habit days in chronological order and cascade surplus time.",
+            parameters: {
+                type: "object",
+                properties: {
+                    habitName: { type: "string", description: "Name of the habit to fill (e.g. 'walking', 'calisthenics', 'dsa')" },
+                    durationMinutes: { type: "number", description: "Duration in minutes performed (surplus minutes cascade to fill older missed days)" },
+                    routineId: { type: "string", description: "Optional specific routine ID or name to target (defaults to matching all routines, active first)" }
+                },
+                required: ["habitName"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "log_partial_progress",
+            description: "Logs partial progress (in minutes, reps, or count) for a habit on a given date, updating habit progress, timelogs, counters, and completing if target is met.",
+            parameters: {
+                type: "object",
+                properties: {
+                    habitName: { type: "string", description: "Name of the habit" },
+                    progressAmount: { type: "number", description: "Amount completed (e.g. 10 for 10 minutes or 1 for 1 question)" },
+                    unit: { type: "string", enum: ["minutes", "reps", "count"], description: "Unit of measurement" },
+                    date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
+                },
+                required: ["habitName", "progressAmount"]
+            }
+        }
     }
 ];
 

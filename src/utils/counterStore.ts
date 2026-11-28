@@ -5,6 +5,8 @@ import type {
     TargetHistoryEntry
 } from '../types/counter';
 
+import { storageManager } from '../services/storageManager';
+
 export const COUNTERS_STORAGE_KEY = 'whatchadoin_counters';
 
 export function getTodayDateStr(): string {
@@ -213,33 +215,30 @@ export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string):
 export function loadCounters(): CounterItem[] {
     const todayStr = getTodayDateStr();
     try {
-        const raw = localStorage.getItem(COUNTERS_STORAGE_KEY);
-        if (raw !== null) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-                let changed = false;
-                const updated = parsed.map((item: CounterItem) => {
-                    const normalized: CounterItem = {
-                        ...item,
-                        cadence: item.cadence === 'weekly' ? 'weekly' : item.cadence === 'total' ? 'total' : 'daily',
-                        backlog: item.cadence === 'total' ? 0 : (typeof item.backlog === 'number' ? item.backlog : 0),
-                        todayCount: typeof item.todayCount === 'number' ? item.todayCount : 0,
-                        lastActiveDate: item.lastActiveDate || todayStr,
-                        pastDaysCount: item.pastDaysCount || 0,
-                        pastTotalDid: item.pastTotalDid || 0,
-                        todayEvents: item.todayEvents || []
-                    };
-                    const rolled = rolloverCounterIfNeeded(normalized, todayStr);
-                    if (rolled.lastActiveDate !== item.lastActiveDate || rolled.backlog !== item.backlog || rolled.todayCount !== item.todayCount) {
-                        changed = true;
-                    }
-                    return rolled;
-                });
-                if (changed) {
-                    saveCounters(updated);
+        const counters = storageManager.getCounters();
+        if (Array.isArray(counters) && counters.length > 0) {
+            let changed = false;
+            const updated = counters.map((item: CounterItem) => {
+                const normalized: CounterItem = {
+                    ...item,
+                    cadence: item.cadence === 'weekly' ? 'weekly' : item.cadence === 'total' ? 'total' : 'daily',
+                    backlog: item.cadence === 'total' ? 0 : (typeof item.backlog === 'number' ? item.backlog : 0),
+                    todayCount: typeof item.todayCount === 'number' ? item.todayCount : 0,
+                    lastActiveDate: item.lastActiveDate || todayStr,
+                    pastDaysCount: item.pastDaysCount || 0,
+                    pastTotalDid: item.pastTotalDid || 0,
+                    todayEvents: item.todayEvents || []
+                };
+                const rolled = rolloverCounterIfNeeded(normalized, todayStr);
+                if (rolled.lastActiveDate !== item.lastActiveDate || rolled.backlog !== item.backlog || rolled.todayCount !== item.todayCount) {
+                    changed = true;
                 }
-                return updated;
+                return rolled;
+            });
+            if (changed) {
+                saveCounters(updated);
             }
+            return updated;
         }
     } catch (e) {
         console.error('Failed to load counters from storage', e);
@@ -250,7 +249,7 @@ export function loadCounters(): CounterItem[] {
 
 export function saveCounters(counters: CounterItem[]): void {
     try {
-        localStorage.setItem(COUNTERS_STORAGE_KEY, JSON.stringify(counters));
+        storageManager.updateCounters(counters);
         window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
     } catch (e) {
         console.error('Failed to save counters', e);

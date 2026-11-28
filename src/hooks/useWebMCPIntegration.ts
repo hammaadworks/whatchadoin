@@ -70,6 +70,13 @@ export function normalizeDayName(dayStr: string): string | null {
     return null;
 }
 
+export function formatDate(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 import { AI_TOOL_DEFINITIONS, STRICT_PROMPT } from '../features/ai/toolDefinitions';
 
 const getToolSchema = (name: string) => {
@@ -134,6 +141,9 @@ const readDispatchSchema = getToolSchema('read_dispatch');
 const toggleDispatchSlotSchema = getToolSchema('toggle_dispatch_slot');
 const addDispatchSlotSchema = getToolSchema('add_dispatch_slot');
 const setCurrencySchema = getToolSchema('set_currency');
+const readLaggingSchema = getToolSchema('read_lagging');
+const autoFillHabitSchema = getToolSchema('auto_fill_habit');
+const logPartialProgressSchema = getToolSchema('log_partial_progress');
 
 export function useWebMCPIntegration({
                                          setLifeGoals,
@@ -307,6 +317,8 @@ export function useWebMCPIntegration({
                 category: g.category,
                 isPublic: Boolean(g.isPublic)
             })),
+            dailyLogs: activeRoutine?.dailyLogs || {},
+            habitProgress: activeRoutine?.habitProgress || {},
             counters,
             milestones,
             habitBundles,
@@ -2497,6 +2509,339 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
 
+    // 52. Read Lagging (Single-day focus or all lagging)
+    const handleReadLagging = useCallback(async (inputs: any = {}) => {
+        const queryHabit = (inputs.habitName || '').toLowerCase().trim();
+        const targetRoutine = inputs.routineId
+            ? (routines || []).find((r: any) => r.id === inputs.routineId || r.name?.toLowerCase().includes(inputs.routineId.toLowerCase()))
+            : activeRoutine;
+
+        if (!targetRoutine) throw new Error("No routine found.");
+
+        const startStr = targetRoutine.start || getTodayDateStr();
+        const todayStr = getTodayDateStr();
+        const currentHabits = Array.isArray(targetRoutine.habits)
+            ? targetRoutine.habits
+            : [...(targetRoutine?.habits?.daily || []), ...(targetRoutine?.habits?.weekly || [])];
+
+        const filteredHabits = queryHabit
+            ? currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit))
+            : currentHabits;
+
+        if (queryHabit && filteredHabits.length === 0) {
+            throw new Error(`Habit '${inputs.habitName}' not found in routine '${targetRoutine.name}'.`);
+        }
+
+        const dailyLogs = targetRoutine.dailyLogs || {};
+        const habitProgress = targetRoutine.habitProgress || {};
+
+        // Generate date list chronologically from start to today
+        const startDate = new Date(startStr);
+        const todayDate = new Date(todayStr);
+        const dates: string[] = [];
+        const curr = new Date(startDate);
+        let count = 0;
+        while (curr <= todayDate && count < 365) {
+            dates.push(formatDate(curr));
+            curr.setDate(curr.getDate() + 1);
+            count++;
+        }
+        if (dates.length === 0) dates.push(todayStr);
+
+        const laggingItems: Array<{
+            date: string;
+            habitId: string;
+            habitName: string;
+            durationMinutes: number;
+            remainingMinutes: number;
+        }> = [];
+
+        for (const d of dates) {
+            const dayLog = dailyLogs[d] || {};
+            const dayProg = habitProgress[d] || {};
+            for (const h of filteredHabits) {
+                const isComplete = dayLog[h.id] === true;
+                if (!isComplete) {
+                    const durMin = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
+                    const prog = dayProg[h.id];
+                    const currentLogged = prog?.current || 0;
+                    const remaining = Math.max(0, durMin - currentLogged);
+                    laggingItems.push({
+                        date: d,
+                        habitId: h.id,
+                        habitName: h.name,
+                        durationMinutes: durMin,
+                        remainingMinutes: remaining > 0 ? remaining : durMin
+                    });
+                }
+            }
+        }
+
+        if (laggingItems.length === 0) {
+            return {
+                routineName: targetRoutine.name,
+                hasLag: false,
+                message: queryHabit
+                    ? `Great job! No lagging days found for '${queryHabit}' in '${targetRoutine.name}'.`
+                    : `All caught up! No lagging habits found in '${targetRoutine.name}'.`
+            };
+        }
+
+        const oldest = laggingItems[0]!;
+        const singleFocus = inputs.scope !== 'all_lagging';
+
+        return {
+            routineName: targetRoutine.name,
+            hasLag: true,
+            singleFocus,
+            oldestLag: {
+                date: oldest.date,
+                habitName: oldest.habitName,
+                durationMinutes: oldest.remainingMinutes
+            },
+            totalLaggingInstances: laggingItems.length,
+            allLaggingDays: singleFocus ? undefined : laggingItems,
+            message: `You have ${oldest.remainingMinutes} minutes of '${oldest.habitName}' to be done on ${oldest.date}.`
+        };
+    }, [activeRoutine, routines]);
+
+    useWebMCP({
+        name: 'read_lagging',
+        description: 'Queries lagging habits to pinpoint the oldest uncompleted date and required duration for single-day focus.',
+        inputSchema: readLaggingSchema,
+        execute: handleReadLagging,
+        annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    // 53. Auto Fill Habit (Cross-routine chronological backfill & surplus cascade)
+    const handleAutoFillHabit = useCallback(async (inputs: any) => {
+        const queryHabit = (inputs.habitName || '').toLowerCase().trim();
+        if (!queryHabit) throw new Error("habitName is required.");
+
+        const durationMinutes = Number(inputs.durationMinutes) || 0;
+        const todayStr = getTodayDateStr();
+
+        const targetRoutines = inputs.routineId
+            ? (routines || []).filter((r: any) => r.id === inputs.routineId || r.name?.toLowerCase().includes(inputs.routineId.toLowerCase()))
+            : [activeRoutine, ...(routines || []).filter((r: any) => r.id !== activeRoutine?.id)].filter(Boolean);
+
+        let remainingMinutes = durationMinutes;
+        const filledSummary: any[] = [];
+        const updatedRoutines = [...(routines || [])];
+
+        for (const routine of targetRoutines) {
+            const currentHabits = Array.isArray(routine.habits)
+                ? routine.habits
+                : [...(routine?.habits?.daily || []), ...(routine?.habits?.weekly || [])];
+
+            const matchedHabits = currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit));
+            if (matchedHabits.length === 0) continue;
+
+            const routineIdx = updatedRoutines.findIndex((r: any) => r.id === routine.id);
+            if (routineIdx === -1) continue;
+
+            const routineCopy = { ...updatedRoutines[routineIdx] };
+            const dailyLogs = { ...(routineCopy.dailyLogs || {}) };
+            const habitProgress = { ...(routineCopy.habitProgress || {}) };
+            const timeLogs = { ...(routineCopy.timeLogs || {}) };
+
+            const startStr = routineCopy.start || todayStr;
+            const startDate = new Date(startStr);
+            const todayDate = new Date(todayStr);
+            const dates: string[] = [];
+            const curr = new Date(startDate);
+            let count = 0;
+            while (curr <= todayDate && count < 365) {
+                dates.push(formatDate(curr));
+                curr.setDate(curr.getDate() + 1);
+                count++;
+            }
+            if (dates.length === 0) dates.push(todayStr);
+
+            for (const h of matchedHabits) {
+                const habitTargetMin = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
+
+                if (durationMinutes === 0) {
+                    const targetDate = dates.find(d => !dailyLogs[d]?.[h.id]) || todayStr;
+                    dailyLogs[targetDate] = { ...(dailyLogs[targetDate] || {}), [h.id]: true };
+                    habitProgress[targetDate] = {
+                        ...(habitProgress[targetDate] || {}),
+                        [h.id]: { current: habitTargetMin, target: habitTargetMin, unit: 'minutes', updatedAt: new Date().toISOString() }
+                    };
+                    filledSummary.push({ routine: routineCopy.name, habit: h.name, date: targetDate, minutesFilled: habitTargetMin });
+                    break;
+                }
+
+                for (const d of dates) {
+                    if (remainingMinutes <= 0) break;
+                    const dayLog = { ...(dailyLogs[d] || {}) };
+                    if (dayLog[h.id] === true) continue;
+
+                    const prog = habitProgress[d]?.[h.id] || { current: 0, target: habitTargetMin, unit: 'minutes' };
+                    const needed = Math.max(0, habitTargetMin - prog.current);
+                    const allocating = Math.min(remainingMinutes, needed);
+
+                    const newCurrent = prog.current + allocating;
+                    remainingMinutes -= allocating;
+
+                    const isNowComplete = newCurrent >= habitTargetMin;
+                    dayLog[h.id] = isNowComplete;
+                    dailyLogs[d] = dayLog;
+                    habitProgress[d] = {
+                        ...(habitProgress[d] || {}),
+                        [h.id]: { current: newCurrent, target: habitTargetMin, unit: 'minutes', updatedAt: new Date().toISOString() }
+                    };
+
+                    const dayTimeLogs = [...(timeLogs[d] || [])];
+                    dayTimeLogs.push({
+                        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        startTime: '12:00 PM',
+                        endTime: '12:00 PM',
+                        duration: allocating,
+                        desc: `Auto-filled via WebMCP (${allocating} min)`,
+                        tagGoalId: h.id,
+                        tagName: h.name,
+                        color: h.color
+                    });
+                    timeLogs[d] = dayTimeLogs;
+
+                    filledSummary.push({ routine: routineCopy.name, habit: h.name, date: d, minutesFilled: allocating, completed: isNowComplete });
+                }
+            }
+
+            routineCopy.dailyLogs = dailyLogs;
+            routineCopy.habitProgress = habitProgress;
+            routineCopy.timeLogs = timeLogs;
+            updatedRoutines[routineIdx] = routineCopy;
+        }
+
+        if (filledSummary.length > 0) {
+            setRoutines(updatedRoutines);
+            if (activeRoutine) {
+                const activeUpdated = updatedRoutines.find((r: any) => r.id === activeRoutine.id);
+                if (activeUpdated) updateActiveRoutine(activeUpdated);
+            }
+            window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+        }
+
+        return {
+            success: filledSummary.length > 0,
+            surplusMinutesRemaining: remainingMinutes,
+            filled: filledSummary,
+            message: filledSummary.length > 0
+                ? `Filled ${filledSummary.map(f => `${f.habit} on ${f.date} (${f.minutesFilled}m)`).join(', ')}${remainingMinutes > 0 ? `. Surplus ${remainingMinutes}m available.` : '.'}`
+                : `No matching incomplete habits found for '${inputs.habitName}'.`
+        };
+    }, [activeRoutine, routines, setRoutines, updateActiveRoutine]);
+
+    useWebMCP({
+        name: 'auto_fill_habit',
+        description: 'Sweeps all routines to backfill uncompleted habit days chronologically and cascade surplus time.',
+        inputSchema: autoFillHabitSchema,
+        execute: handleAutoFillHabit,
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    // 54. Log Partial Progress (Time / Count / Reps)
+    const handleLogPartialProgress = useCallback(async (inputs: any) => {
+        const queryHabit = (inputs.habitName || '').toLowerCase().trim();
+        const progressAmount = Number(inputs.progressAmount) || 0;
+        const unit = inputs.unit || 'minutes';
+        const dateStr = inputs.date || getTodayDateStr();
+
+        const currentHabits = Array.isArray(activeRoutine?.habits)
+            ? activeRoutine.habits
+            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+
+        const habit = currentHabits.find((h: any) => h.id === inputs.habitId || (queryHabit && h.name && h.name.toLowerCase().includes(queryHabit)));
+        if (!habit) throw new Error(`Habit '${inputs.habitName || inputs.habitId}' not found.`);
+
+        const targetAmount = typeof habit.duration === 'number' ? habit.duration : parseDuration(habit.duration || habit.time || '15m');
+        const currentLogs = { ...(activeRoutine?.dailyLogs || {}) };
+        const dayLog = { ...(currentLogs[dateStr] || {}) };
+
+        const currentProg = { ...(activeRoutine?.habitProgress || {}) };
+        const dayProg = { ...(currentProg[dateStr] || {}) };
+        const prevCurrent = dayProg[habit.id]?.current || 0;
+        const newCurrent = prevCurrent + progressAmount;
+        const isComplete = newCurrent >= targetAmount;
+
+        dayLog[habit.id] = isComplete;
+        currentLogs[dateStr] = dayLog;
+
+        dayProg[habit.id] = {
+            current: newCurrent,
+            target: targetAmount,
+            unit,
+            updatedAt: new Date().toISOString()
+        };
+        currentProg[dateStr] = dayProg;
+
+        const currentTimeLogs = { ...(activeRoutine?.timeLogs || {}) };
+        const dayTimeLogs = [...(currentTimeLogs[dateStr] || [])];
+        dayTimeLogs.push({
+            id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            startTime: formatMinutesToTime(Math.max(0, 720 - progressAmount)),
+            endTime: '12:00 PM',
+            duration: progressAmount,
+            desc: `Logged ${progressAmount} ${unit}`,
+            tagGoalId: habit.id,
+            tagName: habit.name,
+            color: habit.color
+        });
+        currentTimeLogs[dateStr] = dayTimeLogs;
+
+        updateActiveRoutine({
+            dailyLogs: currentLogs,
+            habitProgress: currentProg,
+            timeLogs: currentTimeLogs
+        });
+
+        // Also update matching counters if any (e.g. reps / questions)
+        try {
+            const counters = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
+            let counterUpdated = false;
+            const updatedCounters = counters.map((c: any) => {
+                if (c.name && habit.name && (c.name.toLowerCase().includes(queryHabit) || habit.name.toLowerCase().includes(c.name.toLowerCase()))) {
+                    counterUpdated = true;
+                    return {
+                        ...c,
+                        todayCount: (c.todayCount || 0) + progressAmount,
+                        backlog: Math.max(0, (c.backlog || 0) - progressAmount)
+                    };
+                }
+                return c;
+            });
+            if (counterUpdated) {
+                localStorage.setItem('whatchadoin_counters', JSON.stringify(updatedCounters));
+                window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+            }
+        } catch {}
+
+        const remaining = Math.max(0, targetAmount - newCurrent);
+
+        return {
+            success: true,
+            habitName: habit.name,
+            date: dateStr,
+            logged: newCurrent,
+            target: targetAmount,
+            remaining,
+            completed: isComplete,
+            message: isComplete
+                ? `Habit '${habit.name}' is now 100% complete for ${dateStr}!`
+                : `Logged ${progressAmount} ${unit} for '${habit.name}'. ${remaining} ${unit} remaining.`
+        };
+    }, [activeRoutine, updateActiveRoutine]);
+
+    useWebMCP({
+        name: 'log_partial_progress',
+        description: 'Logs partial progress (in minutes or count) for a habit on a given date, syncing habit progress, timelogs, and counters.',
+        inputSchema: logPartialProgressSchema,
+        execute: handleLogPartialProgress,
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
     // Universal Tool Executor (Used by in-app AI agent via BroadcastChannel and external callers)
     const executeTool = useCallback(async (tool: string, args: any = {}) => {
         switch (tool) {
@@ -2664,6 +3009,12 @@ export function useWebMCPIntegration({
                 return await handleAddDispatchSlot(args);
             case 'set_currency':
                 return await handleSetCurrency(args);
+            case 'read_lagging':
+                return await handleReadLagging(args);
+            case 'auto_fill_habit':
+                return await handleAutoFillHabit(args);
+            case 'log_partial_progress':
+                return await handleLogPartialProgress(args);
             default:
                 throw new Error(`Unknown tool: ${tool}`);
         }
@@ -2724,7 +3075,10 @@ export function useWebMCPIntegration({
         handleReadDispatch,
         handleToggleDispatchSlot,
         handleAddDispatchSlot,
-        handleSetCurrency
+        handleSetCurrency,
+        handleReadLagging,
+        handleAutoFillHabit,
+        handleLogPartialProgress
     ]);
 
     return {
@@ -2785,6 +3139,9 @@ export function useWebMCPIntegration({
         handleReadDispatch,
         handleToggleDispatchSlot,
         handleAddDispatchSlot,
-        handleSetCurrency
+        handleSetCurrency,
+        handleReadLagging,
+        handleAutoFillHabit,
+        handleLogPartialProgress
     };
 }

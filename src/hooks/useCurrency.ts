@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {storageManager} from '../services/storageManager';
 
 export const CURRENCY_LOCALES: Record<string, string> = {
     // South Asian currencies using Lakh / Crore grouping (e.g. 1,00,000 / 1,00,00,000)
@@ -91,24 +92,28 @@ export function getCurrencySymbol(currencyCode: string): string {
 }
 
 export function useCurrency() {
-    const [currency, setCurrencyState] = useState(() => localStorage.getItem('whatchadoin_currency') || 'USD');
+    const [currency, setCurrencyState] = useState(() => storageManager.getSettings().currency || 'USD');
 
     useEffect(() => {
         const handleCurrencyChange = (e: Event) => {
             const customEv = e as CustomEvent<string | undefined>;
-            const val = customEv.detail || localStorage.getItem('whatchadoin_currency') || 'USD';
+            const val = customEv.detail || storageManager.getSettings().currency || 'USD';
             setCurrencyState(val);
         };
+        const unsub = storageManager.subscribe((st) => {
+            setCurrencyState(st.settings.currency || 'USD');
+        });
         window.addEventListener('whatchadoin_currency_updated', handleCurrencyChange);
         window.addEventListener('currency-changed', handleCurrencyChange);
         return () => {
+            unsub();
             window.removeEventListener('whatchadoin_currency_updated', handleCurrencyChange);
             window.removeEventListener('currency-changed', handleCurrencyChange);
         };
     }, []);
 
     const setCurrency = (newCurrency: string) => {
-        localStorage.setItem('whatchadoin_currency', newCurrency);
+        storageManager.updateSettings({ currency: newCurrency });
         setCurrencyState(newCurrency);
         window.dispatchEvent(new CustomEvent('whatchadoin_currency_updated', {detail: newCurrency}));
     };

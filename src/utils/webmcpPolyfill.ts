@@ -153,7 +153,14 @@ export class WebModelContext {
       remove_counter: 'delete_counter',
       add_milestone: 'set_milestone',
       remove_milestone: 'delete_milestone',
-      log_time: 'add_timelog'
+      log_time: 'add_timelog',
+      query_lagging: 'read_lagging',
+      what_is_lagging: 'read_lagging',
+      check_lagging: 'read_lagging',
+      fill_habit: 'auto_fill_habit',
+      backfill_habit: 'auto_fill_habit',
+      log_progress: 'log_partial_progress',
+      partial_log: 'log_partial_progress'
     };
     return ALIAS_MAP[toolName] || toolName;
   }

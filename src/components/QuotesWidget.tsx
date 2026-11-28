@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Check, Edit2, Plus, Settings, Shuffle, Trash2, X} from 'lucide-react';
 import BaseModal from './BaseModal';
+import { storageManager } from '../services/storageManager';
 
 
 export interface Quote {
@@ -44,8 +45,8 @@ const DEFAULT_QUOTES: Quote[] = [
 
 export default function QuotesWidget() {
     const [quotes, setQuotes] = useState<Quote[]>(() => {
-        const saved = localStorage.getItem('whatchadoin_quotes');
-        if (saved) return JSON.parse(saved);
+        const saved = storageManager.getQuotes();
+        if (saved && saved.length > 0) return saved as Quote[];
         return DEFAULT_QUOTES;
     });
 
@@ -56,7 +57,7 @@ export default function QuotesWidget() {
     const [editText, setEditText] = useState('');
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_quotes', JSON.stringify(quotes));
+        storageManager.updateQuotes(quotes as any);
     }, [quotes]);
 
     const handleShuffle = () => {
@@ -80,19 +81,22 @@ export default function QuotesWidget() {
 
     useEffect(() => {
         const reloadQuotes = () => {
-            try {
-                const saved = localStorage.getItem('whatchadoin_quotes');
-                if (saved) {
-                    const parsed = JSON.parse(saved);
-                    setQuotes(parsed);
-                    setCurrentQuoteIndex(parsed.length - 1);
-                }
-            } catch {}
+            const saved = storageManager.getQuotes();
+            if (saved && saved.length > 0) {
+                setQuotes(saved as Quote[]);
+                setCurrentQuoteIndex(saved.length - 1);
+            }
         };
-        window.addEventListener('storage', reloadQuotes);
+
+        const unsub = storageManager.subscribe((state) => {
+            if (state.quotes && state.quotes.length > 0) {
+                setQuotes(state.quotes as Quote[]);
+            }
+        });
+
         window.addEventListener('whatchadoin_quotes_updated', reloadQuotes);
         return () => {
-            window.removeEventListener('storage', reloadQuotes);
+            unsub();
             window.removeEventListener('whatchadoin_quotes_updated', reloadQuotes);
         };
     }, []);
