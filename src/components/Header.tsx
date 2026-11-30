@@ -1,6 +1,6 @@
 import {useState, useEffect, useRef} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import {ArrowDownUp, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Sun, Wallet} from 'lucide-react';
+import {ArrowDownUp, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
 import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
@@ -22,13 +22,11 @@ interface HeaderProps {
     setRoutineModalView: Dispatch<SetStateAction<string>>;
     setShowRoutineModal: Dispatch<SetStateAction<boolean>>;
     setAiDockState: Dispatch<SetStateAction<'closed' | 'right'>>;
-    setShowSettingsModal: Dispatch<SetStateAction<boolean>>;
     walletTotal?: number;
     isPublicView: boolean;
     setIsPublicView: Dispatch<SetStateAction<boolean>>;
     onWalletClick?: () => void;
     activeCenterTab?: string;
-    onCounterClick?: () => void;
     onOpenDispatch?: () => void;
 }
 
@@ -36,14 +34,12 @@ export default function Header({
     activeRoutine,
     setRoutineModalView,
     setShowRoutineModal,
-    setAiDockState: _setAiDockState,
-    setShowSettingsModal: _setShowSettingsModal,
+    setAiDockState,
     walletTotal,
     onWalletClick,
     isPublicView,
     setIsPublicView,
-    activeCenterTab: _activeCenterTab,
-    onCounterClick: _onCounterClick,
+    activeCenterTab,
     onOpenDispatch
 }: HeaderProps) {
     const {formatCurrency, currencySymbol} = useCurrency();
@@ -153,7 +149,7 @@ export default function Header({
                         window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
                     }}
                     title={getLogoTooltip()}
-                    aria-label="Open sync settings"
+                    aria-label="Open settings"
                 >
                     <span className="header-logo-icon">
                         <Command size={16} strokeWidth={2.25}/>
@@ -191,7 +187,7 @@ export default function Header({
             <div id="header-controls" className={`header-controls ${menuOpen ? 'open' : ''}`} role="group" aria-label="Tools and settings">
                 <button
                     type="button"
-                    className={`header-action ${_activeCenterTab === 'dispatch' ? 'active' : ''}`}
+                    className={`header-action ${activeCenterTab === 'dispatch' ? 'active' : ''}`}
                     onClick={() => {
                         setMenuOpen(false);
                         onOpenDispatch?.();
@@ -250,7 +246,29 @@ export default function Header({
                     </button>
                 )}
 
+                <button
+                    type="button"
+                    className="header-action"
+                    onClick={() => setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'))}
+                    title="Open the AI assistant (add your key in Settings → AI)"
+                >
+                    <Sparkles size={16}/>
+                    <span className="header-btn-text">Assistant</span>
+                </button>
+
                 <WebMCPVoiceMic className="header-action"/>
+
+                <button
+                    type="button"
+                    className="header-action"
+                    onClick={() => {
+                        setMenuOpen(false);
+                        window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
+                    }}
+                >
+                    <Settings size={16}/>
+                    <span className="header-btn-text">Settings</span>
+                </button>
 
                 <div className="theme-switch" role="group" aria-label="Theme">
                     <span className="theme-switch-label">Theme</span>

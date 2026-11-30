@@ -24,6 +24,3 @@
   text-align: center;
   color: var(--text-muted);
 }
-.is-mobile .workspace-leaf-content[data-type="whatchadoin-view"] .view-content {
-  padding-bottom: env(safe-area-inset-bottom);
-}

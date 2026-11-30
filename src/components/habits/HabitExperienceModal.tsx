@@ -83,8 +83,10 @@ export default function HabitExperienceModal({
     if (!habit) return null;
 
     return (
-        <BaseModal isOpen={isOpen} onClose={onClose} title={`Experience: ${habit.name}`} maxWidth="520px">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <BaseModal isOpen={isOpen} onClose={onClose} title={`Experience: ${habit.name}`} maxWidth="520px" bodyClassName="modal-body-fixed-footer">
+            {/* Same layout as the goal and habit forms: scrolling content, sticky action row. */}
+            <div className="modal-form-layout">
+            <div className="modal-form-content">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '13px' }}>
                     <span>Date: <strong style={{ color: 'var(--text-primary)' }}>{dateStr}</strong></span>
                     {experience?.recordedAt && (
@@ -97,30 +99,38 @@ export default function HabitExperienceModal({
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-primary)' }}>
                         Session Energy & Quality
                     </label>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    {/* One clear choice: the picked score is the only highlighted pill; stars show the scale up to it. */}
+                    <div role="radiogroup" aria-label="Session energy and quality" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                         {[1, 2, 3, 4, 5].map(val => (
                             <button
                                 key={val}
                                 type="button"
+                                role="radio"
+                                aria-checked={rating === val}
+                                aria-label={`${val} of 5`}
                                 onClick={() => setRating(val)}
                                 style={{
-                                    background: rating >= val ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
-                                    border: `1px solid ${rating >= val ? 'var(--accent)' : 'var(--panel-border)'}`,
-                                    color: rating >= val ? 'var(--accent)' : 'var(--text-secondary)',
+                                    background: rating === val ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                    border: `1px solid ${rating === val ? 'var(--accent)' : 'var(--panel-border)'}`,
+                                    color: rating === val ? 'var(--accent)' : 'var(--text-secondary)',
                                     borderRadius: '8px',
-                                    padding: '6px 12px',
+                                    padding: '0 12px',
+                                    minHeight: '44px',
+                                    minWidth: '44px',
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',
+                                    justifyContent: 'center',
                                     gap: '4px',
                                     fontWeight: 'bold',
                                     fontSize: '13px'
                                 }}
                             >
-                                <Star size={14} fill={rating >= val ? 'var(--accent)' : 'none'} />
+                                <Star size={14} fill={rating >= val ? 'var(--accent)' : 'none'} color={rating >= val ? 'var(--accent)' : 'currentColor'} />
                                 <span>{val}</span>
                             </button>
                         ))}
+                        <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{rating} of 5</span>
                     </div>
                 </div>
 
@@ -225,8 +235,9 @@ export default function HabitExperienceModal({
                     )}
                 </div>
 
+            </div>
                 {/* Action Buttons */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' }}>
+                <div className="modal-form-actions" style={{ justifyContent: 'space-between' }}>
                     {experience ? (
                         <button
                             type="button"

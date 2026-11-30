@@ -33,7 +33,7 @@ const win = Object.assign(new EventTarget(), {
 };
 
 const store = await import('../src/services/aiConfigStore.ts');
-const { sendToProvider } = await import('../src/utils/aiProviders.ts');
+const { sendToProvider, listModels } = await import('../src/utils/aiProviders.ts');
 
 let passed = 0;
 const ok = (name: string) => { passed++; console.log(`  ok  ${name}`); };
@@ -133,6 +133,20 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     await assert.rejects(sendToProvider([{ role: 'user', content: 'x' }], {}, [], { id: 'p', name: 'p', provider: 'openai', model: 'm', apiKey: 'k' }), /401/);
     await assert.rejects(sendToProvider([{ role: 'user', content: 'x' }], {}, [], { id: 'p', name: 'p', provider: 'openai', model: 'm', apiKey: '' }), /No API key/);
     ok('HTTP errors and a missing key surface as clear errors');
+}
+
+// ---- model list -----------------------------------------------------------------------------
+{
+    httpReplies = [{ status: 200, body: { object: 'list', data: [
+        { id: 'models/gemini-3.8-flash' }, { id: 'models/gemini-flash-lite-latest' }, { id: 'models/gemini-embedding-2' },
+        { id: 'models/gemini-3.8-flash-tts' }, { id: 'models/gemini-2.5-flash-image' }, { id: 'models/gemini-2.5-flash' },
+    ] } }];
+    const list = await listModels({ provider: 'gemini', apiKey: 'k' });
+    assert.equal(httpLog.at(-1)!.url, 'https://generativelanguage.googleapis.com/v1beta/openai/models');
+    assert.equal(httpLog.at(-1)!.method, 'GET');
+    assert.deepEqual(list, ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+    assert.deepEqual(await listModels({ provider: 'gemini', apiKey: '' }), []);
+    ok('model list: prefix stripped, non-chat models dropped, no call without a key');
 }
 
 console.log(`\nverify-ai-bridge: ${passed} checks passed`);

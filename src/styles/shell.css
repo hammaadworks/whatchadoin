@@ -16,7 +16,7 @@
     max-width: 1800px;
     height: 100%;
     margin: 0 auto;
-    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    padding: var(--safe-top, env(safe-area-inset-top, 0px)) var(--safe-right, env(safe-area-inset-right, 0px)) 0 var(--safe-left, env(safe-area-inset-left, 0px));
     background: var(--bg);
     overflow: hidden;
 }
@@ -496,8 +496,8 @@ input, textarea {
     .mobile-tab-bar {
         display: flex;
         flex-shrink: 0;
-        height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
-        padding: 0 var(--s-1) env(safe-area-inset-bottom, 0px);
+        height: calc(var(--tabbar-h) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+        padding: 0 var(--s-1) var(--safe-bottom, env(safe-area-inset-bottom, 0px));
         background: var(--bg);
         border-top: 1px solid var(--hairline);
         z-index: 52; /* above the More scrim so More stays the way out */
@@ -549,7 +549,7 @@ input, textarea {
     .tab-btn-fab {
         position: absolute;
         right: var(--s-4);
-        bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s-4));
+        bottom: calc(var(--tabbar-h) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--s-4));
         z-index: 35;
         display: flex;
         align-items: center;
@@ -589,7 +589,7 @@ input, textarea {
         position: absolute;
         left: 0;
         right: 0;
-        bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+        bottom: calc(var(--tabbar-h) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
         z-index: 51;
         padding: var(--s-2);
         background: var(--surface);
@@ -656,7 +656,7 @@ input, textarea {
         width: min(92%, 440px);
         height: auto;
         padding-top: var(--s-3);
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
         background: var(--bg);
         border: 0;
         border-left: 1px solid var(--hairline);
@@ -994,11 +994,15 @@ input, textarea {
     min-height: var(--tap);
 }
 
-/* 44px hit area for 22px checkboxes without growing the row */
+/* 44px hit area for small checkboxes without growing the row (centred, whatever the drawn size) */
 .checkbox-square::before {
     content: '';
     position: absolute;
-    inset: -11px;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--tap));
+    height: max(100%, var(--tap));
+    transform: translate(-50%, -50%);
 }
 
 .checkbox-square {
@@ -1366,8 +1370,9 @@ input, textarea {
 }
 
 @container app (max-width: 1179px) {
+    /* the + button adds a counter on the phone; !important beats the button's inline display */
     .counters-add-btn {
-        display: none;
+        display: none !important;
     }
 
     .counters-toolbar > div:first-child {
@@ -1390,19 +1395,6 @@ input, textarea {
 
     .coins-pane #coins-entry-form {
         order: 5;
-    }
-}
-
-/* ---------- calendar ---------- */
-.calendar-month-card {
-    padding: var(--s-3) var(--s-4) var(--s-4);
-    border-bottom: 1px solid var(--hairline);
-}
-
-@container app (max-width: 1179px) {
-    .calendar-scroll-container {
-        padding: 0;
-        gap: 0;
     }
 }
 
@@ -1585,7 +1577,7 @@ input, textarea {
     position: absolute;
     left: var(--s-4);
     right: var(--s-4);
-    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s-4));
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--s-4));
     z-index: 70;
     display: flex;
     justify-content: center;
@@ -1634,7 +1626,7 @@ input, textarea {
 }
 
 /* keep a focused control clear of the add button and the tab bar (WCAG 2.4.11) */
-.pane-scroll, .coins-pane, .counters-body, .tasks-pane-container, .milestones-list-scroll-container, .timeline-scroll, .calendar-scroll-container {
+.pane-scroll, .coins-pane, .counters-body, .tasks-pane-container, .milestones-list-scroll-container, .timeline-scroll {
     scroll-padding-block: var(--s-6) calc(var(--tap) + var(--s-6) + var(--s-4));
 }
 
@@ -1737,5 +1729,57 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
         order: 0 !important;
         position: static !important;
         border-top: 0 !important;
+    }
+}
+
+.task-vis-hint {
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+    margin-left: var(--s-1);
+}
+
+/* editing a short block: the title keeps its own line, the time controls wrap beneath it */
+.time-block[data-compact]:is(:focus-within, :hover) .time-block-title {
+    flex: 1 0 100% !important;
+    white-space: normal !important;
+}
+
+/* ---------- audit 2026-11-30 ---------- */
+/* an icon inside a button keeps its drawn size; padding or a narrow box never crushes it to a sliver */
+button > svg {
+    flex-shrink: 0;
+}
+
+/* while any dialog or sheet is open, the + button and other floating chrome step aside (nothing floats over a dialog) */
+.layout:has(.modal-overlay, .plans-modal-overlay) .tab-btn-fab {
+    display: none;
+}
+
+/* a 44pt touch area around controls that stay visually small (iOS minimum), without growing them.
+   Touch screens only. :where() keeps specificity at zero, so any component rule that positions a control
+   (absolute FAB, sticky bars) still wins; the invisible area only grows controls smaller than 44pt. */
+@media (pointer: coarse) {
+    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *)) {
+        position: relative;
+    }
+
+    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *))::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: max(100%, var(--tap));
+        height: max(100%, var(--tap));
+        transform: translate(-50%, -50%);
+    }
+
+    /* search fields anywhere */
+    :where(.layout) :where(input[type="search"], input[placeholder^="Search"]) {
+        min-height: var(--tap);
+    }
+
+    /* form fields in sheets and dialogs: a 44pt row (inline heights set `height`, so this still applies) */
+    :where(.modal-content, .plans-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea, button) {
+        min-height: var(--tap);
     }
 }

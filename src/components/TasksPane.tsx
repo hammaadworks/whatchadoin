@@ -118,9 +118,8 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
           {task.name}
         </span>
         {timeInfo && (
-          <span className="meta-text" title={timeInfo.fullText}>
-            {timeInfo.isCompleted && <span aria-hidden="true">✓ </span>}
-            {timeInfo.formatted}
+          <span className="meta-text" title={timeInfo.fullText} aria-label={timeInfo.fullText}>
+            {timeInfo.isCompleted ? `done in ${timeInfo.formatted}` : `${timeInfo.formatted} ago`}
           </span>
         )}
         {task.completed && (
@@ -169,7 +168,8 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
           )}
         </div>
         
-        <div className="task-visibility" onClick={() => setNewTaskPublic(!newTaskPublic)}>
+        <div className="task-visibility" onClick={() => setNewTaskPublic(!newTaskPublic)}
+             title="Public mode (header switch) hides private tasks, for screen sharing">
             <span className={`task-vis-opt ${!newTaskPublic ? 'on' : ''}`}>Private</span>
             <label className="ios-switch" onClick={(e) => e.stopPropagation()}>
                 <input 
@@ -184,6 +184,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
             <span className={`task-vis-opt ${newTaskPublic ? 'on' : ''}`}>
                 <Globe size={12} /> Public
             </span>
+            <span className="task-vis-hint">{newTaskPublic ? 'stays visible in Public mode' : 'hidden in Public mode'}</span>
         </div>
         </div>
 

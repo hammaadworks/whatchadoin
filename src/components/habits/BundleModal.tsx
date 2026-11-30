@@ -135,8 +135,11 @@ export default function BundleModal({
                 </div>
             }
             maxWidth="520px"
+            bodyClassName="modal-body-fixed-footer"
         >
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Same layout as the goal and habit forms: scrolling content, sticky action row. */}
+            <form onSubmit={handleSubmit} className="modal-form-layout">
+            <div className="modal-form-content">
                 <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>
                         Bundle Name <span style={{ color: 'var(--danger, var(--danger))' }}>*</span>
@@ -234,6 +237,7 @@ export default function BundleModal({
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                         <input
                                             type="number"
+                                            aria-label={`${item.name} minutes`}
                                             min={1}
                                             max={720}
                                             value={item.duration}
@@ -348,6 +352,7 @@ export default function BundleModal({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <input
                                 type="number"
+                                aria-label="Minutes"
                                 min={1}
                                 max={720}
                                 value={customDurationInput}
@@ -391,8 +396,9 @@ export default function BundleModal({
                     </div>
                 </div>
 
+            </div>
                 {/* Submit / Cancel Buttons */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+                <div className="modal-form-actions" style={{ justifyContent: 'flex-end' }}>
                     <button
                         type="button"
                         onClick={onClose}

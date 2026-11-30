@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Globe, Trash2, Check } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { PlatformConfig, PlatformType } from '../../types/dispatch';
+import {askConfirm} from '../askConfirm';
 
 interface ChannelModalProps {
     isOpen: boolean;
@@ -93,9 +94,9 @@ export default function ChannelModal({
         onClose();
     };
 
-    const handleDelete = () => {
+    const handleDelete = async () => {
         if (!channel || !onDelete) return;
-        if (window.confirm(`Are you sure you want to delete the channel "${channel.label}"?`)) {
+        if (await askConfirm({title: 'Delete channel', message: `Delete the channel "${channel.label}"?`, confirmText: 'Delete'})) {
             onDelete(personaId, channel.id);
             onClose();
         }

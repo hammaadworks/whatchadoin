@@ -203,3 +203,36 @@ const safeJson = (s: string): Record<string, unknown> => {
         return {};
     }
 };
+
+/** Models that cannot hold a text chat with tools (speech, images, embeddings, music, live audio…). */
+const NOT_CHAT = /(embed|tts|transcri|whisper|dall-?e|imagen|image|banana|lyria|veo|audio|realtime|live|moderation|aqa|robotics|computer-use|deep-research|antigravity|search)/i;
+
+/**
+ * The chat models this key can use, newest names first. Throws a readable error on a bad key.
+ * Anthropic goes through the SDK; every other provider uses the OpenAI-style GET …/models.
+ */
+export async function listModels(profile: Pick<AIProfile, 'provider' | 'apiKey' | 'customEndpoint'>): Promise<string[]> {
+    if (!profile.apiKey) return [];
+    let ids: string[] = [];
+    if (profile.provider === 'anthropic') {
+        const client = new Anthropic({
+            apiKey: profile.apiKey,
+            dangerouslyAllowBrowser: true,
+            fetch: transportFetch,
+            ...(profile.customEndpoint ? { baseURL: profile.customEndpoint } : {}),
+        });
+        for await (const m of client.models.list({ limit: 100 })) ids.push(m.id);
+    } else {
+        const chat = profile.provider === 'custom' ? profile.customEndpoint : OPENAI_COMPATIBLE[profile.provider];
+        if (!chat) return [];
+        const url = chat.replace(/\/chat\/completions\/?$/, '/models');
+        const res = await transportFetch(url, { method: 'GET', headers: { Authorization: `Bearer ${profile.apiKey}` } });
+        if (!res.ok) throw new Error(`API error (${res.status}): ${await res.text()}`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? (data[0]?.data ?? []) : (data?.data ?? []);
+        ids = list.map((m: { id?: string }) => String(m?.id || '')).filter(Boolean);
+    }
+    const clean = [...new Set(ids.map((id) => id.replace(/^models\//, '')))].filter((id) => !NOT_CHAT.test(id));
+    return clean.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+}
+

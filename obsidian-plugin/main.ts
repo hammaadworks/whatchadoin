@@ -19,7 +19,7 @@ interface WcdSettings {
 const DEFAULT_SETTINGS: WcdSettings = { statePath: DEFAULT_STATE_PATH, aiConfig: null };
 
 /** Runs inside the iframe: exposes the host the app expects and relays calls to the plugin via postMessage. */
-const SHIM = `<script>(function(){var p=window.parent,n=0,pend={},cbs=[];
+const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[];
 function call(op,payload){return new Promise(function(res,rej){var id=++n;pend[id]={res:res,rej:rej};p.postMessage({wcd:1,id:id,op:op,payload:payload},'*');});}
 window.addEventListener('message',function(e){if(e.source!==p)return;var d=e.data;if(!d||d.wcd!==1)return;
 if(d.op==='change'){cbs.slice().forEach(function(f){f();});return;}
@@ -28,7 +28,8 @@ window.__WHATCHADOIN_HOST__={kind:'obsidian',
 read:function(){return call('read');},write:function(j){return call('write',j);},
 onChange:function(cb){cbs.push(cb);return function(){cbs=cbs.filter(function(f){return f!==cb;});};},
 aiConfig:{get:function(){return call('aiGet');},set:function(j){return call('aiSet',j);}},
-http:function(r){return call('http',r);}};})();</script>`;
+http:function(r){return call('http',r);}};
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
 
 /** A write must be a whole planner state; anything else (empty, truncated, other JSON) is refused so the file is never blanked. */
 function isStateJson(json: unknown): boolean {
@@ -49,6 +50,27 @@ export function cleanStatePath(input: string): string | null {
 }
 
 interface HttpRequest { url: string; method?: string; headers?: Record<string, string>; body?: string }
+
+/** AI provider hosts the app may reach through the plugin; custom endpoints from the user's AI settings are added at call time. */
+const AI_HOSTS = ['api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 'api.groq.com', 'openrouter.ai'];
+
+/** Hosts of every `customEndpoint` in the saved AI settings (any nesting). */
+function customHosts(aiConfig: string | null): string[] {
+    const out: string[] = [];
+    const walk = (v: unknown) => {
+        if (!v || typeof v !== 'object') return;
+        for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+            if (k === 'customEndpoint' && typeof x === 'string') {
+                try { out.push(new URL(x).host); } catch { /* not a URL: ignore */ }
+            } else walk(x);
+        }
+    };
+    try { walk(JSON.parse(aiConfig || 'null')); } catch { /* unreadable: no custom hosts */ }
+    return out;
+}
+
+/** The iframe's postMessage target: a srcdoc frame shares the plugin's origin; an opaque origin can only be addressed with '*'. */
+const frameOrigin = () => (window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*');
 
 type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http';
 interface BridgeRequest { wcd: 1; id: number; op: BridgeOp; payload?: unknown }
@@ -105,29 +127,39 @@ export default class WhatchadoinPlugin extends Plugin {
         this.app.workspace.revealLeaf(leaf);
     }
 
+    /** The state file as Obsidian knows it (Vault API), or null when it does not exist yet. */
+    private stateFile(): TFile | null {
+        const f = this.app.vault.getAbstractFileByPath(this.statePath);
+        return f instanceof TFile ? f : null;
+    }
+
     async readState(): Promise<string | null> {
+        const f = this.stateFile();
+        // vault.read (not cachedRead): always the bytes on disk, so a change iCloud just delivered is seen.
         const a = this.app.vault.adapter;
-        if (!(await a.exists(this.statePath))) return null;
-        const raw = await a.read(this.statePath);
+        // Fallback: a file iCloud just delivered can exist on disk before Obsidian indexes it.
+        const raw = f ? await this.app.vault.read(f) : (await a.exists(this.statePath)) ? await a.read(this.statePath) : null;
         this.lastSeen = raw;
         return raw;
     }
 
     async writeState(json: string): Promise<void> {
         if (!isStateJson(json)) throw new Error('Refusing to write: payload is not a whatchadoin state (needs revision and routines).');
-        const a = this.app.vault.adapter;
-        const path = this.statePath;
-        if (path.includes('/')) await this.ensureDir(path.slice(0, path.lastIndexOf('/')));
         this.lastSeen = json;
-        const tmp = `${path}.tmp`;
-        await a.write(tmp, json);
-        try {
-            await a.rename(tmp, path);
-        } catch {
-            // Some adapters refuse to rename over an existing file: write directly and clean up.
-            await a.write(path, json);
-            if (await a.exists(tmp)) await a.remove(tmp);
+        const existing = this.stateFile();
+        if (existing) {
+            await this.app.vault.process(existing, () => json);
+            return;
         }
+        const path = this.statePath;
+        if (await this.app.vault.adapter.exists(path)) {
+            // On disk but not yet in Obsidian's index (fresh iCloud delivery): write it directly this once.
+            await this.app.vault.adapter.write(path, json);
+            return;
+        }
+        const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        await this.app.vault.create(path, json);
     }
 
     async getAIConfig(): Promise<string | null> {
@@ -144,10 +176,17 @@ export default class WhatchadoinPlugin extends Plugin {
     /** HTTP on behalf of the app (AI providers). requestUrl is not subject to CORS on desktop or mobile. */
     async http(req: unknown): Promise<{ status: number; headers: Record<string, string>; text: string }> {
         const r = req as HttpRequest;
-        if (!r || typeof r.url !== 'string' || !r.url.startsWith('https://')) throw new Error('Only https:// requests are allowed.');
+        let url: URL;
+        try { url = new URL(typeof r?.url === 'string' ? r.url : ''); } catch { throw new Error('Invalid URL.'); }
+        if (url.protocol !== 'https:') throw new Error('Only https:// requests are allowed.');
+        if (![...AI_HOSTS, ...customHosts(this.settings.aiConfig)].includes(url.host)) {
+            throw new Error(`${url.host} is not an AI provider in your settings.`);
+        }
+        const method = (r.method || 'GET').toUpperCase();
+        if (method !== 'GET' && method !== 'POST') throw new Error('Only GET and POST are allowed.');
         const res = await requestUrl({
-            url: r.url,
-            method: r.method || 'GET',
+            url: url.toString(),
+            method,
             headers: r.headers,
             body: r.body,
             throw: false,
@@ -155,15 +194,10 @@ export default class WhatchadoinPlugin extends Plugin {
         return { status: res.status, headers: res.headers ?? {}, text: res.text };
     }
 
-    private async ensureDir(dir: string) {
-        const a = this.app.vault.adapter;
-        let cur = '';
-        for (const part of dir.split('/')) {
-            cur = cur ? `${cur}/${part}` : part;
-            if (!(await a.exists(cur))) await a.mkdir(cur);
-        }
-    }
-
+    /**
+     * Adapter (not Vault API) on purpose: iCloud drops conflict copies and edits from other devices
+     * straight onto disk, and Obsidian's file index can miss or lag them. Read-only use.
+     */
     async listConflicts(): Promise<string[]> {
         const a = this.app.vault.adapter;
         const base = this.statePath;
@@ -190,6 +224,7 @@ export default class WhatchadoinPlugin extends Plugin {
         if (this.changeListeners.size === 0 || this.checking) return;
         this.checking = true;
         try {
+            // Adapter stat on purpose (read-only): changes synced in by iCloud do not always reach Obsidian's index.
             const a = this.app.vault.adapter;
             const path = this.statePath;
             const st = await a.stat(path);
@@ -238,15 +273,35 @@ class WhatchadoinView extends ItemView {
         frame.srcdoc = __WCD_APP_HTML__.replace(/<head[^>]*>/i, (m) => m + SHIM);
         this.frame = frame;
 
+        // Obsidian owns the notch and home-bar insets; on mobile its floating navbar also overlaps
+        // the bottom of the view. Reserve exactly that overlap so the app's tab bar stays visible.
+        const fit = () => {
+            const nav = document.querySelector<HTMLElement>('.mobile-navbar');
+            let overlap = 0;
+            if (nav && nav.offsetParent !== null) {
+                const r = root.getBoundingClientRect();
+                const n = nav.getBoundingClientRect();
+                if (n.height > 0 && n.top < r.bottom && n.bottom > r.top) overlap = Math.ceil(r.bottom - n.top);
+            }
+            root.style.paddingBottom = overlap > 0 ? `${overlap}px` : '';
+        };
+        const ro = new ResizeObserver(fit);
+        ro.observe(document.body);
+        ro.observe(root);
+        window.addEventListener('resize', fit);
+        this.cleanups.push(() => { ro.disconnect(); window.removeEventListener('resize', fit); });
+        fit();
+
         const onMessage = (e: MessageEvent) => {
-            if (e.source !== frame.contentWindow) return;
+            // Same window AND same origin: if anything ever navigated the frame to another site, that page is refused.
+            if (e.source !== frame.contentWindow || (frameOrigin() !== '*' && e.origin !== frameOrigin())) return;
             const d = e.data as BridgeRequest;
             if (!d || d.wcd !== 1 || !OPS.has(d.op)) return;
             void this.handle(d, setBanner);
         };
         window.addEventListener('message', onMessage);
         this.cleanups.push(() => window.removeEventListener('message', onMessage));
-        this.cleanups.push(this.plugin.onChange(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'change' }, '*')));
+        this.cleanups.push(this.plugin.onChange(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'change' }, frameOrigin())));
         this.cleanups.push(
             this.plugin.onConflicts((names) => {
                 if (names.length) setBanner(`iCloud conflict copy next to the state file: ${names.join(', ')}. Merge or delete it.`);
@@ -267,7 +322,7 @@ class WhatchadoinView extends ItemView {
 
     private async handle(req: BridgeRequest, setBanner: (m: string | null) => void) {
         const reply = (m: { ok: boolean; result?: unknown; error?: string }) =>
-            this.frame?.contentWindow?.postMessage({ wcd: 1, id: req.id, ...m }, '*');
+            this.frame?.contentWindow?.postMessage({ wcd: 1, id: req.id, ...m }, frameOrigin());
         try {
             let result: unknown = null;
             switch (req.op) {

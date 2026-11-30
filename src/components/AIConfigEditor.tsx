@@ -1,5 +1,8 @@
 
-import {Plus, Trash2} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
+import {toast} from '../utils/toast';
+import {listModels} from '../utils/aiProviders';
+import {Plus, RefreshCw, Trash2} from 'lucide-react';
 import CopyBanner from './CopyBanner';
 
 import type {AIConfig, AIProfile} from '../services/aiConfigStore';
@@ -24,8 +27,53 @@ interface AIConfigEditorProps {
     setConfig: (config: AIConfig) => void;
 }
 
+const fieldStyle = {
+    width: '100%',
+    padding: '10px',
+    background: 'var(--bg)',
+    border: '1px solid var(--panel-border)',
+    color: 'var(--text-strong)',
+    borderRadius: '6px'
+} as const;
+
 export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps) {
     const activeProfile = config.profiles.find(p => p.id === config.activeProfileId) || config.profiles[0];
+    const models = activeProfile?.models ?? [];
+    const [typingModel, setTypingModel] = useState(false);
+    const [modelState, setModelState] = useState<{loading: boolean; error: string | null}>({loading: false, error: null});
+    const configRef = useRef(config);
+    configRef.current = config;
+
+    // Ask the provider which models this key can use; runs when the key or provider changes (debounced while typing).
+    const refreshModels = async () => {
+        const p = configRef.current.profiles.find(x => x.id === configRef.current.activeProfileId);
+        if (!p?.apiKey) return;
+        setModelState({loading: true, error: null});
+        try {
+            const list = await listModels(p);
+            const latest = configRef.current;
+            const model = p.model && list.includes(p.model) ? p.model : (p.model || list[0] || '');
+            setConfig({...latest, profiles: latest.profiles.map(x => x.id === p.id ? {...x, models: list, model} : x)});
+            setTypingModel(false);
+            setModelState({loading: false, error: list.length ? null : 'The provider returned no chat models for this key.'});
+        } catch (err) {
+            const raw = String((err as Error)?.message || err);
+            setModelState({
+                loading: false,
+                error: /\b(401|403)\b|invalid|PERMISSION|UNAUTH/i.test(raw)
+                    ? 'The provider rejected this key. Check that it is copied in full.'
+                    : 'Could not load the model list. You can still type a model name.',
+            });
+        }
+    };
+    const keyFingerprint = `${activeProfile?.id}|${activeProfile?.provider}|${activeProfile?.apiKey?.length}|${activeProfile?.apiKey?.slice(-4)}|${activeProfile?.customEndpoint}`;
+    useEffect(() => {
+        setTypingModel(false);
+        if (!activeProfile?.apiKey) { setModelState({loading: false, error: null}); return; }
+        const t = window.setTimeout(() => void refreshModels(), 700);
+        return () => window.clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [keyFingerprint]);
 
     const updateActiveProfile = (updates: Partial<AIProfile>) => {
         const newProfiles = config.profiles.map(p => p.id === activeProfile?.id ? {...p, ...updates} : p);
@@ -44,7 +92,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
 
     const deleteProfile = (id: string) => {
         if (config.profiles.length === 1) {
-            alert("You must have at least one profile.");
+            toast("Keep at least one profile.");
             return;
         }
         const newProfiles = config.profiles.filter(p => p.id !== id);
@@ -210,29 +258,6 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                         fontSize: '12px',
                         marginBottom: '8px',
                         color: 'var(--text-secondary)'
-                    }}>Model</label>
-                    <input name="auto_field_7"
-                        type="text"
-                        value={activeProfile?.model}
-                        onChange={e => updateActiveProfile({model: e.target.value})}
-                        placeholder={MODEL_HINTS[activeProfile?.provider || ''] || 'model id'}
-                        style={{
-                            width: '100%',
-                            padding: '10px',
-                            background: 'var(--bg)',
-                            border: '1px solid var(--panel-border)',
-                            color: 'var(--text-strong)',
-                            borderRadius: '6px'
-                        }}
-                    />
-                </div>
-
-                <div>
-                    <label style={{
-                        display: 'block',
-                        fontSize: '12px',
-                        marginBottom: '8px',
-                        color: 'var(--text-secondary)'
                     }}>API Key</label>
                     <input name="auto_field_8"
                         type="password"
@@ -252,6 +277,54 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                         {KEY_LOCATION_NOTE}
                     </p>
                 </div>
+                <div>
+                    <div className="ai-model-row-head">
+                        <label htmlFor="ai-model-field" style={{fontSize: '12px', color: 'var(--text-secondary)'}}>Model</label>
+                        {activeProfile?.apiKey && (
+                            <button type="button" className="ai-model-refresh" onClick={() => void refreshModels()}
+                                    disabled={modelState.loading} aria-label="Reload the model list">
+                                <RefreshCw size={14} className={modelState.loading ? 'spin' : ''}/>
+                                {modelState.loading ? 'Loading…' : 'Reload list'}
+                            </button>
+                        )}
+                    </div>
+                    {models.length > 0 && !typingModel ? (
+                        <select id="ai-model-field" name="auto_field_7"
+                                value={models.includes(activeProfile?.model || '') ? activeProfile?.model : '__other__'}
+                                onChange={e => {
+                                    if (e.target.value === '__other__') { setTypingModel(true); return; }
+                                    updateActiveProfile({model: e.target.value});
+                                }}
+                                style={fieldStyle}>
+                            {!models.includes(activeProfile?.model || '') && activeProfile?.model && (
+                                <option value="__other__">{activeProfile.model} (not in the list)</option>
+                            )}
+                            {models.map(m => <option key={m} value={m}>{m}</option>)}
+                            <option value="__other__">Type a model name…</option>
+                        </select>
+                    ) : (
+                        <input id="ai-model-field" name="auto_field_7"
+                               type="text"
+                               value={activeProfile?.model}
+                               onChange={e => updateActiveProfile({model: e.target.value})}
+                               placeholder={MODEL_HINTS[activeProfile?.provider || ''] || 'model id'}
+                               style={fieldStyle}
+                        />
+                    )}
+                    <p style={{fontSize: '12px', marginTop: '6px', color: modelState.error ? 'var(--danger)' : 'var(--text-secondary)'}}>
+                        {!activeProfile?.apiKey
+                            ? 'Paste your key above and the models it can use will appear here.'
+                            : modelState.error
+                                ? modelState.error
+                                : models.length
+                                    ? `${models.length} chat models available with this key. Switch any time from the model chip in the Assistant.`
+                                    : modelState.loading ? 'Asking the provider which models your key can use…' : 'Type the model name.'}
+                        {typingModel && models.length > 0 && (
+                            <> <button type="button" className="ai-link-btn" onClick={() => setTypingModel(false)}>Back to the list</button></>
+                        )}
+                    </p>
+                </div>
+
             </div>
         </div>);
 }

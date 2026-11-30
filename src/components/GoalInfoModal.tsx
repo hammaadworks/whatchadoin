@@ -64,7 +64,9 @@ export default function GoalInfoModal({
             isOpen={true}
             onClose={onClose}
             title={
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', color: hex, overflowWrap: 'break-word', wordBreak: 'break-word' }}>
+                // The name stays in the theme's text colour (a white or pale habit colour would vanish); the colour shows as a ringed dot.
+                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-strong)', overflowWrap: 'break-word', wordBreak: 'break-word' }}>
+                    <i aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '50%', background: hex, boxShadow: '0 0 0 1px var(--hairline-strong, var(--panel-border))', flexShrink: 0 }}/>
                     {icon}
                     {goal.name}
                 </span>

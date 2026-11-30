@@ -7,6 +7,7 @@ import Dropdown from './Dropdown';
 import { useCurrency, CURRENCIES } from '../hooks/useCurrency';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { triggerManualSync } from '../sync';
+import {askConfirm} from './askConfirm';
 
 interface SyncForm {
     token: string;
@@ -103,7 +104,7 @@ export default function SettingsModal({
     };
 
     const handleForcePush = async () => {
-        if (!window.confirm("Overwrite remote Gist with your current local routines and data?")) return;
+        if (!(await askConfirm({title: 'Overwrite the Gist?', message: 'Replace the copy in your GitHub Gist with the data on this device.', confirmText: 'Overwrite'}))) return;
         setIsForcePushing(true);
         setFeedbackMsg(null);
         try {

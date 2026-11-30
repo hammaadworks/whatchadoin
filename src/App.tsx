@@ -352,6 +352,15 @@ export default function App() {
     const fileInputRef = useRef<any>(null);
 
     useEffect(() => {
+        const onDock = (e: Event) => {
+            const pos = (e as CustomEvent<string>).detail;
+            if (pos === 'closed' || pos === 'right' || pos === 'bottom' || pos === 'popped_out') setAiDockState(pos);
+        };
+        window.addEventListener('wcd:ai-dock', onDock);
+        return () => window.removeEventListener('wcd:ai-dock', onDock);
+    }, []);
+
+    useEffect(() => {
         if (aiDockState === 'popped_out') {
             window.open('/ai', 'whatchadoinAIAgent', 'width=450,height=800,menubar=no,toolbar=no,location=no,status=no');
         }
@@ -593,16 +602,10 @@ export default function App() {
                 setRoutineModalView={setRoutineModalView as any}
                 setShowRoutineModal={setShowRoutineModal}
                 setAiDockState={setAiDockState as any}
-                setShowSettingsModal={setShowSettingsModal}
                 walletTotal={headerWalletTotal}
                 isPublicView={isPublicView}
                 setIsPublicView={setIsPublicView}
                 activeCenterTab={activeCenterTab}
-                onCounterClick={() => {
-                    setActiveCenterTab('counters');
-                    setMobileTab('counters');
-                    setIsMidPaneExpanded(true);
-                }}
                 onWalletClick={() => {
                     setActiveLeftTab('money');
                     setMobileTab('goals');

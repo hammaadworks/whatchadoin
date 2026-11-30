@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {toast} from '../utils/toast';
 import {Copy} from 'lucide-react';
 import {copyToClipboard} from '../utils';
 
@@ -32,7 +33,7 @@ export default function CopyBanner({title, textToCopy}: CopyBannerProps) {
                         setTimeout(() => setCopied(false), 2000);
                     } catch (err) {
                         console.error('Clipboard write failed:', err);
-                        alert('Failed to copy to clipboard.');
+                        toast('Could not copy. Select the text and copy it by hand.');
                     }
                 }}
                 style={{

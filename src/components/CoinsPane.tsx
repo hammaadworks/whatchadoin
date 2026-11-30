@@ -818,7 +818,7 @@ export default function CoinsPane({
         };
     }, [visibleEntries, dynamicTimeline]);
 
-    // Truly Intelligent, Executive Financial Signals (Zero Bullshit)
+    // Money signals: plain words; a low month is acknowledged with one next step, never scolded.
     const smartInsights = useMemo(() => {
         if (!stats || visibleEntries.length === 0) return [];
         const list: Array<{
@@ -840,9 +840,10 @@ export default function CoinsPane({
             const isLatestZero = stats.zeroMonthSet.has(latestMonthKey);
             list.push({
                 icon: <Activity size={15} color="var(--money)"/>,
-                tag: "STREAK RESET",
-                title: isLatestZero ? "Documented Zero-Income Month" : "No Active Positive Earning Streak",
-                desc: isLatestZero ? `Latest period had documented ${currencySymbol}0 earnings. Your honesty preserves full ledger integrity at ${stats.coveragePct}% career coverage. Best all-time positive streak was ${stats.longestPositiveStreak} consecutive months.` : `The latest period had ${currencySymbol}0 or unlogged earnings. Your best all-time positive earning streak was ${stats.longestPositiveStreak} consecutive months.`,
+                // Acknowledge, then one next step: no scolding at a low moment.
+                tag: "FRESH START",
+                title: isLatestZero ? "No income this month, logged honestly" : "Your next paid month starts a new streak",
+                desc: `Your best run so far is ${stats.longestPositiveStreak} paid month${stats.longestPositiveStreak === 1 ? "" : "s"} in a row. One paid month starts the next one.${isLatestZero ? ` Logging the empty month keeps your record ${stats.coveragePct}% complete.` : ""}`,
                 color: "var(--money)"
             });
         }
@@ -851,9 +852,9 @@ export default function CoinsPane({
         if (stats.zeroMonthsLogged > 0) {
             list.push({
                 icon: <ShieldCheck size={15} color="#8AA9C9"/>,
-                tag: "DATA INTEGRITY",
-                title: `${stats.zeroMonthsLogged} Documented Zero-Income Month${stats.zeroMonthsLogged === 1 ? "" : "s"}`,
-                desc: `You have honestly recorded ${stats.zeroMonthsLogged} month${stats.zeroMonthsLogged === 1 ? "" : "s"} with ${currencySymbol}0 earnings. True missing data is only ${stats.unloggedMonthsCount} months, giving you an authentic ${stats.coveragePct}% career coverage.`,
+                tag: "HONEST RECORD",
+                title: `${stats.zeroMonthsLogged} month${stats.zeroMonthsLogged === 1 ? "" : "s"} recorded at ${currencySymbol}0`,
+                desc: `Recording the empty months keeps the picture true. Only ${stats.unloggedMonthsCount} month${stats.unloggedMonthsCount === 1 ? " is" : "s are"} missing, so your record is ${stats.coveragePct}% complete.`,
                 color: "#8AA9C9"
             });
         }
@@ -1682,13 +1683,13 @@ export default function CoinsPane({
                             <div className="month-picker-banner">
                                 <div>
                                     <Label>Target Year</Label>
-                                    <select value={entryYear} onChange={e => setEntryYear(Number(e.target.value))}>
+                                    <select aria-label="Year" value={entryYear} onChange={e => setEntryYear(Number(e.target.value))}>
                                         {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
                                     </select>
                                 </div>
                                 <div>
                                     <Label>Target Month</Label>
-                                    <select value={entryMonth} onChange={e => setEntryMonth(Number(e.target.value))}>
+                                    <select aria-label="Month" value={entryMonth} onChange={e => setEntryMonth(Number(e.target.value))}>
                                         {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                                     </select>
                                 </div>
@@ -2095,7 +2096,7 @@ export default function CoinsPane({
                         </div>
                     </div>
 
-                    {/* Executive Insights & Signals */}
+                    {/* Money signals */}
                     <div style={{marginBottom: 24}}>
                         <div className="mono" style={{
                             fontSize: 11,
@@ -2106,7 +2107,7 @@ export default function CoinsPane({
                             alignItems: "center",
                             gap: 6
                         }}>
-                            <Lightbulb size={13} color="var(--money)"/> EXECUTIVE FINANCIAL SIGNALS ({smartInsights.length})
+                            <Lightbulb size={13} color="var(--money)"/> MONEY SIGNALS ({smartInsights.length})
                         </div>
 
                         {smartInsights.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
@@ -2118,9 +2119,8 @@ export default function CoinsPane({
                                         key={idx}
                                         style={{
                                             background: "var(--surface-2)",
-                                            border: "1px solid var(--panel-border)",
-                                            borderLeft: `3px solid ${insight.color}`,
-                                            borderRadius: 4,
+                                            border: `1px solid color-mix(in srgb, ${insight.color} 45%, var(--panel-border))`,
+                                            borderRadius: 8,
                                             padding: "12px 14px"
                                         }}
                                     >

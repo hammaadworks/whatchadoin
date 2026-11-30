@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Calendar } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { PlatformConfig, BaseSlotTemplate } from '../../types/dispatch';
+import {askConfirm} from '../askConfirm';
 
 interface WeeklyScheduleModalProps {
     isOpen: boolean;
@@ -76,8 +77,8 @@ export default function WeeklyScheduleModal({
         }));
     };
 
-    const handleClearAllDays = () => {
-        if (window.confirm(`Clear all recurring rules across all days for ${platform.label}?`)) {
+    const handleClearAllDays = async () => {
+        if (await askConfirm({title: 'Clear the week', message: `Remove every recurring rule on all days for ${platform.label}?`, confirmText: 'Clear'})) {
             setScheduleState({
                 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []
             });

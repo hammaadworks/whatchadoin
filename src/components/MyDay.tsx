@@ -1034,40 +1034,17 @@ export default function MyDay({
                         }}>
                             {displayTime}
                         </div>
-                        {isNoon && (<div style={{
+                        {/* Day split into 4-hour quarters (4, 8, 12, 16, 20): quiet neutral dashes, noon a little stronger.
+                            No colour or glow, so they never read as a status or an event. */}
+                        {i % 4 === 0 && i !== 0 && (<div aria-hidden="true" style={{
                             position: 'absolute',
                             top: 0,
                             left: 0,
                             right: 0,
                             height: '1px',
-                            backgroundImage: 'linear-gradient(to right, var(--danger, var(--danger)) 30%, transparent 30%)',
-                            backgroundSize: '15px 1px',
+                            backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--ink) ${isNoon ? 28 : 16}%, transparent) 40%, transparent 40%)`,
+                            backgroundSize: '10px 1px',
                             backgroundRepeat: 'repeat-x',
-                            boxShadow: '0 0 10px color-mix(in srgb, var(--danger) 50%, transparent)',
-                            zIndex: 1
-                        }}/>)}
-                        {(i === 4 || i === 20) && (<div style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: '1px',
-                            backgroundImage: 'linear-gradient(to right, #a855f7 30%, transparent 30%)',
-                            backgroundSize: '15px 1px',
-                            backgroundRepeat: 'repeat-x',
-                            boxShadow: '0 0 10px rgba(168, 85, 247, 0.5)',
-                            zIndex: 1
-                        }}/>)}
-                        {(i === 8 || i === 16) && (<div style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: '1px',
-                            backgroundImage: 'linear-gradient(to right, #0ea5e9 30%, transparent 30%)',
-                            backgroundSize: '15px 1px',
-                            backgroundRepeat: 'repeat-x',
-                            boxShadow: '0 0 10px rgba(14, 165, 233, 0.5)',
                             zIndex: 1
                         }}/>)}
                         {/* Subtle 30m grid line */}
@@ -1163,8 +1140,8 @@ export default function MyDay({
                         }
                     }
 
-                    // Build multi-colored gradient border for bundle container
-                    let borderImage = undefined;
+                    // A bundle's fill shows each member's share of the time, top to bottom, in its own colour.
+                    let bundleFill: string | undefined = undefined;
                     if (isBundleBlock && subBlocks.length > 1) {
                         const totalDur = block.duration || 1;
                         let accum = 0;
@@ -1174,9 +1151,9 @@ export default function MyDay({
                             const startPct = ((accum / totalDur) * 100).toFixed(1);
                             accum += (sub.duration || 0);
                             const endPct = ((accum / totalDur) * 100).toFixed(1);
-                            stops.push(`${subColor} ${startPct}% ${endPct}%`);
+                            stops.push(`color-mix(in srgb, ${subColor} 22%, transparent) ${startPct}% ${endPct}%`);
                         });
-                        borderImage = `linear-gradient(to bottom, ${stops.join(', ')}) 1 100%`;
+                        bundleFill = `linear-gradient(to bottom, ${stops.join(', ')})`;
                     }
 
                     const minH = isExpanded ? Math.max(block.duration * zoomLevel, 60 + subBlocks.length * 24) : Math.max(block.duration * zoomLevel, 24);
@@ -1202,10 +1179,8 @@ export default function MyDay({
                             left: `calc(10px + ${block.left}%)`,
                             width: `calc(${block.width}% - 14px)`,
                             backgroundColor: `rgba(${hexToRgb(hex)}, ${isBundleBlock ? '0.2' : '0.15'})`,
-                            borderLeftColor: borderImage ? 'transparent' : hex,
-                            borderLeftWidth: '4px',
-                            borderLeftStyle: 'solid',
-                            borderImage: borderImage,
+                            backgroundImage: bundleFill,
+                            border: `1px solid color-mix(in srgb, ${hex} 55%, transparent)`,
                             boxShadow: isExpanded ? '0 10px 28px rgba(0,0,0,0.45)' : '0 4px 12px rgba(0,0,0,0.1)',
                             position: 'absolute',
                             padding: (block.duration <= 30 && !isExpanded) ? '2px 30px 2px 6px' : '6px 30px 6px 8px',
@@ -1357,7 +1332,7 @@ export default function MyDay({
                                                 >
                                                     {sub.name}
                                                 </span>
-                                                <span style={{ opacity: 0.75, fontSize: '10px', whiteSpace: 'nowrap' }}>
+                                                <span style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
                                                     {sub.duration}m ({formatTime(subStart)} - {formatTime(subEnd)})
                                                 </span>
                                                 {isSubCompleted && (
@@ -1449,7 +1424,7 @@ export default function MyDay({
             <div style={{
                 display: 'flex', alignItems: 'center', gap: '4px'
             }}>
-                <button
+                <button className="hit-44"
                     onClick={handleZoomOut}
                     title="Zoom Out"
                     style={{
@@ -1488,7 +1463,7 @@ export default function MyDay({
                     {Math.round(zoomLevel * 100)}%
                 </div>
 
-                <button
+                <button className="hit-44"
                     onClick={handleZoomIn}
                     title="Zoom In"
                     style={{
@@ -1536,6 +1511,8 @@ export default function MyDay({
                     Habits
                 </h2>
                 <button
+                    type="button"
+                    aria-label="Close"
                     className="icon-btn"
                     onClick={() => setShowMobileGoals(false)}
                     style={{padding: '8px', background: 'var(--panel-border)', borderRadius: '50%'}}
@@ -1621,7 +1598,7 @@ export default function MyDay({
                                     background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
                                     padding: '8px 12px',
                                     borderRadius: '8px',
-                                    borderLeft: `4px solid ${bundleColor}`,
+                                    border: `1px solid color-mix(in srgb, ${bundleColor} 50%, transparent)`,
                                     cursor: 'pointer',
                                     fontSize: '12px',
                                     display: 'flex',
@@ -1700,7 +1677,7 @@ export default function MyDay({
                                 background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                 padding: '8px 12px',
                                 borderRadius: '8px',
-                                borderLeft: `4px solid ${habitColor}`,
+                                border: `1px solid color-mix(in srgb, ${habitColor} 50%, transparent)`,
                                 cursor: 'pointer',
                                 fontSize: '12px',
                                 display: 'flex',

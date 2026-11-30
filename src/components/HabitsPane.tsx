@@ -1683,7 +1683,7 @@ export default function HabitsPane({
                     <div>
                         <label style={{
                             fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                        }}>Details / Notes <span style={{opacity: 0.5}}>(optional)</span></label>
+                        }}>Details / Notes <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span></label>
                         <textarea name="auto_field_30"
                                   placeholder="Add any specific criteria for success..." value={habitForm.desc}
                                   onChange={(e) => setHabitForm({...habitForm, desc: e.target.value})}
@@ -1707,7 +1707,7 @@ export default function HabitsPane({
                             <label style={{
                                 fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
                             }}>
-                                Override Color <span style={{opacity: 0.5}}>(optional)</span>
+                                Override Color <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span>
                             </label>
                             <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center'}}>
                                 <div
@@ -2131,6 +2131,7 @@ export default function HabitsPane({
                             <input
                                 type="checkbox"
                                 id="habit-public"
+                                aria-label="Public: show this habit in Public mode"
                                 checked={!!habitForm.isPublic}
                                 onChange={(e) => setHabitForm({...habitForm, isPublic: e.target.checked})}
                             />

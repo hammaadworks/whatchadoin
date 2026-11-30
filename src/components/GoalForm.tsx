@@ -139,7 +139,7 @@ export default function GoalForm({
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
                     }}>
                         {targetCategory === 'money' ? 'Target Cost' : 'Estimated Cost'} ({currencySymbol}) {isCostRequired ? <span style={{color: 'var(--danger)'}}>*</span> :
-                        <span style={{opacity: 0.5}}>(optional)</span>}
+                        <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span>}
                     </label>
                     <CurrencyAmountInput
                         name="auto_field_11"
@@ -154,7 +154,7 @@ export default function GoalForm({
                 <div>
                     <label style={{
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                    }}>Goal Description <span style={{opacity: 0.5}}>(optional)</span></label>
+                    }}>Goal Description <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span></label>
                     <textarea name="auto_field_12"
                               placeholder="Add more details about this goal..." value={formData.desc || ''}
                               onChange={(e) => setFormData({...formData, desc: e.target.value})}

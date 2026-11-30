@@ -15,6 +15,8 @@ export interface AIProfile {
     model: string;
     apiKey: string;
     customEndpoint?: string;
+    /** Chat models this key offered last time we asked the provider (for the model pickers). */
+    models?: string[];
 }
 
 export interface AIConfig {
@@ -60,6 +62,7 @@ export function normalizeAIConfig(raw: unknown): AIConfig {
                 model: String(p.model || ''),
                 apiKey: String(p.apiKey || ''),
                 customEndpoint: String(p.customEndpoint || ''),
+                ...(Array.isArray(p.models) ? {models: p.models.filter((m): m is string => typeof m === 'string').slice(0, 200)} : {}),
             }));
         if (profiles.length === 0) return defaultAIConfig();
         const active = profiles.some((p) => p.id === r.activeProfileId) ? String(r.activeProfileId) : profiles[0]!.id;

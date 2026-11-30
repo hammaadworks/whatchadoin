@@ -1,4 +1,6 @@
 import {getContainerWidth, useContainerNarrow} from '../hooks/useContainerWidth';
+import {createPortal} from 'react-dom';
+import {getAppRoot} from '../hooks/useContainerWidth';
 import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -1011,11 +1013,8 @@ export default function PlansPane({
                             margin: '12px 0',
                             padding: '12px 16px',
                             borderRadius: '8px',
-                            borderLeft: `4px solid ${current.color}`,
-                            background: current.bg,
-                            borderTop: `1px solid ${current.color}25`,
-                            borderRight: `1px solid ${current.color}25`,
-                            borderBottom: `1px solid ${current.color}25`
+                            border: `1px solid ${current.color}55`,
+                            background: current.bg
                         }}
                     >
                         <div style={{
@@ -1248,7 +1247,7 @@ export default function PlansPane({
                     </div>))}
                 {childNotes.map(n => {
                     const isActive = n.id === activeNoteId;
-                    const snippet = (n.content || '').split('\n').find(l => l.trim().length > 0)?.substring(0, 40) || 'No additional text';
+                    const snippet = (n.content || '').split('\n').find(l => l.trim().length > 0)?.trim() || 'No additional text'; // whole first line; CSS ellipsis trims it to the space available
                     const date = new Date(n.createdAt).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
                     return (<div
                             key={n.id}
@@ -1311,9 +1310,10 @@ export default function PlansPane({
                                 gap: '8px',
                                 alignItems: 'center',
                                 fontSize: '12px',
+                                minWidth: 0,
                                 color: isActive ? 'var(--on-accent)' : 'var(--text-secondary)'
                             }}>
-                                <span style={{fontWeight: isActive ? '600' : '500'}}>{date}</span>
+                                <span style={{fontWeight: isActive ? '600' : '500', flexShrink: 0}}>{date}</span>
                                 <span style={{
                                     fontSize: '10px',
                                     fontWeight: '700',
@@ -1330,7 +1330,7 @@ export default function PlansPane({
                                 }}>
                                     {n.isLife ? 'Life' : 'Routine'}
                                 </span>
-                                <span style={{whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
+                                <span style={{whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0}}>
                   {snippet}
                 </span>
                             </div>
@@ -1460,7 +1460,7 @@ export default function PlansPane({
                                     color: 'var(--text-primary)',
                                     fontSize: '13px',
                                     outline: 'none',
-                                    minHeight: '38px'
+                                    minHeight: 'var(--tap)'
                                 }}
                             />
                         </div>
@@ -1928,7 +1928,7 @@ export default function PlansPane({
                 />)}
 
             {/* Add Plan Modal for Mobile */}
-            {showAddPlanModal && (
+            {showAddPlanModal && createPortal(
                 <div
                     className="plans-modal-overlay"
                     onClick={() => setShowAddPlanModal(false)}
@@ -2027,7 +2027,8 @@ export default function PlansPane({
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                getAppRoot() ?? document.body
             )}
         </div>);
 }

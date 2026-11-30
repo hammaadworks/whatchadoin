@@ -350,16 +350,6 @@ body {
     contain: content;
 }
 
-.calendar-scroll-container {
-    padding: 24px;
-    overflow-y: auto;
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
-}
-
 .tasks-pane-container {
     padding: 24px;
     overflow-y: auto;
@@ -411,11 +401,6 @@ body {
 }
 
 @container app (max-width: 1179px) {
-    .calendar-scroll-container {
-        padding: 4px;
-        gap: 16px;
-    }
-
     .tasks-pane-container {
         padding: 12px 14px 80px 14px;
         overflow-y: auto;
@@ -795,7 +780,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     left: 10px;
     right: 20px;
     background: var(--block-bg);
-    border-left: 4px solid var(--accent);
+    border: 1px solid var(--accent);
     border-radius: 6px;
     padding: 8px 12px;
     color: var(--text-strong);
@@ -837,7 +822,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     align-items: center;
     justify-content: center;
     z-index: 9999;
-    padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 16px);
+    padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 16px) calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 16px) calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px) calc(var(--safe-left, env(safe-area-inset-left, 0px)) + 16px);
 }
 
 .modal-content {
@@ -1331,7 +1316,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         height: 85dvh !important;
         min-height: 85dvh !important;
         max-height: 85dvh !important;
-        padding-bottom: env(safe-area-inset-bottom, 20px) !important;
+        padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 20px)) !important;
         overscroll-behavior: none !important;
     }
 
@@ -1436,11 +1421,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     text-decoration: line-through;
 }
 
-.calendar-month-card {
-    padding: 20px;
-    contain: content;
-}
-
 .routine-pane-content {
     padding: 16px 24px 24px;
     overflow: hidden;
@@ -1451,10 +1431,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 @container app (max-width: 1179px) {
-    .calendar-month-card {
-        padding: 12px !important;
-    }
-
     .routine-pane-content {
         padding: 12px !important;
     }
@@ -1472,12 +1448,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         overflow: hidden !important;
     }
 
-    .main-content.mobile-tab-calendar .calendar-scroll-container {
-        height: auto !important;
-        min-height: 0 !important;
-        flex: 1 !important;
-        overflow-y: auto !important;
-    }
 
     /* Entire Habits Pane content scrolls as one unified view in mobile calendar tab */
     .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content,
@@ -1707,3 +1677,321 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 
 
+
+/* ---- Calendar: one month at a time (CalendarPane) ---- */
+.cal {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 20px 14px;
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+}
+.cal-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.cal-title {
+    margin: 0 6px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-strong);
+    min-width: 0;
+    white-space: nowrap;
+}
+.cal-title span { color: var(--text-secondary); font-weight: 500; }
+.cal-head .cal-title { order: 0; flex: 1 1 auto; }
+.cal-head .cal-nav:first-child { order: 2; }
+.cal-head .cal-nav:nth-child(3) { order: 3; }
+.cal-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--text-strong);
+    cursor: pointer;
+}
+.cal-nav:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cal-nav:disabled { color: var(--text-secondary); opacity: 0.35; cursor: default; }
+.cal-today-btn {
+    order: 1;
+    height: 32px;
+    padding: 0 12px;
+    margin-right: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.cal-summary {
+    margin: -4px 0 2px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+.cal-summary strong { color: var(--accent); font-weight: 700; }
+.cal-weekdays,
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+.cal-weekdays span {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.cal-grid { touch-action: pan-y; }
+.cal-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 46px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-strong);
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-tap-highlight-color: transparent;
+}
+.cal-day--blank { pointer-events: none; }
+.cal-day:disabled { color: var(--text-secondary); opacity: 0.35; cursor: default; }
+.cal-day:hover:not(:disabled):not(.is-selected) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cal-num {
+    font-size: 15px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.cal-marks {
+    display: flex;
+    gap: 3px;
+    height: 5px;
+}
+.cal-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-strong);
+    flex-shrink: 0;
+}
+.cal-dot--note { background: transparent; box-shadow: inset 0 0 0 1.25px var(--text-secondary); }
+
+/* states: done = filled accent, some done = accent tint, today = accent ring, selected = ink ring */
+.cal-day--partial { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cal-day--done { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.cal-day--done .cal-dot { box-shadow: 0 0 0 1px var(--on-accent); }
+.cal-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
+.cal-day.is-today:not(.cal-day--done) .cal-num { color: var(--accent); }
+.cal-day.is-selected { box-shadow: 0 0 0 2px var(--text-strong); }
+.cal-day.is-selected:not(.cal-day--done):not(.cal-day--partial) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.cal-day.is-today.is-selected { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2px var(--text-strong); }
+
+.cal-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+.cal-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.cal-key { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.cal-key--done { background: var(--accent); }
+.cal-key--partial { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cal-key--today { box-shadow: inset 0 0 0 2px var(--accent); }
+
+@container app (max-width: 1179px) {
+    .cal { padding: 8px 12px 12px; }
+    /* the month takes its natural height; the selected day's habits get the rest of the screen */
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open { flex: 0 0 auto !important; }
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content,
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content > div {
+        height: auto !important;
+        flex: 0 0 auto !important;
+        overflow: visible !important;
+    }
+}
+
+@container app (max-width: 1179px) {
+    /* Calendar tab scrolls as ONE page: the month, then the selected day's habits at full length. */
+    .main-content.mobile-tab-calendar {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+    }
+    .main-content.mobile-tab-calendar > .myday-area,
+    .main-content.mobile-tab-calendar > .right-pane,
+    .main-content.mobile-tab-calendar > .right-pane:not(.mobile-collapsed) {
+        flex: 0 0 auto !important;
+        min-height: auto !important;
+        overflow: visible !important;
+    }
+    .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content,
+    .main-content.mobile-tab-calendar .right-pane .routine-pane-content,
+    .main-content.mobile-tab-calendar .routine-pane-content {
+        height: auto !important;
+        max-height: none !important;
+        flex: none !important;
+        overflow: visible !important;
+    }
+    .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content .tabs,
+    .main-content.mobile-tab-calendar .routine-pane-content .tabs {
+        top: 0 !important;
+    }
+}
+
+/* iOS: date/time inputs carry an intrinsic min-width and centre their value; make them behave like text fields. */
+input[type="time"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 36px;
+    text-align: left;
+}
+input[type="time"]::-webkit-date-and-time-value,
+input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25em;
+}
+
+/* iOS zooms the whole page when a field under 16px gets focus; that zoom is what made the app look distorted. */
+@media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+}
+
+@container app (max-width: 1179px) {
+    /* phone/tablet: the assistant is a full-screen sheet over the app, closed with its X */
+    .ai-dock-container {
+        position: fixed !important;
+        inset: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        z-index: 1000;
+        background: var(--bg);
+        border: 0 !important;
+        padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
+    }
+    .ai-dock-container > * { height: 100% !important; }
+}
+
+@container app (max-width: 1179px) {
+    .ai-panel-header { padding: 12px 16px !important; }
+    .ai-panel-header .ai-dock-pos { display: none; }
+    .ai-panel-compose { padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) !important; }
+}
+
+/* Assistant header: status dot + model picker (a real <select> under a readable chip, so phones open their native picker) */
+.ai-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.ai-model-picker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 260px;
+    flex: 0 1 auto;
+    margin-left: auto;
+    padding: 6px 10px 6px 12px;
+    min-height: 44px;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text-strong);
+    cursor: pointer;
+}
+.ai-model-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ai-model-picker-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.2;
+    text-align: left;
+}
+.ai-model-picker-name,
+.ai-model-picker-model {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ai-model-picker-name { font-size: 14px; font-weight: 600; }
+.ai-model-picker-model { font-size: 12px; color: var(--text-secondary); }
+.ai-model-picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 16px;
+}
+@container app (max-width: 1179px) {
+    .ai-panel-header h1 { font-size: 16px !important; }
+    .ai-model-picker { max-width: 190px; }
+}
+
+/* AI Config: model list */
+.ai-model-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    min-height: 32px;
+}
+.ai-model-refresh,
+.ai-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ai-link-btn { padding: 0 4px; min-height: 0; text-decoration: underline; text-underline-offset: 2px; }
+.ai-model-refresh:disabled { opacity: 0.6; cursor: default; }
+.spin { animation: wcd-spin 0.9s linear infinite; }
+@keyframes wcd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

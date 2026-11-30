@@ -1,4 +1,6 @@
 import {colorName} from '../utils/colors';
+import {createPortal} from 'react-dom';
+import {getAppRoot} from '../hooks/useContainerWidth';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     Plus,
@@ -20,6 +22,7 @@ import BaseModal from './BaseModal';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
+import {askConfirm} from './askConfirm';
 import {
     loadCounters,
     saveCounters,
@@ -103,6 +106,13 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
 
     // Focus Fullscreen Clicker state
     const [focusClickerCounter, setFocusClickerCounter] = useState<CounterItem | null>(null);
+    // Escape closes the clicker wherever focus is (the overlay may not hold focus on open).
+    useEffect(() => {
+        if (!focusClickerCounter) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFocusClickerCounter(null); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [focusClickerCounter]);
 
     // Drawer state for expanded event history per counter
     const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
@@ -188,19 +198,19 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
     };
 
     // Reset Day
-    const handleResetDay = (counter: CounterItem) => {
+    const handleResetDay = async (counter: CounterItem) => {
         const msg = counter.cadence === 'total'
             ? `Reset ${counter.name} count to 0?`
             : `Reset ${counter.name} count to 0 for today?`;
-        if (window.confirm(msg)) {
+        if (await askConfirm({title: 'Reset counter', message: msg, confirmText: 'Reset'})) {
             const updated = resetCounterDay(counters, counter.id);
             setCounters(updated);
         }
     };
 
     // Delete Counter
-    const handleDeleteCounter = (counterId: string) => {
-        if (window.confirm('Are you sure you want to delete this counter?')) {
+    const handleDeleteCounter = async (counterId: string) => {
+        if (await askConfirm({title: 'Delete counter', message: 'Delete this counter and its history? This cannot be undone.', confirmText: 'Delete'})) {
             const filtered = counters.filter(c => c.id !== counterId);
             setCounters(filtered);
             saveCounters(filtered);
@@ -721,7 +731,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                 </div>
                                                 <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                                                     {counter.cadence === 'total'
-                                                        ? `Target: ${counter.targetCount} ${counter.unit || 'reps'}`
+                                                        ? 'Counted so far' // the target is shown once, in the progress row below
                                                         : counter.cadence === 'weekly'
                                                             ? 'Logged this week'
                                                             : `Logged on ${formatDisplayDate(selectedDate)}`}
@@ -796,7 +806,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             {counter.cadence === 'total' ? (
                                                 <>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span>Target: <strong style={{ color: 'var(--text-strong)' }}>{counter.targetCount}</strong> <span style={{ opacity: 0.7 }}>{counter.unit || 'reps'}</span></span>
+                                                        <span>Target: <strong style={{ color: 'var(--text-strong)' }}>{counter.targetCount}</strong> <span>{counter.unit || 'reps'}</span></span>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleOpenChangeTarget(counter)}
@@ -824,7 +834,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         <span>
                                                             {counter.cadence === 'weekly' ? 'Week Target' : 'Target'}:{' '}
                                                             <strong style={{ color: 'var(--text-strong)' }}>{stats.todayTarget}</strong>{' '}
-                                                            <span style={{ opacity: 0.7 }}>{counter.unit || 'reps'}</span>
+                                                            <span>{counter.unit || 'reps'}</span>
                                                             {counter.cadence === 'weekly' && stats.dailyPace ? (
                                                                 <span style={{ opacity: 0.6, fontSize: '10px', marginLeft: '3px' }}>
                                                                     (~{stats.dailyPace}/d)
@@ -891,7 +901,12 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             onClick={() => handleDelta(counter, -(counter.step || 1))}
                                             disabled={stats.todayCount <= 0}
                                             title={`Minus ${counter.step || 1}`}
+                                            aria-label={`Minus ${counter.step || 1}`}
                                             style={{
+                                                padding: 0,
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
                                                 width: '38px',
                                                 height: '38px',
                                                 borderRadius: '8px',
@@ -929,8 +944,13 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             type="button"
                                             className="secondary"
                                             onClick={() => handleOpenReasonModal(counter, counter.step || 1)}
-                                            title="Add with Reason (When & Why)"
+                                            title="Add with a reason (when and why)"
+                                            aria-label="Add with a reason"
                                             style={{
+                                                padding: 0,
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
                                                 width: '38px',
                                                 height: '38px',
                                                 borderRadius: '8px',
@@ -969,7 +989,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         justifyContent: 'flex-start',
                                         alignItems: 'center'
                                     }}>
-                                        <button
+                                        <button className="hit-44"
                                             type="button"
                                             onClick={() => setExpandedHistoryId(isExpanded ? null : counter.id)}
                                             style={{
@@ -1668,9 +1688,13 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                 const stats = calculateCounterStats(focusClickerCounter, selectedDate);
                 const hexColor = focusClickerCounter.color || '#00F5D4';
 
-                return (
+                // Portalled to the app root (like BaseModal) so its scrim covers the header, tab bar and + button.
+                return createPortal(
                     <div
                         className="modal-overlay"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`${focusClickerCounter.name} clicker`}
                         onClick={() => setFocusClickerCounter(null)}
                         style={{
                             zIndex: 1200,
@@ -1709,7 +1733,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                 }}>
                                     {focusClickerCounter.cadence === 'total' ? 'Plain Counter' : `${focusClickerCounter.cadence} Clicker`}
                                 </span>
-                                <button className="icon-btn" onClick={() => setFocusClickerCounter(null)}>
+                                <button type="button" className="icon-btn" aria-label="Close clicker" autoFocus onClick={() => setFocusClickerCounter(null)}>
                                     <X size={20} />
                                 </button>
                             </div>
@@ -1799,7 +1823,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                 ))}
                             </div>
                         </div>
-                    </div>
+                    </div>,
+                    getAppRoot() ?? document.body
                 );
             })()}
         </div>

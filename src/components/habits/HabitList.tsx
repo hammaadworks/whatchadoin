@@ -524,7 +524,7 @@ export default function HabitList({
                                                             {currentM}m/{baseMins}m
                                                         </span>
                                                     )}
-                                                    <button
+                                                    <button className="hit-44"
                                                         type="button"
                                                         onClick={() => handleStepProgress(goal, 5)}
                                                         style={{
@@ -542,7 +542,7 @@ export default function HabitList({
                                                     >
                                                         +5m
                                                     </button>
-                                                    <button
+                                                    <button className="hit-44"
                                                         type="button"
                                                         onClick={() => handleStepProgress(goal, 15)}
                                                         style={{

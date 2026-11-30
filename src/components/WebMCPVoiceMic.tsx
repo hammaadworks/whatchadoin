@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import {toast} from '../utils/toast';
 import { Mic, MicOff, Loader2, Volume2, VolumeX, Check, X } from 'lucide-react';
 import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { sendToProvider } from '../utils/aiProviders';
@@ -8,6 +9,9 @@ interface WebMCPVoiceMicProps {
     className?: string;
     onToolExecuted?: (toolName: string, result: any) => void;
 }
+
+/** Obsidian's iOS web view has no speech recognition: there the mic is hidden instead of failing on tap. */
+const SPEECH_SUPPORTED = typeof window !== 'undefined' && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
 const SILENCE_TIMEOUT_MS = 3500; // Increased to 3.5s for natural speaking pauses
 
@@ -445,7 +449,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
 
         const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
         if (!SpeechRec) {
-            alert("Speech Recognition is not supported by your browser. Please use Chrome, Safari, or Edge.");
+            toast("Voice input is not available here. Use the Assistant (typed) instead.");
             return;
         }
 
@@ -531,6 +535,8 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
     const isListening = status === 'listening';
     const isProcessing = status === 'processing';
     const isSpeaking = status === 'speaking';
+
+    if (!SPEECH_SUPPORTED) return null;
 
     return (
         <div className="header-mic-wrap">

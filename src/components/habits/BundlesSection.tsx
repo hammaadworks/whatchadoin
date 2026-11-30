@@ -112,19 +112,20 @@ export default function BundlesSection({
                             border: '1px dashed var(--panel-border)',
                             borderRadius: '6px'
                         }}>
-                            No habit bundles yet. Click "+ New" to bundle habits together!
+                            No habit bundles yet. Tap New to group habits you do together.
                         </div>
                     ) : (
                         visibleBundles.map(bundle => {
                             const isCompleted = isBundleCompleted(bundle, dailyLogs, effectiveDate, habits);
                             const totalMins = getBundleTotalDuration(bundle);
 
-                            // Build multi-colored gradient border for left edge
+                            // The card is tinted with its members' colours (top to bottom) and edged in the first one.
                             const colors = (bundle.items || []).map(i => i.color || 'var(--accent)');
                             const uniqueColors = Array.from(new Set(colors));
-                            const borderLeftStyle = uniqueColors.length > 1
-                                ? `linear-gradient(to bottom, ${uniqueColors.join(', ')})`
-                                : (uniqueColors[0] || 'var(--accent)');
+                            const edgeColor = uniqueColors[0] || 'var(--accent)';
+                            const tint = uniqueColors.length > 1
+                                ? `linear-gradient(to bottom, ${uniqueColors.map(c => `color-mix(in srgb, ${c} 10%, transparent)`).join(', ')})`
+                                : `color-mix(in srgb, ${edgeColor} 8%, transparent)`;
 
                             return (
                                 <div
@@ -139,10 +140,8 @@ export default function BundlesSection({
                                         gap: '8px',
                                         padding: '10px 12px',
                                         borderRadius: '6px',
-                                        background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
-                                        border: '1px solid var(--panel-border)',
-                                        borderLeft: uniqueColors.length > 1 ? '4px solid transparent' : `4px solid ${borderLeftStyle}`,
-                                        borderImage: uniqueColors.length > 1 ? `${borderLeftStyle} 1 100%` : undefined,
+                                        background: tint,
+                                        border: `1px solid color-mix(in srgb, ${edgeColor} 45%, transparent)`,
                                         boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
                                         cursor: effectiveDate ? 'default' : 'grab'
                                     }}
@@ -267,7 +266,7 @@ export default function BundlesSection({
                                                     <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
                                                         {item.name}
                                                     </span>
-                                                    <span style={{ opacity: 0.7, fontSize: '10px' }}>
+                                                    <span style={{ fontSize: '11px' }}>
                                                         {item.duration}m
                                                     </span>
                                                 </div>

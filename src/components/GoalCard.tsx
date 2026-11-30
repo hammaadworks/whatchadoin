@@ -68,7 +68,7 @@ export default function GoalCard({
                 ...bgStyle
             }}
         >
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%'}}>
+            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', minWidth: 0}}>
                 <div style={{display: 'flex', gap: '8px', alignItems: 'center', flex: 1, minWidth: 0}}>
                     <OrderControls
                         canMoveUp={canMoveUp}

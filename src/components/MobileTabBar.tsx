@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {BookOpen, Calendar, Clock, Ellipsis, Hash, ListTodo, LucideRepeat, Plus, Star, TrendingUp} from 'lucide-react';
+import {BookOpen, Calendar, Clock, Ellipsis, Hash, ListTodo, LucideRepeat, Plus, Sparkles, Star, TrendingUp} from 'lucide-react';
 import type {CalendarSubTab} from '../types/ui';
 
 interface MobileTabBarProps {
@@ -139,6 +139,20 @@ export default function MobileTabBar({
                     <span className="more-item-text">
                         <span className="more-item-title">Habits</span>
                         <span className="more-item-hint">Mark and review today's habits</span>
+                    </span>
+                </button>
+                <button
+                    role="menuitem"
+                    className="more-item"
+                    onClick={() => {
+                        setMoreOpen(false);
+                        window.dispatchEvent(new CustomEvent('wcd:ai-dock', {detail: 'bottom'}));
+                    }}
+                >
+                    <Sparkles size={22} strokeWidth={1.75}/>
+                    <span className="more-item-text">
+                        <span className="more-item-title">Assistant</span>
+                        <span className="more-item-hint">Ask AI to plan or change things for you</span>
                     </span>
                 </button>
             </div>

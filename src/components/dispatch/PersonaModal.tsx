@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Trash2, Check } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { CreatorPersona } from '../../types/dispatch';
+import {askConfirm} from '../askConfirm';
 
 interface PersonaModalProps {
     isOpen: boolean;
@@ -67,9 +68,9 @@ export default function PersonaModal({
         onClose();
     };
 
-    const handleDelete = () => {
+    const handleDelete = async () => {
         if (!persona || !onDelete) return;
-        if (window.confirm(`Are you sure you want to delete persona "${persona.name}" and all its channels?`)) {
+        if (await askConfirm({title: 'Delete persona', message: `Delete "${persona.name}" and all its channels?`, confirmText: 'Delete'})) {
             onDelete(persona.id);
             onClose();
         }
