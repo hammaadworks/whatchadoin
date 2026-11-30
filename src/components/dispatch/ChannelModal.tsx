@@ -15,14 +15,14 @@ interface ChannelModalProps {
 }
 
 const PLATFORM_PRESETS: { type: PlatformType; label: string; defaultUrl: string; color: string }[] = [
-    { type: 'x', label: 'X (Twitter)', defaultUrl: 'https://x.com/compose/post', color: '#FFFFFF' },
+    { type: 'x', label: 'X (Twitter)', defaultUrl: 'https://x.com/compose/post', color: 'var(--text-strong)' },
     { type: 'youtube', label: 'YouTube Shorts / Studio', defaultUrl: 'https://studio.youtube.com/', color: '#FF0000' },
     { type: 'instagram', label: 'Instagram', defaultUrl: 'https://www.instagram.com/', color: '#E1306C' },
     { type: 'linkedin', label: 'LinkedIn', defaultUrl: 'https://www.linkedin.com/feed/', color: '#0A66C2' },
     { type: 'facebook', label: 'Facebook Page', defaultUrl: 'https://www.facebook.com/', color: '#1877F2' },
-    { type: 'threads', label: 'Threads', defaultUrl: 'https://www.threads.net/', color: '#EDE7D9' },
+    { type: 'threads', label: 'Threads', defaultUrl: 'https://www.threads.net/', color: 'var(--text-primary)' },
     { type: 'tiktok', label: 'TikTok', defaultUrl: 'https://www.tiktok.com/creator-center/upload', color: '#00F2FE' },
-    { type: 'custom', label: 'Custom Channel', defaultUrl: 'https://', color: '#C9A227' }
+    { type: 'custom', label: 'Custom Channel', defaultUrl: 'https://', color: 'var(--accent)' }
 ];
 
 export default function ChannelModal({
@@ -39,7 +39,7 @@ export default function ChannelModal({
     const [label, setLabel] = useState('');
     const [composeUrl, setComposeUrl] = useState('');
     const [chromeProfile, setChromeProfile] = useState('');
-    const [color, setColor] = useState('#FFFFFF');
+    const [color, setColor] = useState('var(--text-strong)');
 
     useEffect(() => {
         if (channel) {
@@ -47,9 +47,9 @@ export default function ChannelModal({
             setLabel(channel.label);
             setComposeUrl(channel.composeUrl);
             setChromeProfile(channel.chromeProfile || '');
-            setColor(channel.color || '#FFFFFF');
+            setColor(channel.color || 'var(--text-strong)');
         } else {
-            const preset = PLATFORM_PRESETS[0] || { type: 'x', label: 'X (Twitter)', defaultUrl: 'https://x.com/compose/post', color: '#FFFFFF' };
+            const preset = PLATFORM_PRESETS[0] || { type: 'x', label: 'X (Twitter)', defaultUrl: 'https://x.com/compose/post', color: 'var(--text-strong)' };
             setPlatformType(preset.type);
             setLabel(preset.label);
             setComposeUrl(preset.defaultUrl);
@@ -85,7 +85,7 @@ export default function ChannelModal({
             label: label.trim(),
             composeUrl: composeUrl.trim() || 'https://',
             chromeProfile: chromeProfile.trim() || defaultChromeProfile || 'Profile 1',
-            color: color || '#FFFFFF',
+            color: color || 'var(--text-strong)',
             weeklySchedule: channel?.weeklySchedule || {}
         };
 
@@ -131,7 +131,7 @@ export default function ChannelModal({
                                         padding: '7px 4px',
                                         borderRadius: '6px',
                                         border: isSelected ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                                        background: isSelected ? 'var(--block-bg)' : 'rgba(255, 255, 255, 0.02)',
+                                        background: isSelected ? 'var(--block-bg)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                         color: isSelected ? 'var(--accent)' : 'var(--text-primary)',
                                         fontSize: '11.5px',
                                         cursor: 'pointer',
@@ -162,7 +162,7 @@ export default function ChannelModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -186,7 +186,7 @@ export default function ChannelModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -212,7 +212,7 @@ export default function ChannelModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -232,9 +232,9 @@ export default function ChannelModal({
                             style={{
                                 padding: '8px 12px',
                                 borderRadius: '6px',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                color: '#EF4444',
+                                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+                                background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                                color: 'var(--danger)',
                                 fontSize: '12.5px',
                                 cursor: 'pointer',
                                 display: 'flex',

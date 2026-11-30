@@ -898,23 +898,7 @@ export const saveSyncConfig = async (
 };
 
 export const initSync = (onRemoteUpdate?: () => void) => {
-    // If not configured in localStorage, check if .sync_config.json exists on localhost dev server
-    if ((!gistToken || !gistId) && typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-        fetch('/api/sync-config')
-            .then(res => res.ok ? res.json() : null)
-            .then(cfg => {
-                if (cfg && cfg.gistToken && cfg.gistId) {
-                    gistToken = cfg.gistToken;
-                    gistId = cfg.gistId;
-                    gistFilename = cfg.gistFilename || 'whatchadoin_data.json';
-                    localStorage.setItem('whatchadoin_gist_token', gistToken);
-                    localStorage.setItem('whatchadoin_gist_id', gistId);
-                    localStorage.setItem('whatchadoin_gist_filename', gistFilename);
-                    initSync(onRemoteUpdate);
-                }
-            })
-            .catch(() => {});
-    }
+    // Credentials come from localStorage only: the dev bridge never returns the token (it only reports configured/not).
 
     // Pure Local Mode (Section 5.1): completely silent, 0 errors, no timers
     if (!gistToken || !gistId) {

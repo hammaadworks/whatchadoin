@@ -63,19 +63,9 @@ export default function MyDayMaker({
             {/* Minimal Sticky Header */}
             <div
                 className="myday-maker-sticky"
-                style={{
-                    position: 'relative',
-                    zIndex: 50,
-                    background: 'rgba(20, 20, 20, 0.8)',
-                    backdropFilter: 'blur(8px)',
-                    borderBottom: '1px solid var(--panel-border)',
-                    padding: '8px 16px',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 20px rgba(0,0,0,0.2)'
-                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsModalOpen(true); } }}
                 onClick={() => setIsModalOpen(true)}
             >
                 <div className="myday-maker-badge">
@@ -120,10 +110,10 @@ export default function MyDayMaker({
                     {/* Weekly Schedule Days */}
                     {activeTemplate && (
                         <div className="th-active-on" style={{
-                            background: 'rgba(0,0,0,0.15)',
+                            background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
                             padding: '16px 12px',
                             borderRadius: '12px',
-                            border: '1px solid rgba(255,255,255,0.05)',
+                            border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                             width: '100%',
                             boxSizing: 'border-box'
                         }}>
@@ -166,8 +156,8 @@ export default function MyDayMaker({
                                                 fontSize: '11px',
                                                 fontWeight: isActive ? '700' : '600',
                                                 border: isActive ? '1.5px solid var(--accent)' : isAssignedToOther ? '1px dashed var(--accent)' : '1px solid var(--panel-border)',
-                                                background: isActive ? 'var(--accent)' : isAssignedToOther ? 'rgba(234, 179, 8, 0.15)' : 'rgba(255,255,255,0.05)',
-                                                color: isActive ? '#000' : isAssignedToOther ? 'var(--accent)' : 'var(--text-secondary)',
+                                                background: isActive ? 'var(--accent)' : isAssignedToOther ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                                color: isActive ? 'var(--on-accent)' : isAssignedToOther ? 'var(--accent)' : 'var(--text-secondary)',
                                                 cursor: 'pointer',
                                                 transition: 'all 0.2s',
                                                 display: 'flex',
@@ -227,8 +217,8 @@ export default function MyDayMaker({
                             }} disabled={!activeTemplateId} style={{
                                 padding: '10px',
                                 justifyContent: 'center',
-                                color: '#ef4444',
-                                borderColor: 'rgba(239, 68, 68, 0.3)'
+                                color: 'var(--danger)',
+                                borderColor: 'color-mix(in srgb, var(--danger) 30%, transparent)'
                             }}>
                                 <Trash2 size={16}/> <span style={{marginLeft: '8px'}}>Delete</span>
                             </button>

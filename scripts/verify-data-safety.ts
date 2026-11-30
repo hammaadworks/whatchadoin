@@ -1,0 +1,199 @@
+// Data-safety tests (audit F1-F4). Run: pnpm test:safety
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-safety-'));
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const results: string[] = [];
+const ok = (name: string) => { results.push(name); console.log('   ok  ' + name); };
+
+// ---------- browser-side globals: in-memory file host + localStorage ----------
+const mem = new Map<string, string>();
+let diskText: string | null = null;
+(globalThis as any).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, String(v)); },
+    removeItem: (k: string) => { mem.delete(k); }
+};
+const listeners: Record<string, Function[]> = {};
+(globalThis as any).window = {
+    location: { hostname: 'plugin.invalid' },
+    __WHATCHADOIN_HOST__: {
+        read: async () => diskText,
+        write: async (j: string) => { diskText = j; }
+    },
+    addEventListener: (e: string, f: Function) => { (listeners[e] ||= []).push(f); },
+    dispatchEvent: () => true
+};
+(globalThis as any).document = { addEventListener() {}, visibilityState: 'hidden' };
+(globalThis as any).CustomEvent = class { constructor(public type: string, public init?: any) {} };
+
+const { storageManager } = await import('../src/services/storageManager.ts');
+const { createDefaultState } = await import('../src/types/schema.ts');
+
+const disk = () => JSON.parse(diskText as string);
+const task = (id: string) => ({ id, title: id, text: id, name: id, done: false, createdAt: new Date().toISOString() }) as any;
+const settle = () => sleep(500); // > LOCAL_API_DEBOUNCE_MS
+const mcpEdit = (title: string) => { // what the MCP Store.save() does: revision + 1 on the file
+    const d = disk();
+    d.tasks.quick.push(task(title));
+    d.revision += 1;
+    d.updatedAt = new Date().toISOString();
+    diskText = JSON.stringify(d, null, 2);
+};
+const backupHas = (id: string) => {
+    const b = mem.get('whatchadoin_conflict_backup');
+    return !!b && JSON.stringify(JSON.parse(b).state.tasks.quick).includes(id);
+};
+const seedFile = (rev: number, lineage?: string) => {
+    const s: any = createDefaultState();
+    s.revision = rev;
+    if (lineage) s.lineage = lineage;
+    diskText = JSON.stringify(s, null, 2);
+    storageManager.setState(JSON.parse(diskText), false);
+    (storageManager as any).setBase(rev);
+    mem.delete('whatchadoin_conflict_backup');
+};
+
+console.log('Test 1: F1 UI edit vs MCP edit, one and two UI edits (cases A and B)');
+for (const uiEdits of [1, 2]) {
+    seedFile(101, 'L1');
+    mcpEdit('mcp-task');                                  // file -> 102 before the UI wrote
+    for (let i = 0; i < uiEdits; i++) storageManager.updateQuickTasks(p => [...p, task(`ui-${i}`)]);
+    await settle();
+    const f = disk();
+    assert(JSON.stringify(f.tasks.quick).includes('mcp-task'), `MCP edit lost (ui edits=${uiEdits})`);
+    assert(backupHas('ui-0'), `UI edit not preserved in backup (ui edits=${uiEdits})`);
+    assert(JSON.stringify(storageManager.getState().tasks.quick).includes('mcp-task'), 'app did not adopt the file');
+    ok(`ui edits=${uiEdits}: file kept MCP edit, UI edit saved in backup`);
+}
+
+console.log('Test 1b: normal edit with no conflict still writes');
+seedFile(101, 'L1');
+storageManager.updateQuickTasks(p => [...p, task('plain')]);
+await settle();
+assert(JSON.stringify(disk().tasks.quick).includes('plain'), 'plain edit not written');
+assert(disk().revision === 102 && disk().lineage === 'L1', 'revision/lineage not kept');
+ok('plain edit written, revision 102, lineage kept');
+// second write after our own write must not be seen as a conflict
+storageManager.updateQuickTasks(p => [...p, task('plain2')]);
+await settle();
+assert(JSON.stringify(disk().tasks.quick).includes('plain2'), 'second edit not written');
+ok('consecutive edits both written');
+
+console.log('Test 1c: no-op edit does not bump revision');
+const before = disk().revision;
+storageManager.updateQuickTasks(p => p);
+await settle();
+assert(disk().revision === before, 'no-op bumped revision');
+ok('no-op keeps revision');
+
+console.log('Test 2: F2 stale local copy with a higher revision must not overwrite the file');
+seedFile(101, 'NEW');                                   // file re-seeded
+const stale: any = createDefaultState();
+stale.revision = 140; stale.lineage = 'OLD'; stale.tasks.quick = [task('stale-only')];
+storageManager.setState(stale, false);                  // browser holds the old copy
+(storageManager as any).baseRevision = 140;
+const fileBefore = diskText;
+await storageManager.syncFromLocalDiskIfNewer();
+await settle();
+assert.strictEqual(diskText, fileBefore, 'stale local copy overwrote the file');
+assert(!JSON.stringify(storageManager.getState().tasks.quick).includes('stale-only'), 'app kept stale state');
+assert(storageManager.getState().lineage === 'NEW', 'did not adopt file lineage');
+assert(backupHas('stale-only'), 'stale copy was not backed up');
+ok('file untouched, app adopted file, stale copy backed up');
+
+console.log('Test 2b: old file without lineage loads and gets one on first write; unsynced offline edits push when file unchanged');
+seedFile(50);
+assert(!disk().lineage);
+storageManager.updateQuickTasks(p => [...p, task('offline')]);
+await settle();
+assert(typeof disk().lineage === 'string' && disk().revision === 51, 'lineage not added on first write');
+ok('lineage assigned on first write, old file still loads');
+
+// ---------- F3: MCP store never overwrites a corrupt file ----------
+console.log('Test 3: F3 corrupt file is never overwritten by the MCP store');
+const statePath = path.join(tmp, 'routine.json');
+process.env.WHATCHADOIN_STATE_PATH = statePath;
+const good: any = createDefaultState(); good.revision = 7; good.lineage = 'LG';
+fs.writeFileSync(statePath, JSON.stringify(good));
+const { store } = await import('../mcp-server/store.ts');
+assert.strictEqual(store.getState().revision, 7);
+// corrupt it (mtime must move)
+await sleep(20);
+const garbage = '<<<<<<< HEAD\n{"revision": 9';
+fs.writeFileSync(statePath, garbage);
+const st = store.getState();                            // keeps last good state
+assert.strictEqual(st.revision, 7, 'did not keep last good state');
+assert.throws(() => store.save(), /unreadable/, 'save over corrupt file did not throw');
+assert.strictEqual(fs.readFileSync(statePath, 'utf-8'), garbage, 'corrupt file was modified');
+const copies = fs.readdirSync(tmp).filter(f => f.startsWith('routine.json.corrupt-'));
+assert.strictEqual(copies.length, 1, 'expected exactly one corrupt copy, got ' + copies.length);
+store.getState(); store.getState();
+assert.strictEqual(fs.readdirSync(tmp).filter(f => f.startsWith('routine.json.corrupt-')).length, 1, 'copied more than once');
+ok('kept last good state, save refused, file intact, copied once');
+// recovery
+await sleep(20);
+fs.writeFileSync(statePath, JSON.stringify(good));
+store.getState(); store.save();
+assert.strictEqual(JSON.parse(fs.readFileSync(statePath, 'utf-8')).revision, 8);
+ok('works again once the file is valid (revision 7 -> 8, lineage kept)');
+assert.strictEqual(JSON.parse(fs.readFileSync(statePath, 'utf-8')).lineage, 'LG');
+
+// no good state yet + corrupt file: tools error, nothing written (fresh process)
+const { spawnSync } = await import('node:child_process');
+const p2 = path.join(tmp, 'sub'); fs.mkdirSync(p2);
+const corruptOnly = path.join(p2, 'routine.json');
+fs.writeFileSync(corruptOnly, 'not json');
+const r = spawnSync(process.execPath, ['--import', 'tsx', '-e',
+    `const {store}=await import(${JSON.stringify(path.resolve('mcp-server/store.ts'))});let e='';try{store.getState()}catch(x){e=x.message};try{store.save()}catch{};console.log(e)`],
+    { env: { ...process.env, WHATCHADOIN_STATE_PATH: corruptOnly }, encoding: 'utf-8' });
+assert(/unreadable/.test(r.stdout), 'getState did not error: ' + r.stdout + r.stderr);
+assert.strictEqual(fs.readFileSync(corruptOnly, 'utf-8'), 'not json', 'corrupt file replaced by default');
+ok('fresh start on a corrupt file: tool calls error, file untouched');
+// missing file still creates a default on first save
+const p3 = path.join(tmp, 'missing', 'routine.json');
+const r3 = spawnSync(process.execPath, ['--import', 'tsx', '-e',
+    `const {store}=await import(${JSON.stringify(path.resolve('mcp-server/store.ts'))});store.getState();store.save()`],
+    { env: { ...process.env, WHATCHADOIN_STATE_PATH: p3 }, encoding: 'utf-8' });
+assert(fs.existsSync(p3) && JSON.parse(fs.readFileSync(p3, 'utf-8')).lineage, 'missing file path did not create a default with lineage: ' + r3.stderr);
+ok('missing file still creates a default (with lineage)');
+
+// ---------- F4 ----------
+console.log('Test 4: F4 launch-chrome and bridge guards');
+const { isSameOrigin, isSafeLaunch, isValidStatePayload } = await import('../vite.config.ts');
+assert(!isSafeLaunch('Default', '--renderer-cmd-prefix=calc'), 'flag url accepted');
+assert(!isSafeLaunch('Default', 'file:///etc/passwd'), 'file url accepted');
+assert(!isSafeLaunch('../x', 'https://a.com'), 'bad profile accepted');
+assert(isSafeLaunch('Profile 1', 'https://example.com/x?y=1'), 'good url rejected');
+assert(!isSameOrigin({ host: 'localhost:5174', origin: 'https://evil.example' }), 'cross-origin accepted');
+assert(!isSameOrigin({ host: 'localhost:5174', referer: 'https://evil.example/p' }), 'cross referer accepted');
+assert(!isSameOrigin({ host: 'localhost:5174', 'sec-fetch-site': 'cross-site' }), 'cross-site accepted');
+assert(isSameOrigin({ host: 'localhost:5174', origin: 'http://localhost:5174' }), 'same origin rejected');
+assert(isSameOrigin({ host: 'mac.local:5174', origin: 'http://mac.local:5174', 'sec-fetch-site': 'same-origin' }), 'LAN same origin rejected');
+assert(isSameOrigin({ host: 'localhost:5174' }), 'plain no-header request (curl, MCP) rejected');
+assert(!isValidStatePayload({}) && !isValidStatePayload({ revision: 1 }) && isValidStatePayload({ revision: 1, routines: [] }), 'payload check');
+ok('helpers reject flags, bad profiles, cross-origin; accept same-origin and plain clients');
+const base = process.env.SAFETY_BASE_URL; // optional live check: SAFETY_BASE_URL=http://localhost:5174
+if (base) {
+    const host = new URL(base).host;
+    const bad = await fetch(`${base}/api/launch-chrome?url=--renderer-cmd-prefix%3Dtouch`);
+    assert.strictEqual(bad.status, 400, 'live: flag url not rejected');
+    const xo = await fetch(`${base}/api/state`, { headers: { Origin: 'https://evil.example' } });
+    assert.strictEqual(xo.status, 403, 'live: cross-origin GET not rejected');
+    const xp = await fetch(`${base}/api/state`, { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.strictEqual(xp.status, 403, 'live: cross-origin POST not rejected');
+    const tp = await fetch(`${base}/api/state`, { method: 'POST', headers: { Origin: `http://${host}`, 'Content-Type': 'text/plain' }, body: '{}' });
+    assert.strictEqual(tp.status, 403, 'live: non-JSON POST not rejected');
+    const bp = await fetch(`${base}/api/state`, { method: 'POST', headers: { Origin: `http://${host}`, 'Content-Type': 'application/json' }, body: '{"x":1}' });
+    assert.strictEqual(bp.status, 400, 'live: invalid state payload not rejected');
+    const sc = await fetch(`${base}/api/sync-config`);
+    if (sc.ok) assert(!('gistToken' in await sc.json()), 'live: token returned');
+    ok('live server: 400/403/403/403/400 and no token in sync-config');
+}
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\nAll ${results.length} data-safety checks passed.`);
+process.exit(0);

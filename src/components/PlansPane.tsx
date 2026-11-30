@@ -1,3 +1,4 @@
+import {getContainerWidth, useContainerNarrow} from '../hooks/useContainerWidth';
 import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -72,13 +73,13 @@ function MarkdownCode({inline, className, children, ...props}: any) {
         return (
             <code
                 style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
+                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                     color: '#F6C177',
                     fontFamily: 'var(--font-mono, monospace)',
                     padding: '2px 6px',
                     borderRadius: '4px',
                     fontSize: '0.88em',
-                    border: '1px solid rgba(255, 255, 255, 0.06)'
+                    border: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)'
                 }}
                 {...props}
             >
@@ -101,7 +102,7 @@ function MarkdownCode({inline, className, children, ...props}: any) {
             style={{
                 margin: '10px 0',
                 background: '#12161C',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                border: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
                 borderRadius: '8px',
                 overflow: 'hidden'
             }}
@@ -113,8 +114,8 @@ function MarkdownCode({inline, className, children, ...props}: any) {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '6px 12px',
-                    background: 'rgba(255, 255, 255, 0.03)',
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                    background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
+                    borderBottom: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)',
                     fontSize: '11px',
                     color: 'var(--text-secondary)',
                     textTransform: 'uppercase',
@@ -128,7 +129,7 @@ function MarkdownCode({inline, className, children, ...props}: any) {
                     style={{
                         background: 'transparent',
                         border: 'none',
-                        color: copied ? '#10B981' : 'var(--text-secondary)',
+                        color: copied ? 'var(--accent)' : 'var(--text-secondary)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -148,7 +149,7 @@ function MarkdownCode({inline, className, children, ...props}: any) {
                         fontFamily: 'var(--font-mono, monospace)',
                         fontSize: '13px',
                         lineHeight: 1.5,
-                        color: '#EDE7D9'
+                        color: 'var(--text-primary)'
                     }}
                     {...props}
                 >
@@ -176,7 +177,7 @@ export default function PlansPane({
     });
 
     const [activeNoteId, setActiveNoteId] = useState<string | null>(() => {
-        if (typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches) {
+        if (typeof window !== 'undefined' && getContainerWidth() <= 768) {
             return null;
         }
         return notes.length > 0 ? notes[0]?.id || null : null;
@@ -192,20 +193,7 @@ export default function PlansPane({
     const [activeBlockIdx, setActiveBlockIdx] = useState<number | null>(null);
     const [isDocBarCollapsed, setIsDocBarCollapsed] = useState(false);
     const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
-    const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 768px)').matches);
-    useEffect(() => {
-        const mql = window.matchMedia('(max-width: 768px)');
-        const handleResize = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-
-        // Add event listener (using fallback for older browsers just in case)
-        if (mql.addEventListener) {
-            mql.addEventListener('change', handleResize);
-            return () => mql.removeEventListener('change', handleResize);
-        } else {
-            mql.addListener(handleResize);
-            return () => mql.removeListener(handleResize);
-        }
-    }, []);
+    const isMobile = useContainerNarrow(768);
 
     const textareaRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
@@ -919,14 +907,14 @@ export default function PlansPane({
                                 height: '16px',
                                 marginTop: '4px',
                                 borderRadius: '4px',
-                                border: isChecked ? '1.5px solid var(--accent, #EAB308)' : '1.5px solid rgba(255, 255, 255, 0.35)',
-                                background: isChecked ? 'var(--accent, #EAB308)' : 'rgba(255, 255, 255, 0.05)',
+                                border: isChecked ? '1.5px solid var(--accent, var(--accent))' : '1.5px solid color-mix(in srgb, var(--ink) 35%, transparent)',
+                                background: isChecked ? 'var(--accent, var(--accent))' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                 cursor: 'pointer',
                                 flexShrink: 0,
                                 transition: 'all 0.15s ease'
                             }}
                         >
-                            {isChecked && <Check size={11} color="#000" strokeWidth={3.5} />}
+                            {isChecked && <Check size={11} color="var(--on-accent)" strokeWidth={3.5} />}
                         </span>
                         <span style={{
                             flex: 1,
@@ -968,26 +956,26 @@ export default function PlansPane({
                 const config: Record<string, { color: string; label: string; icon: any; bg: string }> = {
                     note: { color: '#3B82F6', label: 'Note', icon: Info, bg: 'rgba(59, 130, 246, 0.08)' },
                     info: { color: '#06B6D4', label: 'Info', icon: Info, bg: 'rgba(6, 182, 212, 0.08)' },
-                    tip: { color: '#10B981', label: 'Tip', icon: Lightbulb, bg: 'rgba(16, 185, 129, 0.08)' },
-                    hint: { color: '#10B981', label: 'Hint', icon: Lightbulb, bg: 'rgba(16, 185, 129, 0.08)' },
+                    tip: { color: 'var(--accent)', label: 'Tip', icon: Lightbulb, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
+                    hint: { color: 'var(--accent)', label: 'Hint', icon: Lightbulb, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
                     important: { color: '#8B5CF6', label: 'Important', icon: AlertTriangle, bg: 'rgba(139, 92, 246, 0.08)' },
-                    warning: { color: '#F59E0B', label: 'Warning', icon: AlertTriangle, bg: 'rgba(245, 158, 11, 0.08)' },
+                    warning: { color: 'var(--accent)', label: 'Warning', icon: AlertTriangle, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
                     caution: { color: '#F97316', label: 'Caution', icon: AlertTriangle, bg: 'rgba(249, 115, 22, 0.08)' },
-                    danger: { color: '#EF4444', label: 'Danger', icon: AlertTriangle, bg: 'rgba(239, 68, 68, 0.08)' },
-                    error: { color: '#EF4444', label: 'Error', icon: AlertTriangle, bg: 'rgba(239, 68, 68, 0.08)' },
-                    success: { color: '#10B981', label: 'Success', icon: CheckCircle2, bg: 'rgba(16, 185, 129, 0.08)' },
-                    done: { color: '#10B981', label: 'Done', icon: CheckCircle2, bg: 'rgba(16, 185, 129, 0.08)' },
-                    check: { color: '#10B981', label: 'Check', icon: CheckCircle2, bg: 'rgba(16, 185, 129, 0.08)' },
+                    danger: { color: 'var(--danger)', label: 'Danger', icon: AlertTriangle, bg: 'color-mix(in srgb, var(--danger) 8%, transparent)' },
+                    error: { color: 'var(--danger)', label: 'Error', icon: AlertTriangle, bg: 'color-mix(in srgb, var(--danger) 8%, transparent)' },
+                    success: { color: 'var(--accent)', label: 'Success', icon: CheckCircle2, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
+                    done: { color: 'var(--accent)', label: 'Done', icon: CheckCircle2, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
+                    check: { color: 'var(--accent)', label: 'Check', icon: CheckCircle2, bg: 'color-mix(in srgb, var(--accent) 8%, transparent)' },
                     question: { color: '#A855F7', label: 'Question', icon: HelpCircle, bg: 'rgba(168, 85, 247, 0.08)' },
                     help: { color: '#A855F7', label: 'Help', icon: HelpCircle, bg: 'rgba(168, 85, 247, 0.08)' },
                     faq: { color: '#A855F7', label: 'FAQ', icon: HelpCircle, bg: 'rgba(168, 85, 247, 0.08)' }
                 };
 
                 const current = config[rawType] || {
-                    color: 'var(--accent, #EAB308)',
+                    color: 'var(--accent, var(--accent))',
                     label: rawType.toUpperCase(),
                     icon: Info,
-                    bg: 'rgba(234, 179, 8, 0.08)'
+                    bg: 'color-mix(in srgb, var(--accent) 8%, transparent)'
                 };
                 const CalloutIcon = current.icon;
                 const title = customTitle || current.label;
@@ -1055,8 +1043,8 @@ export default function PlansPane({
                     style={{
                         margin: '10px 0',
                         padding: '8px 16px',
-                        borderLeft: '3px solid var(--accent, #EAB308)',
-                        background: 'rgba(234, 179, 8, 0.04)',
+                        borderLeft: '3px solid var(--accent, var(--accent))',
+                        background: 'color-mix(in srgb, var(--accent) 4%, transparent)',
                         borderRadius: '0 8px 8px 0',
                         color: 'var(--text-secondary)',
                         fontStyle: 'italic',
@@ -1075,7 +1063,7 @@ export default function PlansPane({
         hr: () => (
             <hr style={{
                 border: 'none',
-                borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+                borderTop: '1px solid color-mix(in srgb, var(--ink) 12%, transparent)',
                 margin: '18px 0',
                 width: '100%'
             }} />
@@ -1086,7 +1074,7 @@ export default function PlansPane({
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
-                    color: 'var(--accent, #EAB308)',
+                    color: 'var(--accent, var(--accent))',
                     textDecoration: 'underline',
                     textUnderlineOffset: '3px',
                     wordBreak: 'break-all',
@@ -1113,11 +1101,11 @@ export default function PlansPane({
                 const hlContent = text.slice(4, -4);
                 return (
                     <mark style={{
-                        background: 'rgba(234, 179, 8, 0.25)',
-                        color: '#FFF',
+                        background: 'color-mix(in srgb, var(--accent) 25%, transparent)',
+                        color: 'var(--text-strong)',
                         padding: '1px 5px',
                         borderRadius: '3px',
-                        borderBottom: '1.5px solid var(--accent, #EAB308)'
+                        borderBottom: '1.5px solid var(--accent, var(--accent))'
                     }}>
                         {hlContent}
                     </mark>
@@ -1136,8 +1124,8 @@ export default function PlansPane({
                         }}
                         className="obsidian-wikilink"
                         style={{
-                            color: 'var(--accent, #EAB308)',
-                            background: 'rgba(234, 179, 8, 0.1)',
+                            color: 'var(--accent, var(--accent))',
+                            background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
                             padding: '1px 6px',
                             borderRadius: '4px',
                             cursor: 'pointer',
@@ -1145,7 +1133,7 @@ export default function PlansPane({
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            border: '1px solid rgba(234, 179, 8, 0.3)',
+                            border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
                             transition: 'all 0.15s ease'
                         }}
                         title={`Go to note: ${noteName}`}
@@ -1170,7 +1158,7 @@ export default function PlansPane({
                 } else if (goal) {
                     return (<strong {...props} style={{
                             color: 'var(--text-primary)',
-                            background: 'rgba(234, 179, 8, 0.1)',
+                            background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
                             padding: '0 4px',
                             borderRadius: '4px'
                         }}>
@@ -1274,7 +1262,7 @@ export default function PlansPane({
                                 borderRadius: '8px',
                                 cursor: 'pointer',
                                 background: isActive ? 'var(--accent)' : 'transparent',
-                                color: isActive ? '#000' : 'inherit',
+                                color: isActive ? 'var(--on-accent)' : 'inherit',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: '4px',
@@ -1289,7 +1277,7 @@ export default function PlansPane({
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
-                    color: isActive ? '#000' : 'var(--text-primary)'
+                    color: isActive ? 'var(--on-accent)' : 'var(--text-primary)'
                 }}>
                   {n.name || 'Untitled Plan'}
                 </span>
@@ -1300,7 +1288,7 @@ export default function PlansPane({
                                             e.stopPropagation();
                                             duplicateNote(n.id);
                                         }}
-                                        style={{padding: '4px', color: isActive ? 'rgba(0,0,0,0.6)' : 'inherit'}}
+                                        style={{padding: '4px', color: isActive ? 'var(--on-accent)' : 'inherit'}}
                                         title="Duplicate Plan"
                                     >
                                         <Copy size={14}/>
@@ -1311,7 +1299,7 @@ export default function PlansPane({
                                             e.stopPropagation();
                                             deleteNote(n.id);
                                         }}
-                                        style={{padding: '4px', color: isActive ? 'rgba(0,0,0,0.6)' : 'var(--danger)'}}
+                                        style={{padding: '4px', color: isActive ? 'var(--on-accent)' : 'var(--danger)'}}
                                         title="Delete Plan"
                                     >
                                         <Trash2 size={14}/>
@@ -1323,7 +1311,7 @@ export default function PlansPane({
                                 gap: '8px',
                                 alignItems: 'center',
                                 fontSize: '12px',
-                                color: isActive ? 'rgba(0,0,0,0.6)' : 'var(--text-secondary)'
+                                color: isActive ? 'var(--on-accent)' : 'var(--text-secondary)'
                             }}>
                                 <span style={{fontWeight: isActive ? '600' : '500'}}>{date}</span>
                                 <span style={{
@@ -1335,9 +1323,9 @@ export default function PlansPane({
                                     letterSpacing: '0.04em',
                                     background: isActive
                                         ? 'rgba(0, 0, 0, 0.15)'
-                                        : n.isLife ? 'rgba(234, 179, 8, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                                        : n.isLife ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'rgba(59, 130, 246, 0.15)',
                                     color: isActive
-                                        ? '#000'
+                                        ? 'var(--on-accent)'
                                         : n.isLife ? 'var(--accent)' : '#93C5FD'
                                 }}>
                                     {n.isLife ? 'Life' : 'Routine'}
@@ -1361,7 +1349,7 @@ export default function PlansPane({
             <style>{`
         .tree-item-actions { opacity: 0; transition: opacity 0.2s; }
         .tree-item:hover .tree-item-actions, .tree-item.active .tree-item-actions { opacity: 1; }
-        .tree-item:hover:not(.active) { background: rgba(255, 255, 255, 0.05); }
+        .tree-item:hover:not(.active) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
       `}</style>
 
             {/* Sidebar for Plans */}
@@ -1383,7 +1371,7 @@ export default function PlansPane({
                             alignItems: 'center',
                             gap: '8px'
                         }}>
-                            <div style={{
+                            <div className="plans-new-buttons" style={{
                                 display: 'grid',
                                 gridTemplateColumns: '1fr 1fr',
                                 gap: '8px',
@@ -1393,7 +1381,7 @@ export default function PlansPane({
                                     onClick={() => createNote(null, true)}
                                     style={{
                                         background: 'var(--accent)',
-                                        color: '#000',
+                                        color: 'var(--on-accent)',
                                         border: 'none',
                                         padding: '8px 10px',
                                         borderRadius: '8px',
@@ -1414,7 +1402,7 @@ export default function PlansPane({
                                 <button
                                     onClick={() => createNote(null, false)}
                                     style={{
-                                        background: 'rgba(255, 255, 255, 0.08)',
+                                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                         color: 'var(--text-primary)',
                                         border: '1px solid var(--panel-border)',
                                         padding: '8px 10px',
@@ -1465,7 +1453,7 @@ export default function PlansPane({
                                 placeholder="Search plans..."
                                 style={{
                                     width: '100%',
-                                    background: 'rgba(255, 255, 255, 0.05)',
+                                    background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                     border: '1px solid var(--panel-border)',
                                     borderRadius: '6px',
                                     padding: '8px 10px 8px 30px',
@@ -1477,10 +1465,10 @@ export default function PlansPane({
                             />
                         </div>
                         {/* Category Filter Pills */}
-                        <div style={{
+                        <div className="plans-filter-pills" style={{
                             display: 'flex',
                             gap: '4px',
-                            background: 'rgba(255, 255, 255, 0.04)',
+                            background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                             borderRadius: '8px',
                             padding: '3px'
                         }}>
@@ -1495,8 +1483,8 @@ export default function PlansPane({
                                     fontSize: '11px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
-                                    background: planCategoryFilter === 'all' ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
-                                    color: planCategoryFilter === 'all' ? '#fff' : 'var(--text-secondary)',
+                                    background: planCategoryFilter === 'all' ? 'color-mix(in srgb, var(--ink) 15%, transparent)' : 'transparent',
+                                    color: planCategoryFilter === 'all' ? 'var(--text-strong)' : 'var(--text-secondary)',
                                     transition: 'all 0.15s ease'
                                 }}
                             >
@@ -1513,7 +1501,7 @@ export default function PlansPane({
                                     fontSize: '11px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
-                                    background: planCategoryFilter === 'life' ? 'rgba(234, 179, 8, 0.25)' : 'transparent',
+                                    background: planCategoryFilter === 'life' ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : 'transparent',
                                     color: planCategoryFilter === 'life' ? 'var(--accent)' : 'var(--text-secondary)',
                                     transition: 'all 0.15s ease'
                                 }}
@@ -1622,7 +1610,7 @@ export default function PlansPane({
                                 alignItems: 'center',
                                 gap: '10px'
                             }}>
-                                <div style={{ padding: '10px', borderRadius: '50%', background: 'rgba(255,255,255,0.05)', color: 'var(--accent)' }}>
+                                <div style={{ padding: '10px', borderRadius: '50%', background: 'color-mix(in srgb, var(--ink) 5%, transparent)', color: 'var(--accent)' }}>
                                     <BookOpen size={24} />
                                 </div>
                                 <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -1750,8 +1738,8 @@ export default function PlansPane({
                                                 fontWeight: 700,
                                                 cursor: 'pointer',
                                                 border: '1px solid',
-                                                borderColor: activeNote.isLife ? 'rgba(234, 179, 8, 0.4)' : 'rgba(59, 130, 246, 0.4)',
-                                                background: activeNote.isLife ? 'rgba(234, 179, 8, 0.12)' : 'rgba(59, 130, 246, 0.12)',
+                                                borderColor: activeNote.isLife ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'rgba(59, 130, 246, 0.4)',
+                                                background: activeNote.isLife ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'rgba(59, 130, 246, 0.12)',
                                                 color: activeNote.isLife ? 'var(--accent)' : '#93C5FD',
                                                 textTransform: 'uppercase',
                                                 letterSpacing: '0.04em',
@@ -1785,8 +1773,8 @@ export default function PlansPane({
                                             width: '100%',
                                             background: 'transparent',
                                             border: 'none',
-                                            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                                            color: '#fff',
+                                            borderBottom: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
+                                            color: 'var(--text-strong)',
                                             fontSize: isMobile ? '24px' : '28px',
                                             fontWeight: 700,
                                             lineHeight: 1.25,
@@ -1884,14 +1872,14 @@ export default function PlansPane({
                                                     style={{
                                                         padding: '10px 14px',
                                                         cursor: 'pointer',
-                                                        background: i === mentionIndex ? 'rgba(234, 179, 8, 0.15)' : 'transparent',
+                                                        background: i === mentionIndex ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'transparent',
                                                         display: 'flex',
                                                         flexDirection: 'column'
                                                     }}
                                                 >
                         <span style={{
                             fontSize: '13px',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             fontWeight: i === mentionIndex ? 'bold' : 'normal'
                         }}>
                           {g.name}
@@ -1947,7 +1935,7 @@ export default function PlansPane({
                     style={{
                         position: 'fixed',
                         inset: 0,
-                        background: 'rgba(0, 0, 0, 0.65)',
+                        background: 'color-mix(in srgb, var(--ink) 26%, transparent)',
                         backdropFilter: 'blur(6px)',
                         display: 'flex',
                         alignItems: 'center',
@@ -1960,7 +1948,7 @@ export default function PlansPane({
                         onClick={e => e.stopPropagation()}
                         style={{
                             background: 'var(--panel-bg, #1a1f26)',
-                            border: '1px solid var(--panel-border, rgba(255, 255, 255, 0.1))',
+                            border: '1px solid var(--panel-border, color-mix(in srgb, var(--ink) 10%, transparent))',
                             borderRadius: '16px',
                             padding: '24px',
                             width: '100%',
@@ -1972,7 +1960,7 @@ export default function PlansPane({
                         }}
                     >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#fff' }}>Create New Plan</h3>
+                            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text-strong)' }}>Create New Plan</h3>
                             <button
                                 className="icon-btn"
                                 onClick={() => setShowAddPlanModal(false)}
@@ -1995,10 +1983,10 @@ export default function PlansPane({
                                     alignItems: 'center',
                                     gap: '12px',
                                     padding: '14px 16px',
-                                    background: 'rgba(255, 255, 255, 0.05)',
+                                    background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                     border: '1px solid var(--panel-border)',
                                     borderRadius: '10px',
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     cursor: 'pointer',
                                     textAlign: 'left'
                                 }}
@@ -2021,15 +2009,15 @@ export default function PlansPane({
                                     alignItems: 'center',
                                     gap: '12px',
                                     padding: '14px 16px',
-                                    background: 'rgba(234, 179, 8, 0.1)',
-                                    border: '1px solid rgba(234, 179, 8, 0.3)',
+                                    background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                                    border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
                                     borderRadius: '10px',
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     cursor: 'pointer',
                                     textAlign: 'left'
                                 }}
                             >
-                                <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(234, 179, 8, 0.25)', color: 'var(--accent)' }}>
+                                <div style={{ padding: '8px', borderRadius: '8px', background: 'color-mix(in srgb, var(--accent) 25%, transparent)', color: 'var(--accent)' }}>
                                     <FilePlus size={20} />
                                 </div>
                                 <div style={{ flex: 1 }}>

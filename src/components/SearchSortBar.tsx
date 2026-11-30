@@ -27,11 +27,11 @@ export default function SearchSortBar({
     const isActive = isFilterActive || sortByName;
 
     return (<div className="search-sort-bar-container"
-                 style={{display: 'flex', gap: '8px', marginBottom: '16px', flexShrink: 0, alignItems: 'center'}}>
+                 style={{display: 'flex', gap: '8px', marginBottom: '8px', flexShrink: 0, alignItems: 'center'}}>
         <div style={{flex: 1, position: 'relative'}}>
             <div style={{
                 position: 'absolute',
-                left: '10px',
+                left: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
                 display: 'flex',
@@ -48,11 +48,13 @@ export default function SearchSortBar({
                    placeholder={placeholder}
                    value={searchQuery}
                    onChange={e => setSearchQuery(e.target.value)}
-                   style={{width: '100%', paddingLeft: '32px', fontSize: '13px'}}
+                   className="search-input"
+                   style={{paddingLeft: '36px'}}
             />
         </div>
         {customButton !== undefined ? customButton : (<button
-                className={`secondary ${isActive ? 'sort-active-glow' : ''}`}
+                className="secondary search-filter-btn"
+                aria-label={isFilterActive ? 'Clear filter' : 'Sort by name'}
                 onClick={() => {
                     if (isFilterActive && onFilterClear) {
                         onFilterClear();
@@ -63,10 +65,9 @@ export default function SearchSortBar({
                 style={{
                     padding: '8px 12px',
                     background: isActive ? 'var(--accent)' : '',
-                    boxShadow: isActive ? '0 0 12px var(--accent)' : 'none',
-                    color: isActive ? '#000' : 'currentColor',
+                    color: isActive ? 'var(--on-accent)' : 'currentColor',
                     borderColor: isActive ? 'var(--accent)' : '',
-                    height: '37px',
+                    height: 'var(--tap)', width: 'var(--tap)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',

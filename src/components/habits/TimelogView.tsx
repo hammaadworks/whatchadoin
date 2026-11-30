@@ -22,8 +22,8 @@ function getTagBadgeStyle(type?: string) {
         case 'Routine Goal':
             return {
                 color: 'var(--accent)',
-                bg: 'rgba(234, 179, 8, 0.15)',
-                border: 'rgba(234, 179, 8, 0.3)'
+                bg: 'color-mix(in srgb, var(--accent) 15%, transparent)',
+                border: 'color-mix(in srgb, var(--accent) 30%, transparent)'
             };
         case 'Habit':
             return {
@@ -40,8 +40,8 @@ function getTagBadgeStyle(type?: string) {
         case 'Money Goal':
             return {
                 color: '#34d399',
-                bg: 'rgba(16, 185, 129, 0.15)',
-                border: 'rgba(16, 185, 129, 0.3)'
+                bg: 'color-mix(in srgb, var(--accent) 15%, transparent)',
+                border: 'color-mix(in srgb, var(--accent) 30%, transparent)'
             };
         default:
             return {
@@ -364,7 +364,7 @@ export default function TimelogView({
                 onSubmit={handleSaveTimeLog}
                 className="timelog-inline-form"
                 style={{
-                    background: 'rgba(255, 255, 255, 0.03)',
+                    background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                     border: '1px solid var(--panel-border)',
                     borderRadius: '12px',
                     padding: '12px',
@@ -499,7 +499,7 @@ export default function TimelogView({
                             marginBottom: '6px',
                             padding: '5px 8px',
                             borderRadius: '6px',
-                            background: 'rgba(255, 255, 255, 0.05)',
+                            background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                             border: `1px solid ${selectedGoal.color ? `${selectedGoal.color}55` : 'var(--panel-border)'}`,
                             width: 'fit-content',
                             maxWidth: '100%'
@@ -518,7 +518,7 @@ export default function TimelogView({
                             <span style={{
                                 fontSize: '12px',
                                 fontWeight: 600,
-                                color: selectedGoal.color || '#fff',
+                                color: selectedGoal.color || 'var(--text-strong)',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap'
@@ -573,9 +573,9 @@ export default function TimelogView({
                                 paddingBottom: '8px',
                                 fontSize: '13px',
                                 borderRadius: '6px',
-                                background: 'rgba(0, 0, 0, 0.4)',
+                                background: 'color-mix(in srgb, var(--ink) 16%, transparent)',
                                 border: '1px solid var(--panel-border)',
-                                color: '#fff',
+                                color: 'var(--text-strong)',
                                 height: '36px'
                             }}
                         />
@@ -663,7 +663,7 @@ export default function TimelogView({
                                     justifyContent: 'space-between',
                                     gap: '8px',
                                     borderBottom: '1px solid var(--panel-border)',
-                                    background: highlightedTagIndex === 0 ? 'rgba(234, 179, 8, 0.15)' : 'transparent',
+                                    background: highlightedTagIndex === 0 ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'transparent',
                                     color: !selectedGoal ? 'var(--accent)' : 'var(--text-secondary)'
                                 }}
                             >
@@ -703,7 +703,7 @@ export default function TimelogView({
                                                 alignItems: 'center',
                                                 justifyContent: 'space-between',
                                                 gap: '8px',
-                                                background: isHighlighted ? 'rgba(234, 179, 8, 0.15)' : 'transparent',
+                                                background: isHighlighted ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'transparent',
                                                 transition: 'background 0.1s'
                                             }}
                                         >
@@ -721,7 +721,7 @@ export default function TimelogView({
                                                 </span>
                                                 <span style={{
                                                     fontSize: '13px',
-                                                    color: g.color || '#fff',
+                                                    color: g.color || 'var(--text-strong)',
                                                     fontWeight: isCurrentSelected ? 'bold' : 'normal',
                                                     overflow: 'hidden',
                                                     textOverflow: 'ellipsis',
@@ -823,7 +823,7 @@ export default function TimelogView({
                             marginTop: '8px'
                         }}>
                             <Clock size={28} style={{marginBottom: '8px', opacity: 0.5, color: 'var(--accent)'}}/>
-                            <div style={{fontSize: '13px', fontWeight: '500', color: '#fff'}}>
+                            <div style={{fontSize: '13px', fontWeight: '500', color: 'var(--text-strong)'}}>
                                 No time logs for this date
                             </div>
                             <div style={{fontSize: '11px', marginTop: '4px', opacity: 0.7}}>
@@ -843,7 +843,7 @@ export default function TimelogView({
                             borderRadius: '12px',
                             marginTop: '8px'
                         }}>
-                            <div style={{fontSize: '13px', fontWeight: '500', color: '#fff'}}>
+                            <div style={{fontSize: '13px', fontWeight: '500', color: 'var(--text-strong)'}}>
                                 No time logs match &ldquo;{logSearchQuery}&rdquo;
                             </div>
                             <button
@@ -869,7 +869,7 @@ export default function TimelogView({
                                 padding: '10px 12px',
                                 gap: '10px',
                                 borderRadius: '8px',
-                                background: 'rgba(255, 255, 255, 0.03)',
+                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 borderLeft: log.tagColor ? `4px solid ${log.tagColor}` : '4px solid var(--accent)'
                             }}
@@ -883,7 +883,7 @@ export default function TimelogView({
                                     <span style={{
                                         fontSize: '12px',
                                         fontWeight: 'bold',
-                                        color: '#fff',
+                                        color: 'var(--text-strong)',
                                         whiteSpace: 'nowrap'
                                     }}>
                                         {formatTime12h(log.startTime)} – {formatTime12h(log.endTime)}
@@ -893,7 +893,7 @@ export default function TimelogView({
                                         fontWeight: 'bold',
                                         padding: '2px 6px',
                                         borderRadius: '4px',
-                                        background: 'rgba(255, 255, 255, 0.08)',
+                                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                         color: 'var(--text-secondary)',
                                         whiteSpace: 'nowrap'
                                     }}>
@@ -924,7 +924,7 @@ export default function TimelogView({
                                 </div>
                                 {log.desc && (<div style={{
                                     fontSize: '13px',
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     wordBreak: 'break-word',
                                     opacity: 0.9,
                                     lineHeight: 1.4

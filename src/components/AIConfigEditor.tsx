@@ -2,19 +2,22 @@
 import {Plus, Trash2} from 'lucide-react';
 import CopyBanner from './CopyBanner';
 
-export interface AIProfile {
-    id: string;
-    name: string;
-    provider: string;
-    model: string;
-    apiKey: string;
-    customEndpoint?: string;
-}
+import type {AIConfig, AIProfile} from '../services/aiConfigStore';
 
-export interface AIConfig {
-    activeProfileId: string;
-    profiles: AIProfile[];
-}
+export type {AIConfig, AIProfile};
+
+const MODEL_HINTS: Record<string, string> = {
+    anthropic: 'claude-opus-5-5',
+    openai: 'gpt-4o',
+    gemini: 'gemini-3.8-flash',
+    openrouter: 'anthropic/claude-opus-5-5',
+    groq: 'llama-3.3-70b-versatile',
+    custom: 'model id',
+};
+
+const KEY_LOCATION_NOTE = (typeof window !== 'undefined' && (window as any).__WHATCHADOIN_HOST__)
+    ? 'Saved in the plugin settings on this vault (.obsidian/plugins/whatchadoin/data.json), never in routine.json.'
+    : 'Saved only in this browser, never in routine.json or a sync.';
 
 interface AIConfigEditorProps {
     config: AIConfig;
@@ -90,7 +93,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                             padding: '10px',
                             background: 'var(--bg)',
                             border: '1px solid var(--panel-border)',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             borderRadius: '6px'
                         }}
                     >
@@ -110,7 +113,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                             style={{
                                 padding: '10px',
                                 background: 'var(--bg)',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
                                 borderRadius: '6px',
                                 color: 'var(--danger)'
                             }} title="Delete Profile">
@@ -120,7 +123,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
             </div>
 
             <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
+                background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                 border: '1px solid var(--panel-border)',
                 borderRadius: '8px',
                 padding: '16px',
@@ -145,7 +148,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                             padding: '10px',
                             background: 'var(--bg)',
                             border: '1px solid var(--panel-border)',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             borderRadius: '6px'
                         }}
                     />
@@ -165,14 +168,16 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                             padding: '10px',
                             background: 'var(--bg)',
                             border: '1px solid var(--panel-border)',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             borderRadius: '6px'
                         }}
                     >
+                        <option value="anthropic">Anthropic (Claude)</option>
                         <option value="openai">OpenAI</option>
+                        <option value="gemini">Google Gemini</option>
+                        <option value="openrouter">OpenRouter (any model)</option>
                         <option value="groq">Groq</option>
-                        <option value="gemini">Gemini</option>
-                        <option value="custom">Custom (OpenAI Compatible)</option>
+                        <option value="custom">Custom (OpenAI-compatible URL)</option>
                     </select>
                 </div>
 
@@ -193,7 +198,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                                 padding: '10px',
                                 background: 'var(--bg)',
                                 border: '1px solid var(--panel-border)',
-                                color: '#fff',
+                                color: 'var(--text-strong)',
                                 borderRadius: '6px'
                             }}
                         />
@@ -210,13 +215,13 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                         type="text"
                         value={activeProfile?.model}
                         onChange={e => updateActiveProfile({model: e.target.value})}
-                        placeholder="gpt-4o"
+                        placeholder={MODEL_HINTS[activeProfile?.provider || ''] || 'model id'}
                         style={{
                             width: '100%',
                             padding: '10px',
                             background: 'var(--bg)',
                             border: '1px solid var(--panel-border)',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             borderRadius: '6px'
                         }}
                     />
@@ -233,15 +238,19 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                         type="password"
                         value={activeProfile?.apiKey}
                         onChange={e => updateActiveProfile({apiKey: e.target.value})}
+                        autoComplete="off"
                         style={{
                             width: '100%',
                             padding: '10px',
                             background: 'var(--bg)',
                             border: '1px solid var(--panel-border)',
-                            color: '#fff',
+                            color: 'var(--text-strong)',
                             borderRadius: '6px'
                         }}
                     />
+                    <p style={{fontSize: '12px', marginTop: '6px', color: 'var(--text-secondary)'}}>
+                        {KEY_LOCATION_NOTE}
+                    </p>
                 </div>
             </div>
         </div>);

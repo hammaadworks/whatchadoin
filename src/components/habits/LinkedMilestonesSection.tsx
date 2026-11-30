@@ -124,10 +124,10 @@ export default function LinkedMilestonesSection({
                             padding: '2px 8px',
                             borderRadius: '10px',
                             background: nextMilestone.diffDays < 0 && !nextMilestone.done
-                                ? 'rgba(239, 68, 68, 0.2)'
+                                ? 'color-mix(in srgb, var(--danger) 20%, transparent)'
                                 : `${primaryColor}25`,
                             color: nextMilestone.diffDays < 0 && !nextMilestone.done
-                                ? '#ef4444'
+                                ? 'var(--danger)'
                                 : (nextMilestone.done ? 'var(--success, #22c55e)' : primaryColor)
                         }}>
                             <span>{nextMilestone.diffText}</span>
@@ -149,7 +149,7 @@ export default function LinkedMilestonesSection({
                             <div style={{
                                 fontSize: '14px',
                                 fontWeight: 600,
-                                color: nextMilestone.done ? 'var(--text-secondary)' : '#fff',
+                                color: nextMilestone.done ? 'var(--text-secondary)' : 'var(--text-strong)',
                                 textDecoration: nextMilestone.done ? 'line-through' : 'none'
                             }}>
                                 {nextMilestone.cleanName}
@@ -221,7 +221,7 @@ export default function LinkedMilestonesSection({
                                         <Circle size={13} color={primaryColor} style={{ flexShrink: 0 }} />
                                     )}
                                     <span style={{
-                                        color: m.done ? 'var(--text-secondary)' : '#fff',
+                                        color: m.done ? 'var(--text-secondary)' : 'var(--text-strong)',
                                         textDecoration: m.done ? 'line-through' : 'none',
                                         overflow: 'hidden',
                                         textOverflow: 'ellipsis',

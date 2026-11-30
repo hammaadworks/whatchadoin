@@ -120,7 +120,7 @@ export default function WeeklyScheduleModal({
                                     padding: '8px 4px',
                                     borderRadius: '8px',
                                     border: isSelected ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                                    background: isSelected ? 'var(--block-bg)' : 'rgba(255, 255, 255, 0.02)',
+                                    background: isSelected ? 'var(--block-bg)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                     color: isSelected ? 'var(--accent)' : 'var(--text-primary)',
                                     cursor: 'pointer',
                                     display: 'flex',
@@ -134,7 +134,7 @@ export default function WeeklyScheduleModal({
                                 <span>{short}</span>
                                 <span style={{
                                     fontSize: '10px',
-                                    color: count > 0 ? (isSelected ? 'var(--accent)' : 'var(--text-secondary)') : 'rgba(255, 255, 255, 0.2)'
+                                    color: count > 0 ? (isSelected ? 'var(--accent)' : 'var(--text-secondary)') : 'color-mix(in srgb, var(--ink) 20%, transparent)'
                                 }}>
                                     {count} {count === 1 ? 'slot' : 'slots'}
                                 </span>
@@ -145,7 +145,7 @@ export default function WeeklyScheduleModal({
 
                 {/* Slots List for Selected Day */}
                 <div style={{
-                    background: 'rgba(0, 0, 0, 0.2)',
+                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                     borderRadius: '8px',
                     border: '1px solid var(--panel-border)',
                     padding: '12px',
@@ -189,9 +189,9 @@ export default function WeeklyScheduleModal({
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
                                     padding: '8px 10px',
-                                    background: 'rgba(255, 255, 255, 0.03)',
+                                    background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                     borderRadius: '6px',
-                                    border: '1px solid rgba(255, 255, 255, 0.06)'
+                                    border: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)'
                                 }}
                             >
                                 <span style={{ fontSize: '13px', color: 'var(--text-primary)' }}>
@@ -234,7 +234,7 @@ export default function WeeklyScheduleModal({
                                 padding: '8px 10px',
                                 borderRadius: '6px',
                                 border: '1px solid var(--panel-border)',
-                                background: 'rgba(0, 0, 0, 0.3)',
+                                background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                 color: 'var(--text-primary)',
                                 fontSize: '13px',
                                 outline: 'none'
@@ -273,9 +273,9 @@ export default function WeeklyScheduleModal({
                             style={{
                                 padding: '6px 10px',
                                 borderRadius: '6px',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                                background: 'rgba(239, 68, 68, 0.08)',
-                                color: '#EF4444',
+                                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+                                background: 'color-mix(in srgb, var(--danger) 8%, transparent)',
+                                color: 'var(--danger)',
                                 fontSize: '11.5px',
                                 cursor: 'pointer'
                             }}

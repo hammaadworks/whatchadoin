@@ -1,5 +1,7 @@
 # Cloud Sync with GitHub Gists
 
+> **Status 2026-11-29 (final review):** historical. Since the file-first redesign the single source of truth is the planner state file (`data/routine.json`, guarded by `revision` + `lineage`; see `PLAN_file-first-planner.md` and `src/services/storageManager.ts`). `localStorage` is only an offline cache and conflict-backup store; Gist sync is a legacy second path (keep/remove is an open decision). Statements below about localStorage as the database, `sync.js`, or Gist as the only sync are out of date.
+
 The app supports a lightweight, seamless, and completely serverless cloud sync mechanism using **GitHub Gists**. This allows you to sync your data across your PC, phone, or any other device without needing a dedicated database like Supabase, or worrying about OAuth configurations.
 
 ## How it Works

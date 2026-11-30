@@ -142,7 +142,7 @@ export default function SettingsModal({
                         background: 'transparent',
                         border: 'none',
                         borderBottom: settingsTab === 'sync' ? '2px solid var(--accent)' : '2px solid transparent',
-                        color: settingsTab === 'sync' ? '#fff' : 'var(--text-secondary)',
+                        color: settingsTab === 'sync' ? 'var(--text-strong)' : 'var(--text-secondary)',
                         cursor: 'pointer',
                         fontWeight: 'bold',
                         whiteSpace: 'nowrap'
@@ -158,7 +158,7 @@ export default function SettingsModal({
                         background: 'transparent',
                         border: 'none',
                         borderBottom: settingsTab === 'ai' ? '2px solid var(--accent)' : '2px solid transparent',
-                        color: settingsTab === 'ai' ? '#fff' : 'var(--text-secondary)',
+                        color: settingsTab === 'ai' ? 'var(--text-strong)' : 'var(--text-secondary)',
                         cursor: 'pointer',
                         fontWeight: 'bold',
                         whiteSpace: 'nowrap'
@@ -175,7 +175,7 @@ export default function SettingsModal({
                         background: 'transparent',
                         border: 'none',
                         borderBottom: settingsTab === 'general' ? '2px solid var(--accent)' : '2px solid transparent',
-                        color: settingsTab === 'general' ? '#fff' : 'var(--text-secondary)',
+                        color: settingsTab === 'general' ? 'var(--text-strong)' : 'var(--text-secondary)',
                         cursor: 'pointer',
                         fontWeight: 'bold',
                         whiteSpace: 'nowrap'
@@ -212,24 +212,24 @@ export default function SettingsModal({
                         padding: '14px 16px',
                         border: 
                             syncState.status === 'error'
-                                ? '1px solid rgba(239, 68, 68, 0.4)'
+                                ? '1px solid color-mix(in srgb, var(--danger) 40%, transparent)'
                                 : syncState.status === 'syncing'
                                 ? '1px solid rgba(59, 130, 246, 0.4)'
                                 : syncState.status === 'pending'
-                                ? '1px solid rgba(245, 158, 11, 0.4)'
+                                ? '1px solid color-mix(in srgb, var(--accent) 40%, transparent)'
                                 : syncState.status === 'idle'
-                                ? '1px solid rgba(16, 185, 129, 0.3)'
+                                ? '1px solid color-mix(in srgb, var(--accent) 30%, transparent)'
                                 : '1px solid var(--panel-border)',
                         background: 
                             syncState.status === 'error'
-                                ? 'rgba(239, 68, 68, 0.08)'
+                                ? 'color-mix(in srgb, var(--danger) 8%, transparent)'
                                 : syncState.status === 'syncing'
                                 ? 'rgba(59, 130, 246, 0.08)'
                                 : syncState.status === 'pending'
-                                ? 'rgba(245, 158, 11, 0.08)'
+                                ? 'color-mix(in srgb, var(--accent) 8%, transparent)'
                                 : syncState.status === 'idle'
-                                ? 'rgba(16, 185, 129, 0.06)'
-                                : 'rgba(255, 255, 255, 0.02)',
+                                ? 'color-mix(in srgb, var(--accent) 6%, transparent)'
+                                : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '10px'
@@ -237,13 +237,13 @@ export default function SettingsModal({
                         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px'}}>
                             <div style={{display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0}}>
                                 {syncState.status === 'error' ? (
-                                    <AlertTriangle size={20} color="#EF4444" style={{flexShrink: 0}} />
+                                    <AlertTriangle size={20} color="var(--danger)" style={{flexShrink: 0}} />
                                 ) : syncState.status === 'syncing' ? (
                                     <Loader2 size={20} color="#3B82F6" className="spin" style={{flexShrink: 0}} />
                                 ) : syncState.status === 'pending' ? (
-                                    <Clock size={20} color="#F59E0B" style={{flexShrink: 0}} />
+                                    <Clock size={20} color="var(--accent)" style={{flexShrink: 0}} />
                                 ) : syncState.status === 'idle' ? (
-                                    <CheckCircle2 size={20} color="#10B981" style={{flexShrink: 0}} />
+                                    <CheckCircle2 size={20} color="var(--accent)" style={{flexShrink: 0}} />
                                 ) : (
                                     <CloudOff size={20} color="var(--text-secondary)" style={{flexShrink: 0}} />
                                 )}
@@ -253,13 +253,13 @@ export default function SettingsModal({
                                         fontSize: '14px',
                                         color: 
                                             syncState.status === 'error'
-                                                ? '#EF4444'
+                                                ? 'var(--danger)'
                                                 : syncState.status === 'syncing'
                                                 ? '#3B82F6'
                                                 : syncState.status === 'pending'
-                                                ? '#F59E0B'
+                                                ? 'var(--accent)'
                                                 : syncState.status === 'idle'
-                                                ? '#10B981'
+                                                ? 'var(--accent)'
                                                 : 'var(--text-primary)'
                                     }}>
                                         {syncState.status === 'error' && 'Sync Error'}
@@ -294,7 +294,7 @@ export default function SettingsModal({
                                         gap: '6px',
                                         padding: '6px 12px',
                                         borderRadius: '6px',
-                                        background: 'rgba(255, 255, 255, 0.08)',
+                                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                         border: '1px solid var(--panel-border)',
                                         color: 'var(--text-primary)',
                                         fontSize: '12px',
@@ -317,7 +317,7 @@ export default function SettingsModal({
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
-                                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                                borderTop: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
                                 paddingTop: '8px',
                                 fontSize: '11px',
                                 color: 'var(--text-secondary)',
@@ -363,13 +363,13 @@ export default function SettingsModal({
                         {/* Contextual help for errors */}
                         {syncState.status === 'error' && (
                             <div style={{
-                                background: 'rgba(239, 68, 68, 0.12)',
+                                background: 'color-mix(in srgb, var(--danger) 12%, transparent)',
                                 borderRadius: '6px',
                                 padding: '10px 12px',
                                 fontSize: '12px',
                                 color: '#FCA5A5',
                                 lineHeight: 1.5,
-                                border: '1px solid rgba(239, 68, 68, 0.25)'
+                                border: '1px solid color-mix(in srgb, var(--danger) 25%, transparent)'
                             }}>
                                 {syncState.lastError?.includes('403') || syncState.lastError?.includes('scope') ? (
                                     <div>
@@ -416,9 +416,9 @@ export default function SettingsModal({
                             borderRadius: '6px',
                             fontSize: '12px',
                             fontWeight: '500',
-                            border: feedbackMsg.type === 'error' ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid rgba(16, 185, 129, 0.4)',
-                            background: feedbackMsg.type === 'error' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)',
-                            color: feedbackMsg.type === 'error' ? '#F87171' : '#34D399',
+                            border: feedbackMsg.type === 'error' ? '1px solid color-mix(in srgb, var(--danger) 40%, transparent)' : '1px solid color-mix(in srgb, var(--accent) 40%, transparent)',
+                            background: feedbackMsg.type === 'error' ? 'color-mix(in srgb, var(--danger) 10%, transparent)' : 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                            color: feedbackMsg.type === 'error' ? 'var(--danger)' : '#34D399',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -465,7 +465,7 @@ export default function SettingsModal({
                                 background: 'var(--bg)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
-                                color: '#fff'
+                                color: 'var(--text-strong)'
                             }}
                         />
                         {syncForm.token && !syncForm.token.startsWith('ghp_') && !syncForm.token.startsWith('github_pat_') && (
@@ -509,7 +509,7 @@ export default function SettingsModal({
                                 background: 'var(--bg)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
-                                color: '#fff'
+                                color: 'var(--text-strong)'
                             }}
                         />
                         {syncForm.id && !/^[a-f0-9]{32}$/i.test(syncForm.id) ? (
@@ -539,7 +539,7 @@ export default function SettingsModal({
                                 background: 'var(--bg)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
-                                color: '#fff'
+                                color: 'var(--text-strong)'
                             }}
                         />
                     </div>
@@ -556,7 +556,7 @@ export default function SettingsModal({
                                 padding: '10px 0',
                                 borderRadius: '6px',
                                 fontWeight: '500',
-                                background: 'rgba(255, 255, 255, 0.05)',
+                                background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                 color: 'var(--text-secondary)',
                                 border: 'none',
                                 cursor: 'pointer'
@@ -656,7 +656,7 @@ export default function SettingsModal({
 
                         <div style={{
                             padding: '16px',
-                            background: 'rgba(255, 255, 255, 0.03)',
+                            background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                             border: '1px solid var(--panel-border)',
                             borderRadius: '8px',
                             display: 'flex',

@@ -48,7 +48,7 @@ export default function ConfirmModal({
                     style={{
                         padding: '8px 16px',
                         background: isDanger ? 'var(--danger)' : 'var(--accent)',
-                        color: isDanger ? '#fff' : '#000',
+                        color: isDanger ? 'var(--on-danger)' : 'var(--on-accent)',
                         border: 'none',
                         borderRadius: '8px',
                         cursor: 'pointer',

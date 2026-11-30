@@ -1,3 +1,4 @@
+import {colorName} from '../utils/colors';
 import React from 'react';
 import {Copy, Globe, Palette, Star, Target, Wallet} from 'lucide-react';
 import type {GoalCategory} from '../utils/goalTransfer';
@@ -83,7 +84,7 @@ export default function GoalForm({
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
                     }}>Category</label>
                     <div style={{display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px'}}>
-                        {([{key: 'life' as const, label: 'Life', icon: Star, color: '#eab308'}, {
+                        {([{key: 'life' as const, label: 'Life', icon: Star, color: 'var(--accent)'}, {
                             key: 'routine' as const,
                             label: 'Routine',
                             icon: Target,
@@ -92,7 +93,7 @@ export default function GoalForm({
                             key: 'money' as const,
                             label: 'Money',
                             icon: Wallet,
-                            color: '#10b981'
+                            color: 'var(--accent)'
                         }]).map(cat => {
                             const isSelected = targetCategory === cat.key;
                             return (<button
@@ -110,7 +111,7 @@ export default function GoalForm({
                                         fontWeight: isSelected ? 600 : 400,
                                         border: isSelected ? `2px solid ${cat.color}` : '1px solid var(--border)',
                                         background: isSelected ? `${cat.color}25` : 'var(--surface-light)',
-                                        color: isSelected ? '#fff' : 'var(--text-secondary)',
+                                        color: isSelected ? 'var(--text-strong)' : 'var(--text-secondary)',
                                         cursor: 'pointer',
                                         transition: 'all 0.15s ease'
                                     }}
@@ -137,7 +138,7 @@ export default function GoalForm({
                     <label style={{
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
                     }}>
-                        {targetCategory === 'money' ? 'Target Cost' : 'Estimated Cost'} ({currencySymbol}) {isCostRequired ? <span style={{color: '#ef4444'}}>*</span> :
+                        {targetCategory === 'money' ? 'Target Cost' : 'Estimated Cost'} ({currencySymbol}) {isCostRequired ? <span style={{color: 'var(--danger)'}}>*</span> :
                         <span style={{opacity: 0.5}}>(optional)</span>}
                     </label>
                     <CurrencyAmountInput
@@ -165,7 +166,7 @@ export default function GoalForm({
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
                     }}>
                         Theme Color
-                        {colorError && <span style={{color: '#ef4444', marginLeft: '8px'}}>{colorError}</span>}
+                        {colorError && <span style={{color: 'var(--danger)', marginLeft: '8px'}}>{colorError}</span>}
                     </label>
                     <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center'}}>
                         {PRESET_COLORS.slice(0, 8).map(c => {
@@ -173,6 +174,8 @@ export default function GoalForm({
                             return (<button
                                     key={c}
                                     type="button"
+                                    aria-label={`Colour ${colorName(c)}`}
+                                    aria-pressed={!!isSelected}
                                     onClick={() => {
                                         setColorError('');
                                         setFormData({...formData, color: c});
@@ -183,7 +186,7 @@ export default function GoalForm({
                                         borderRadius: '50%',
                                         padding: 0,
                                         background: c,
-                                        border: `2px solid ${isSelected ? '#fff' : 'transparent'}`,
+                                        border: `2px solid ${isSelected ? 'var(--text-strong)' : 'transparent'}`,
                                         cursor: 'pointer',
                                         transition: 'transform 0.1s',
                                         transform: isSelected ? 'scale(1.1)' : 'scale(1)'
@@ -197,20 +200,20 @@ export default function GoalForm({
                             width: '24px',
                             height: '24px',
                             borderRadius: '50%',
-                            background: isCustomColor ? formData.color : 'rgba(255, 255, 255, 0.1)',
-                            border: `2px solid ${isCustomColor ? '#fff' : 'transparent'}`,
+                            background: isCustomColor ? formData.color : 'color-mix(in srgb, var(--ink) 10%, transparent)',
+                            border: `2px solid ${isCustomColor ? 'var(--text-strong)' : 'transparent'}`,
                             cursor: 'pointer',
                             transition: 'all 0.1s',
                             transform: isCustomColor ? 'scale(1.1)' : 'scale(1)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            color: isCustomColor ? '#fff' : 'var(--text-secondary)'
+                            color: isCustomColor ? 'var(--text-strong)' : 'var(--text-secondary)'
                         }}>
                             {!isCustomColor && <Palette size={12}/>}
                             <input name="auto_field_13"
                                    type="color"
-                                   value={formData.color ? formData.color.toLowerCase() : '#ffffff'}
+                                   value={formData.color ? formData.color.toLowerCase() : 'var(--text-strong)'}
                                    onChange={handleColorChange}
                                    style={{
                                        position: 'absolute',
@@ -221,7 +224,8 @@ export default function GoalForm({
                                        cursor: 'pointer',
                                        opacity: 0
                                    }}
-                                   title="Custom Color"
+                                   title="Custom colour"
+                                   aria-label="Custom colour"
                             />
                         </div>
                     </div>
@@ -231,14 +235,15 @@ export default function GoalForm({
                      onClick={() => setFormData({...formData, isPublic: !formData.isPublic})}>
                     <span style={{
                         fontSize: '13px',
-                        color: !formData.isPublic ? 'var(--danger)' : 'var(--text-secondary)',
+                        color: !formData.isPublic ? 'var(--text-strong)' : 'var(--text-secondary)',
                         fontWeight: !formData.isPublic ? 600 : 400,
-                        opacity: !formData.isPublic ? 1 : 0.6
+                        opacity: 1
                     }}>Private</span>
                     <label className="ios-switch" onClick={(e) => e.stopPropagation()}>
                         <input
                             type="checkbox"
                             id="goal-public"
+                            aria-label="Visible to others (public)"
                             checked={!!formData.isPublic}
                             onChange={(e) => setFormData({...formData, isPublic: e.target.checked})}
                         />
@@ -261,8 +266,8 @@ export default function GoalForm({
             <div className="modal-form-actions" style={{flexWrap: 'wrap'}}>
                 {isEditing && onDelete && (<button type="button" onClick={onDelete} style={{
                         flex: '1 1 calc(50% - 4px)',
-                        background: '#ef4444',
-                        color: 'white',
+                        background: 'var(--danger)',
+                        color: 'var(--on-danger)',
                         border: 'none',
                         padding: '10px 0',
                         borderRadius: '6px',

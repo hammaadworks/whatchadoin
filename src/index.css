@@ -1,29 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
-:root {
-    --bg: #111418;
-    --panel-bg: rgba(26, 31, 37, 0.8);
-    --panel-border: #2A3038;
-    --text-primary: #EDE7D9;
-    --text-secondary: #9DA3AE;
-
-    /* Gold Theme */
-    --accent: #C9A227;
-    --accent-hover: #E3B830;
-    --accent-gradient: linear-gradient(135deg, #D4AF37, #C9A227);
-    --danger: #C1665A;
-    --success: #7FA87A;
-    --block-bg: rgba(201, 162, 39, 0.15);
-    --block-border: rgba(201, 162, 39, 0.4);
-
-    --surface-light: rgba(255, 255, 255, 0.03);
-    --border: #333B44;
-    --zoom: 1;
-
-    --font-main: 'Inter', system-ui, -apple-system, sans-serif;
-    --font-header: 'Source Serif 4', Georgia, serif;
-    --font-mono: 'JetBrains Mono', monospace;
-}
 
 * {
     box-sizing: border-box;
@@ -45,9 +19,8 @@ button, a, input, select, textarea, .item-card, [role="button"] {
 
 #root {
     width: 100%;
-    min-height: 100dvh;
-    height: 100%;
-    overflow-x: hidden;
+    height: 100dvh;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
 }
@@ -55,14 +28,17 @@ button, a, input, select, textarea, .item-card, [role="button"] {
 body {
     background-color: var(--bg);
     color: var(--text-primary);
-    font-family: var(--font-main), sans-serif;
+    font-family: var(--font-ui);
     line-height: 1.5;
-    font-size: 15px;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
-    background-image: radial-gradient(circle at 15% 50%, rgba(234, 179, 8, 0.08) 0px, transparent 40%),
-    radial-gradient(circle at 85% 30%, rgba(245, 158, 11, 0.06) 0px, transparent 40%);
-    background-attachment: fixed;
-    min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+    color: var(--text-strong);
 }
 
 /* Scrollbar */
@@ -76,7 +52,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
     border-radius: 4px;
 }
 
@@ -151,178 +127,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.2);
-}
-
-.layout {
-    display: flex;
-    flex-direction: column;
-    min-height: 100dvh;
-    height: 100dvh;
-    padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
-    padding-right: calc(env(safe-area-inset-right, 0px) + 24px);
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
-    padding-left: calc(env(safe-area-inset-left, 0px) + 24px);
-    gap: 16px;
-    width: 100%;
-    max-width: 1800px;
-    margin: 0 auto;
-    box-sizing: border-box;
-}
-
-.main-app-wrapper {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    position: relative;
-    padding: 12px 24px;
-    background: var(--panel-bg);
-    border-radius: 16px;
-    border: 1px solid var(--panel-border);
-    flex-shrink: 0;
-    box-sizing: border-box;
-    min-height: 64px;
-}
-
-.header-top-row {
-    display: contents;
-}
-
-.header-left-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-    z-index: 2;
-}
-
-.header-logo {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.header-logo-icon {
-    width: 32px;
-    height: 32px;
-    background: var(--accent);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #000;
-    flex-shrink: 0;
-    position: relative;
-}
-
-.header-wordmark {
-    font-size: 19px;
-    font-weight: 700;
-    letter-spacing: -0.3px;
-    color: #fff;
-    white-space: nowrap;
-}
-
-.header-wallet-amount-compact {
-    display: none;
-}
-
-.header-wallet-amount-full {
-    display: inline;
-}
-
-.header-dispatch-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 10px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid var(--panel-border);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-    margin-left: 2px;
-}
-
-.header-dispatch-btn:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: var(--accent);
-}
-
-.header-dispatch-btn.active {
-    background: rgba(201, 162, 39, 0.15);
-    border-color: var(--accent);
-    color: var(--accent);
-    box-shadow: 0 0 10px rgba(201, 162, 39, 0.25);
-}
-
-.header-dispatch-btn .header-dispatch-icon {
-    color: var(--accent);
-    flex-shrink: 0;
-}
-
-.header-dispatch-pill {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 10px;
-    background: var(--block-bg);
-    color: var(--accent);
-    border: 1px solid rgba(201, 162, 39, 0.3);
-    font-family: var(--font-mono);
-    line-height: 1.3;
-}
-
-.header-dispatch-pill.complete {
-    background: rgba(16, 185, 129, 0.2);
-    color: #10B981;
-    border-color: rgba(16, 185, 129, 0.4);
-}
-
-.header-center-wrapper {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    max-width: 440px;
-    width: auto;
-    z-index: 1;
-}
-
-.header h1 {
-    font-family: var(--font-header), serif;
-    font-size: 24px;
-    font-weight: 700;
-    background: var(--accent-gradient);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-:root {
-    --pane-side-width: clamp(300px, 24vw, 380px);
-    --pane-side-expanded-width: clamp(520px, 38vw, 680px);
-    --pane-collapsed-width: 48px;
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
 }
 
 .main-content {
@@ -344,7 +149,7 @@ body {
     display: none;
 }
 
-@media (min-width: 1401px) {
+@container app (min-width: 1180px) {
     .main-content {
         grid-template-columns: var(--pane-side-width) 1fr var(--pane-side-width);
         transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -399,16 +204,16 @@ body {
         height: 28px;
         border-radius: 6px;
         border: 1px solid transparent;
-        background: rgba(255, 255, 255, 0.03);
+        background: color-mix(in srgb, var(--ink) 3%, transparent);
         color: var(--text-secondary);
         cursor: pointer;
         padding: 0;
-        transition: all 0.2s ease;
+        transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
         flex-shrink: 0;
     }
 
     .pc-pane-toggle-btn:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: color-mix(in srgb, var(--ink) 8%, transparent);
         color: var(--accent);
         border-color: var(--panel-border);
     }
@@ -423,13 +228,13 @@ body {
         box-sizing: border-box;
         cursor: pointer;
         user-select: none;
-        background: rgba(255, 255, 255, 0.015);
+        background: color-mix(in srgb, var(--ink) 2%, transparent);
         transition: background 0.2s ease;
         gap: 16px;
     }
 
     .pc-collapsed-rail:hover {
-        background: rgba(255, 255, 255, 0.04);
+        background: color-mix(in srgb, var(--ink) 4%, transparent);
     }
 
     .pc-rail-expand-btn {
@@ -440,19 +245,19 @@ body {
         height: 32px;
         border-radius: 8px;
         border: 1px solid var(--panel-border);
-        background: rgba(255, 255, 255, 0.04);
+        background: color-mix(in srgb, var(--ink) 4%, transparent);
         color: var(--text-secondary);
         cursor: pointer;
         padding: 0;
-        transition: all 0.2s ease;
+        transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
         flex-shrink: 0;
     }
 
     .pc-rail-expand-btn:hover {
-        background: rgba(234, 179, 8, 0.15);
+        background: color-mix(in srgb, var(--accent) 15%, transparent);
         color: var(--accent);
         border-color: var(--accent);
-        box-shadow: 0 0 10px rgba(234, 179, 8, 0.25);
+        box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
     }
 
     .pc-rail-badge {
@@ -462,8 +267,8 @@ body {
         width: 30px;
         height: 30px;
         border-radius: 8px;
-        background: rgba(234, 179, 8, 0.1);
-        border: 1px solid rgba(234, 179, 8, 0.25);
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+        border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
         flex-shrink: 0;
     }
 
@@ -480,86 +285,11 @@ body {
     }
 
     .pc-collapsed-rail:hover .pc-rail-title {
-        color: #fff;
+        color: var(--text-strong);
     }
 
     .mobile-drawer-overlay {
         display: none !important;
-    }
-}
-
-@media (max-width: 1400px) {
-    .hide-on-mobile {
-        display: none !important;
-    }
-
-    .layout {
-        height: 100dvh !important;
-        min-height: 100dvh !important;
-        max-height: 100dvh !important;
-        overflow: hidden !important;
-        padding-top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
-        padding-right: calc(env(safe-area-inset-right, 0px) + 8px) !important;
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-        padding-left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
-        box-sizing: border-box !important;
-        flex-direction: column !important;
-        gap: 8px !important;
-    }
-
-    .main-app-wrapper {
-        height: 100% !important;
-        max-height: 100% !important;
-        overflow: hidden !important;
-        display: flex !important;
-        flex-direction: column !important;
-        min-height: 0 !important;
-        flex: 1 1 0 !important;
-        gap: 8px !important;
-    }
-
-    .app-footer,
-    .main-app-wrapper > footer {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 4px 8px 0 8px !important;
-        gap: 2px !important;
-        font-size: 11px !important;
-        flex-shrink: 0 !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-        user-select: none;
-    }
-
-    .app-footer .quotes-widget,
-    .main-app-wrapper > footer .quotes-widget {
-        max-width: 100% !important;
-        font-size: 11px !important;
-    }
-
-    .ai-dock-container {
-        width: 100% !important;
-        height: 400px !important;
-        border-left: none !important;
-        border-top: 1px solid var(--panel-border) !important;
-        order: 4;
-    }
-
-    .main-content {
-        display: flex !important;
-        flex-direction: column !important;
-        flex: 1 1 0 !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-        gap: 8px !important;
-    }
-
-    .panel, .myday-area {
-        border-radius: 16px !important;
-        min-height: 0 !important;
     }
 }
 
@@ -569,124 +299,20 @@ body {
     gap: 16px;
 }
 
-@media (min-width: 1400px) {
+@container app (min-width: 1180px) {
     .hide-on-desktop {
         display: none !important;
     }
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     .mobile-hidden {
         display: none !important;
     }
 }
 
 
-@media (max-width: 900px) {
-    .header {
-        display: flex !important;
-        flex-direction: column !important;
-        padding: 10px 14px !important;
-        gap: 10px !important;
-        min-height: auto !important;
-        position: static !important;
-    }
-
-    .header-top-row {
-        display: flex !important;
-        width: 100% !important;
-        justify-content: space-between !important;
-        align-items: center !important;
-        gap: 10px !important;
-    }
-
-    .header-left-group {
-        display: flex !important;
-        align-items: center !important;
-        gap: 10px !important;
-        min-width: 0 !important;
-        flex-shrink: 0 !important;
-    }
-
-    .header-controls {
-        display: flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-        margin-left: auto !important;
-        flex-shrink: 0 !important;
-    }
-
-    .header-btn-text,
-    .header-dispatch-text {
-        display: none !important;
-    }
-
-    .header-wallet-btn {
-        padding: 5px 8px !important;
-        font-size: 11.5px !important;
-        max-width: 140px;
-    }
-
-    .header-wallet-amount-full {
-        display: none !important;
-    }
-
-    .header-wallet-amount-compact {
-        display: inline !important;
-        white-space: nowrap !important;
-    }
-
-    .header-mode-btn {
-        padding: 5px 8px !important;
-    }
-
-    .header-center-wrapper {
-        position: static !important;
-        transform: none !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        display: flex !important;
-        justify-content: center !important;
-    }
-
-    .header-center-panel {
-        width: 100% !important;
-        min-width: 0 !important;
-        padding: 0 !important;
-    }
-}
-
-@media (max-width: 480px) {
-    .header {
-        padding: 8px 10px !important;
-        gap: 8px !important;
-    }
-
-    .header-wordmark {
-        font-size: 16px !important;
-    }
-
-    .header-wallet-btn {
-        padding: 4px 6px !important;
-        font-size: 11px !important;
-        max-width: 110px !important;
-    }
-
-    .header-mode-btn {
-        padding: 4px 6px !important;
-    }
-}
-
-@media (max-width: 768px) {
-    .layout {
-        gap: 8px;
-        padding-top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
-        padding-right: calc(env(safe-area-inset-right, 0px) + 8px) !important;
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-        padding-left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
-        box-sizing: border-box !important;
-    }
-
+@container app (max-width: 768px) {
     .goals-pane-content {
         padding: 12px 14px 6px 14px !important;
     }
@@ -708,13 +334,6 @@ body {
     }
 }
 
-@media all and (display-mode: standalone), (display-mode: fullscreen) {
-    .layout {
-        padding-top: max(calc(env(safe-area-inset-top, 0px) + 8px), 24px) !important;
-    }
-}
-
-
 .plans-sidebar {
     width: 280px;
 }
@@ -723,14 +342,12 @@ body {
     flex: 1;
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
-    border-radius: 16px;
-    backdrop-filter: blur(20px);
+    border-radius: var(--radius);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     min-height: 0;
     contain: content;
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
 }
 
 .calendar-scroll-container {
@@ -769,31 +386,31 @@ body {
     align-items: start;
 }
 
-@media (min-width: 769px) {
+@container app (min-width: 769px) {
     .tasks-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (min-width: 993px) {
+@container app (min-width: 993px) {
     .tasks-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
-@media (min-width: 1401px) {
+@container app (min-width: 1180px) {
     .tasks-grid {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
-@media (min-width: 2048px) {
+@container app (min-width: 2048px) {
     .tasks-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     .calendar-scroll-container {
         padding: 4px;
         gap: 16px;
@@ -812,10 +429,8 @@ body {
 .panel {
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
-    border-radius: 16px;
-    backdrop-filter: blur(20px);
+    border-radius: var(--radius);
     padding: 20px;
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -829,59 +444,56 @@ body {
     display: flex;
     align-items: center;
     gap: 10px;
-    color: #fff;
+    color: var(--text-strong);
 }
 
 /* Forms & Inputs */
 input, select, textarea {
-    background: #1E242A;
+    background: var(--surface-2);
     border: 1px solid var(--border);
     color: var(--text-primary);
-    border-radius: 4px;
-    padding: 10px 14px;
-    font-family: var(--font-mono), monospace;
-    font-size: 14px;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: var(--font-ui);
+    font-size: var(--fs-sm);
     outline: none;
-    transition: all 0.2s;
+    transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .checkbox-square {
-    width: 16px;
-    height: 16px;
-    background-color: rgba(0, 0, 0, 0.2);
-    border-radius: 4px;
+    width: 22px;
+    height: 22px;
+    background-color: transparent;
+    border-radius: 50%;
     padding: 0;
     margin: 0;
     vertical-align: middle;
-    border: 2px solid rgba(255, 255, 255, 0.3);
+    border: 2px solid color-mix(in srgb, var(--ink) 30%, transparent);
     appearance: none;
     -webkit-appearance: none;
     outline: none;
     cursor: pointer;
     position: relative;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
-}
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+ }
 
 .checkbox-square:hover {
     border-color: var(--accent);
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5), 0 0 8px rgba(255, 255, 255, 0.1);
 }
 
 .checkbox-square:checked {
     background-color: var(--accent);
     border-color: var(--accent);
-    box-shadow: 0 0 10px var(--accent);
 }
 
 .checkbox-square:checked::after {
     content: '';
     position: absolute;
-    top: 2px;
-    left: 5px;
-    width: 4px;
-    height: 8px;
-    border: solid #000;
+    top: 3px;
+    left: 7px;
+    width: 5px;
+    height: 10px;
+    border: solid var(--on-accent);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
     animation: checkAnim 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
@@ -956,9 +568,9 @@ input, select, textarea {
     transform: translateX(0px);
 }
 
-input:focus, select:focus, textarea:focus {
+input:focus-visible, select:focus-visible, textarea:focus-visible {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.15);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 input[type="time"]::-webkit-calendar-picker-indicator {
@@ -968,14 +580,15 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 
 button {
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
     border: none;
     border-radius: 8px;
     padding: 10px 16px;
-    font-size: 14px;
+    font-size: var(--fs-sm);
     font-weight: 600;
+    font-family: inherit;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -984,18 +597,21 @@ button {
 
 button:hover {
     background: var(--accent-hover);
-    transform: translateY(-1px);
+}
+
+button:active {
+    transform: scale(0.97);
 }
 
 button.secondary {
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
     color: var(--text-primary);
     border: 1px solid var(--panel-border);
     font-weight: 500;
 }
 
 button.secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 button.icon-btn {
@@ -1006,7 +622,7 @@ button.icon-btn {
 }
 
 button.icon-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
     color: var(--danger);
 }
 
@@ -1015,41 +631,39 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     outline-offset: 2px;
 }
 
-/* Lists & Cards */
+/* Lists & Cards: flat rows separated by hairlines */
 .item-card {
-    background: var(--surface-light);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
-    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    cursor: grab;
+    position: relative;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 0;
+    padding: var(--s-3) 0;
+    transition: background-color var(--dur-fast) var(--ease-out);
     overflow: visible;
 }
 
-.item-card span {
-    color: var(--text-secondary);
+.item-card[style*="--card-color"]::before {
+    content: '';
+    flex: 0 0 8px;
+    height: 8px;
+    margin-right: var(--s-3);
+    border-radius: 50%;
+    background: var(--card-color);
 }
 
 .item-card:hover {
-    border-color: var(--panel-border);
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
-    transform: translateY(-2px);
-}
-
-.item-card:active {
-    cursor: grabbing;
+    background: var(--surface-light);
 }
 
 .item-title {
     font-weight: 500;
-    font-size: 15px;
-    color: #fff;
-    transition: opacity 0.2s;
+    font-size: var(--fs-md);
+    line-height: 1.3;
+    color: var(--text);
     word-break: break-word;
     white-space: normal;
 }
-
 
 /* Checkboxes & Scratched effect */
 .checkbox-round:checked {
@@ -1097,7 +711,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     aspect-ratio: 1 / 1;
     border-radius: 50%;
     border: 1px solid var(--panel-border);
-    background: rgba(0, 0, 0, 0.4);
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
     color: var(--text-secondary);
     font-size: 11px;
     font-weight: 600;
@@ -1106,19 +720,19 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     justify-content: center;
     padding: 0;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
     flex-shrink: 0;
 }
 
 .day-btn.active {
     border-color: var(--accent);
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
 }
 
 .day-btn.assigned-other {
-    border-color: rgba(234, 179, 8, 0.4);
-    background: rgba(234, 179, 8, 0.1);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     opacity: 0.7;
 }
@@ -1126,12 +740,12 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .template-delete-btn {
     padding: 6px 12px;
     font-size: 12px;
-    color: #ef4444 !important;
-    border-color: rgba(239, 68, 68, 0.4) !important;
+    color: var(--danger) !important;
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent) !important;
 }
 
 .template-delete-btn:hover:not(:disabled) {
-    background: rgba(239, 68, 68, 0.1) !important;
+    background: color-mix(in srgb, var(--danger) 10%, transparent) !important;
 }
 
 .action-btn {
@@ -1147,7 +761,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     flex: 1;
     overflow-y: auto;
     position: relative;
-    background: rgba(0, 0, 0, 0.1);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 .timeline-grid {
@@ -1160,7 +774,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .time-slot {
     height: calc(60px * var(--zoom, 1));
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+    border-bottom: 1px dashed color-mix(in srgb, var(--ink) 5%, transparent);
     position: relative;
 }
 
@@ -1184,7 +798,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     border-left: 4px solid var(--accent);
     border-radius: 6px;
     padding: 8px 12px;
-    color: #fff;
+    color: var(--text-strong);
     cursor: grab;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     transition: box-shadow 0.2s, background 0.2s;
@@ -1194,7 +808,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .time-block:hover {
-    background: rgba(234, 179, 8, 0.25);
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
     box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
 }
 
@@ -1210,14 +824,14 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .time-block-meta {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.7);
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
 }
 
 /* Modals/Dialogs */
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
@@ -1253,7 +867,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     margin: 0;
     font-size: 18px;
     font-weight: 600;
-    color: #fff;
+    color: var(--text-strong);
     flex: 1;
 }
 
@@ -1270,12 +884,12 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     margin-right: -8px;
     margin-top: -8px;
     margin-bottom: -8px;
-    transition: all 0.2s;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .modal-close-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+    color: var(--text-strong);
     transform: none;
 }
 
@@ -1332,12 +946,12 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .modal-form-content::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
     border-radius: 3px;
 }
 
 .modal-form-content::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.35);
+    background: color-mix(in srgb, var(--ink) 35%, transparent);
 }
 
 .modal-form-actions {
@@ -1379,7 +993,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     display: none;
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     .mobile-accordion-toggle-btn {
         display: flex !important;
         align-items: center !important;
@@ -1389,8 +1003,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         min-width: 32px !important;
         min-height: 32px !important;
         border-radius: 8px !important;
-        background: rgba(255, 255, 255, 0.08) !important;
-        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
+        border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent) !important;
         color: var(--accent) !important;
         cursor: pointer !important;
         padding: 0 !important;
@@ -1400,7 +1014,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 
     .mobile-accordion-toggle-btn:active {
-        background: rgba(255, 255, 255, 0.2) !important;
+        background: color-mix(in srgb, var(--ink) 20%, transparent) !important;
         transform: scale(0.94);
     }
 
@@ -1416,7 +1030,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     gap: 16px;
 }
 
-@media (max-width: 600px) {
+@container app (max-width: 600px) {
     .form-row {
         flex-direction: column;
         gap: 12px;
@@ -1460,7 +1074,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .markdown-preview ul > li::marker {
-    color: var(--accent, #EAB308);
+    color: var(--accent, var(--accent));
     font-size: 0.85em;
 }
 
@@ -1469,7 +1083,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .markdown-preview ol > li::marker {
-    color: var(--accent, #EAB308);
+    color: var(--accent, var(--accent));
     font-weight: 600;
     font-family: var(--font-mono, monospace), monospace;
     font-size: 0.9em;
@@ -1493,7 +1107,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .markdown-preview ol ul {
     margin: 3px 0;
     padding-left: 20px;
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    border-left: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
     margin-left: 4px;
 }
 
@@ -1502,7 +1116,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .markdown-preview ul ul > li::marker {
-    color: rgba(234, 179, 8, 0.7);
+    color: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 .markdown-preview ul ul ul {
@@ -1510,7 +1124,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .markdown-preview ul ul ul > li::marker {
-    color: rgba(255, 255, 255, 0.5);
+    color: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 
 .markdown-preview ol ol {
@@ -1525,29 +1139,29 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .markdown-preview h1 {
     font-size: 1.65rem;
     font-weight: 700;
-    color: #FFFFFF;
+    color: var(--text-strong);
     margin: 16px 0 8px 0;
     line-height: 1.25;
     letter-spacing: -0.02em;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
     padding-bottom: 6px;
 }
 
 .markdown-preview h2 {
     font-size: 1.35rem;
     font-weight: 650;
-    color: #F3F4F6;
+    color: var(--text-secondary);
     margin: 14px 0 6px 0;
     line-height: 1.3;
     letter-spacing: -0.01em;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent);
     padding-bottom: 4px;
 }
 
 .markdown-preview h3 {
     font-size: 1.15rem;
     font-weight: 600;
-    color: #E5E7EB;
+    color: var(--text-secondary);
     margin: 12px 0 4px 0;
     line-height: 1.35;
 }
@@ -1555,7 +1169,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .markdown-preview h4 {
     font-size: 1.02rem;
     font-weight: 600;
-    color: var(--accent, #EAB308);
+    color: var(--accent, var(--accent));
     margin: 10px 0 4px 0;
     line-height: 1.4;
     text-transform: uppercase;
@@ -1565,14 +1179,14 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .markdown-preview h5 {
     font-size: 0.95rem;
     font-weight: 600;
-    color: #D1D5DB;
+    color: var(--text-secondary);
     margin: 8px 0 2px 0;
 }
 
 .markdown-preview h6 {
     font-size: 0.88rem;
     font-weight: 600;
-    color: #9CA3AF;
+    color: var(--text-secondary);
     margin: 8px 0 2px 0;
     text-transform: uppercase;
 }
@@ -1586,26 +1200,26 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .obsidian-table th {
-    background: rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
     padding: 8px 12px;
     font-weight: 600;
     text-align: left;
-    border-bottom: 2px solid rgba(255, 255, 255, 0.15);
-    color: #FFFFFF;
+    border-bottom: 2px solid color-mix(in srgb, var(--ink) 15%, transparent);
+    color: var(--text-strong);
 }
 
 .obsidian-table td {
     padding: 7px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
     color: var(--text-primary);
 }
 
 .obsidian-table tr:nth-child(even) td {
-    background: rgba(255, 255, 255, 0.02);
+    background: color-mix(in srgb, var(--ink) 2%, transparent);
 }
 
 .obsidian-table tr:hover td {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 /* Obsidian Task Items */
@@ -1614,7 +1228,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .obsidian-wikilink:hover {
-    background: rgba(234, 179, 8, 0.2) !important;
+    background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
 }
 
 #plan-note-title-input {
@@ -1628,7 +1242,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     padding: 0 0 12px 0 !important;
 }
 
-@media (max-width: 768px) {
+@container app (max-width: 768px) {
     #plan-note-title-input {
         font-size: 24px !important;
         font-weight: 700 !important;
@@ -1660,7 +1274,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     min-width: 0;
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     .th-active-on {
         order: 2;
         width: 100%;
@@ -1686,162 +1300,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
-/* Mobile Tab Bar */
-.mobile-tab-bar {
-    display: none;
-}
-
-@media (max-width: 1400px) {
-    .mobile-tab-bar {
-        display: flex;
-        justify-content: space-around;
-        align-items: center;
-        background: rgba(20, 20, 20, 0.85);
-        backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 24px;
-        padding: 8px 16px;
-        flex: none;
-        margin: 0 8px; /* Optional: adds a little margin if layout gap isn't enough */
-    }
-
-    .mobile-tab-bar .tab-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 4px;
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
-        font-size: 10px;
-        font-weight: 600;
-        cursor: pointer;
-        padding: 4px;
-        flex: 1;
-        transition: all 0.2s;
-    }
-
-    .mobile-tab-bar .tab-btn.active {
-        color: var(--accent);
-    }
-
-
-    .mobile-tab-bar .tab-btn.active span {
-        color: #fff;
-    }
-
-    @media (max-width: 480px) {
-        .mobile-tab-bar {
-            padding: 6px 8px !important;
-            margin: 0 4px !important;
-        }
-        .mobile-tab-bar .tab-btn {
-            padding: 2px 0 !important;
-            font-size: 9px !important;
-            gap: 2px !important;
-        }
-    }
-
-
-    .main-content.mobile-tab-goals .myday-area,
-    .main-content.mobile-tab-myday .left-pane,
-    .main-content.mobile-tab-calendar .left-pane,
-    .main-content.mobile-tab-plans .left-pane,
-    .main-content.mobile-tab-tasks .left-pane,
-    .main-content.mobile-tab-coins .left-pane,
-    .main-content.mobile-tab-counters .left-pane {
-        display: none !important;
-    }
-
-    /* Force panes to expand on mobile, overriding any accordion state */
-    .panel.mobile-collapsed > *:not(.panel-header),
-    .myday-area.mobile-collapsed > *:not(.tabs),
-    .panel > *, .myday-area > * {
-        display: flex !important;
-    }
-
-    .panel-header {
-        display: none !important; /* Hide redundant pane titles on mobile if tab bar is active */
-    }
-
-    .accordion-icon {
-        display: none !important;
-    }
-
-}
-
-.day-btn-container {
-    flex-shrink: 0 !important;
-}
-
-/* Responsive FAB (Hidden on desktop/PC, visible only on mobile <= 1400px) */
-.tab-btn-fab {
-    display: none !important;
-}
-
-@media (max-width: 1400px) {
-    .tab-btn-fab {
-        position: fixed;
-        bottom: calc(env(safe-area-inset-bottom, 16px) + 16px);
-        right: 24px;
-        z-index: 101;
-        width: 48px;
-        height: 48px;
-        border-radius: 24px;
-        background: var(--accent);
-        color: #000;
-        border: none;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.1);
-        display: flex !important;
-        justify-content: center;
-        align-items: center;
-        cursor: pointer;
-        transition: transform 0.2s, background 0.2s;
-    }
-
-    .tab-btn-fab:active {
-        transform: scale(0.95);
-    }
-
-    .tab-btn-fab .fab-label {
-        display: none;
-    }
-
-    .tab-btn-fab .fab-icon {
-        width: 24px;
-        height: 24px;
-        stroke: #000;
-    }
-}
-
-.habits-drawer-btn {
-    display: none !important;
-}
-
-@media (max-width: 1400px) {
-    .habits-drawer-btn {
-        position: fixed;
-        bottom: calc(env(safe-area-inset-bottom, 16px) + 80px);
-        right: 24px;
-        z-index: 101;
-        width: 48px;
-        height: 48px;
-        border-radius: 24px;
-        background: #ffffff;
-        border: none;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.1);
-        display: flex !important;
-        justify-content: center;
-        align-items: center;
-        cursor: pointer;
-        transition: transform 0.2s;
-    }
-
-    .habits-drawer-btn:active {
-        transform: scale(0.95);
-    }
-}
-
 @keyframes slideUp {
     from {
         transform: translateY(100%);
@@ -1852,7 +1310,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 /* Bottom Sheets for Mobile Modals */
-@media (max-width: 768px) {
+@container app (max-width: 768px) {
     .modal-overlay.drawer-mode-mobile,
     .modal-overlay.drawer-mode-tablet {
         align-items: flex-end !important; /* Push to bottom */
@@ -1914,7 +1372,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 /* Bottom Sheets for Tablet Modals */
-@media (min-width: 769px) and (max-width: 1399px) {
+@container app (min-width: 769px) and (max-width: 1179px) {
     .modal-overlay.drawer-mode-tablet {
         align-items: flex-end !important;
         padding: 0 !important;
@@ -1939,10 +1397,10 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     display: flex;
     align-items: center;
     gap: 8px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
     padding: 6px 16px;
     border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .myday-maker-top-row {
@@ -1954,39 +1412,15 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .myday-maker-divider {
     width: 1px;
     height: 12px;
-    background: rgba(255, 255, 255, 0.2);
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
     margin: 0 4px;
-}
-
-@media (max-width: 768px) {
-    .myday-maker-badge {
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-        border-radius: 12px;
-        padding: 6px 16px;
-    }
-
-    .myday-maker-divider {
-        display: none;
-    }
-
-    .myday-maker-days {
-        text-align: center;
-        line-height: 1.2;
-        padding-bottom: 2px;
-    }
-
-    .main-app-wrapper {
-        padding-bottom: env(safe-area-inset-bottom, 20px) !important;
-    }
 }
 
 .desktop-only-btn {
     display: flex;
 }
 
-@media (max-width: 1399px) {
+@container app (max-width: 1179px) {
     .desktop-only-btn {
         display: none !important;
     }
@@ -2000,230 +1434,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .item-card.scratched .item-title {
     text-decoration: line-through;
-}
-
-@media (max-width: 1399px) {
-    /* Hide native Center Tabs on mobile */
-    .myday-area .tabs {
-        display: none !important;
-    }
-
-    /* Right pane as a slide-over drawer on mobile */
-    .pane.right-pane {
-        position: fixed !important;
-        top: 0;
-        bottom: 0;
-        right: 0 !important;
-        transform: translateX(100%) !important;
-        width: 85% !important;
-        max-width: 400px !important;
-        z-index: 100 !important;
-        transition: transform 0.3s ease, visibility 0.3s !important;
-        background: var(--bg) !important;
-        border-left: 1px solid var(--panel-border);
-        box-shadow: -4px 0 16px rgba(0, 0, 0, 0.5) !important;
-        flex: none !important;
-        height: 100dvh !important;
-        overflow-y: auto !important;
-        overscroll-behavior-y: contain !important;
-        visibility: hidden !important;
-        pointer-events: none !important;
-        padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
-        box-sizing: border-box !important;
-    }
-
-    .mobile-drawer-overlay {
-        position: fixed !important;
-        inset: 0 !important;
-        background: rgba(0, 0, 0, 0.5) !important;
-        z-index: 99 !important;
-        touch-action: none !important;
-    }
-
-    .pane.right-pane.drawer-open {
-        transform: translateX(0) !important;
-        visibility: visible !important;
-        pointer-events: auto !important;
-    }
-}
-
-
-@media (max-width: 1399px) {
-    .mobile-only-flex {
-        display: flex !important;
-    }
-}
-
-.mobile-goals-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 8px;
-    align-content: flex-start;
-}
-
-
-.mobile-calendar-accordion-header {
-    display: none;
-}
-
-@media (max-width: 1399px) {
-    .layout:has(.main-content.mobile-tab-calendar),
-    .layout.mobile-layout-calendar {
-        height: 100dvh !important;
-        min-height: 100dvh !important;
-        max-height: 100dvh !important;
-        overflow: hidden !important;
-        box-sizing: border-box !important;
-        padding-top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
-        padding-right: calc(env(safe-area-inset-right, 0px) + 8px) !important;
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-        padding-left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
-    }
-
-    .main-app-wrapper:has(.main-content.mobile-tab-calendar),
-    .layout.mobile-layout-calendar .main-app-wrapper {
-        height: 100% !important;
-        overflow: hidden !important;
-        display: flex;
-        flex-direction: column;
-        min-height: 0 !important;
-    }
-
-
-    .main-content.mobile-tab-calendar {
-        display: flex !important;
-        flex-direction: column !important;
-        flex: 1 !important;
-        height: 100% !important;
-        overflow: hidden !important;
-        gap: 10px !important;
-    }
-
-    .mobile-calendar-accordion-header {
-        display: flex !important;
-        justify-content: space-between;
-        align-items: center;
-        padding: 12px 16px;
-        cursor: pointer;
-        background: var(--panel-bg);
-        border-bottom: 1px solid var(--panel-border);
-        user-select: none;
-        flex-shrink: 0;
-        transition: background 0.15s ease;
-    }
-
-    .mobile-calendar-accordion-header:active {
-        background: rgba(255, 255, 255, 0.05);
-    }
-
-    .mobile-calendar-date-badge {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--accent);
-        background: rgba(234, 179, 8, 0.15);
-        border: 1px solid rgba(234, 179, 8, 0.35);
-        padding: 3px 10px;
-        border-radius: 12px;
-        margin-left: 8px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 180px;
-        display: inline-flex;
-        align-items: center;
-    }
-
-    .main-content.mobile-tab-calendar .myday-area {
-        width: 100% !important;
-        max-width: none !important;
-        box-shadow: none !important;
-        border: 1px solid var(--panel-border) !important;
-        border-radius: 16px !important;
-        background: var(--panel-bg) !important;
-        display: flex !important;
-        flex-direction: column !important;
-        overflow: hidden !important;
-        margin-bottom: 0 !important;
-        transition: flex 0.2s ease;
-    }
-
-    .main-content.mobile-tab-calendar .myday-area.mobile-calendar-open {
-        flex: 1 1 0 !important;
-        min-height: 0 !important;
-        height: auto !important;
-    }
-
-    .main-content.mobile-tab-calendar .myday-area.mobile-calendar-collapsed {
-        flex: 0 0 auto !important;
-        height: auto !important;
-        min-height: 0 !important;
-    }
-
-    .main-content.mobile-tab-calendar .myday-area.mobile-calendar-collapsed .mid-pane-content {
-        display: none !important;
-    }
-
-    .main-content.mobile-tab-calendar .myday-area.mobile-calendar-collapsed .mobile-calendar-accordion-header {
-        border-bottom: none !important;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane {
-        position: static !important;
-        transform: none !important;
-        visibility: visible !important;
-        pointer-events: auto !important;
-        width: 100% !important;
-        max-width: none !important;
-        box-shadow: none !important;
-        border: 1px solid var(--panel-border) !important;
-        border-radius: 16px !important;
-        background: var(--panel-bg) !important;
-        display: flex !important;
-        flex-direction: column !important;
-        overflow: hidden !important;
-        z-index: 1 !important;
-        transition: flex 0.2s ease;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane .panel-header {
-        display: flex !important;
-        cursor: pointer !important;
-        padding: 12px 16px !important;
-        border-bottom: 1px solid var(--panel-border) !important;
-        background: var(--panel-bg) !important;
-        flex-shrink: 0 !important;
-        user-select: none !important;
-    }
-
-    .main-content.mobile-tab-calendar .mobile-calendar-accordion-header .mobile-accordion-toggle-btn,
-    .main-content.mobile-tab-calendar .right-pane .panel-header .mobile-accordion-toggle-btn,
-    .main-content.mobile-tab-calendar .mobile-calendar-accordion-header .accordion-icon,
-    .main-content.mobile-tab-calendar .right-pane .accordion-icon {
-        display: flex !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane:not(.mobile-collapsed) {
-        flex: 1 1 0 !important;
-        min-height: 0 !important;
-        height: auto !important;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane.mobile-collapsed {
-        flex: 0 0 auto !important;
-        height: auto !important;
-        min-height: 0 !important;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane.mobile-collapsed .panel-header {
-        border-bottom: none !important;
-    }
-
-    .main-content.mobile-tab-calendar .right-pane.mobile-collapsed > *:not(.panel-header) {
-        display: none !important;
-    }
 }
 
 .calendar-month-card {
@@ -2240,7 +1450,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     overflow: hidden;
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     .calendar-month-card {
         padding: 12px !important;
     }
@@ -2251,7 +1461,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     /* Override the mobile accordion "expand all" rules for the calendar tab so they can actually scroll! */
     .main-content.mobile-tab-calendar .mid-pane-content,
     .main-content.mobile-tab-calendar .mid-pane-content > div,
@@ -2289,7 +1499,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         position: sticky !important;
         top: -12px !important;
         z-index: 10 !important;
-        background: #1a1f25 !important;
+        background: var(--surface-2) !important;
         margin-left: -12px !important;
         margin-right: -12px !important;
         margin-top: -12px !important;
@@ -2331,14 +1541,14 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
-@media (max-width: 1400px) {
+@container app (max-width: 1179px) {
     /* Hide the Allocated Habits footer on the calendar tab to save space for the actual list */
     .main-content.mobile-tab-calendar .right-pane > div:last-child:not(.routine-pane-content) {
         display: none !important;
     }
 }
 
-@media (max-width: 768px) {
+@container app (max-width: 768px) {
     .plans-editor-wrapper.empty-state {
         display: none !important;
     }
@@ -2357,20 +1567,20 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .order-btn:not(:disabled):hover {
     color: var(--text-primary) !important;
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
     opacity: 1 !important;
 }
 
 .order-btn:not(:disabled):active {
     transform: scale(0.85);
-    background: rgba(255, 255, 255, 0.15) !important;
+    background: color-mix(in srgb, var(--ink) 15%, transparent) !important;
     color: var(--accent) !important;
 }
 
-@media (max-width: 768px) {
+@container app (max-width: 768px) {
     .order-btn {
         min-width: 24px !important;
-        min-height: 18px !important;
+        min-height: 24px !important;
         padding: 3px 4px !important;
     }
 }
@@ -2378,19 +1588,19 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 /* Milestone Fly-To Glow Pulse Animation */
 @keyframes milestoneFlyGlow {
     0% {
-        box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.9);
-        background: rgba(234, 179, 8, 0.28);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 90%, transparent);
+        background: color-mix(in srgb, var(--accent) 28%, transparent);
         border-color: var(--accent) !important;
         transform: scale(1.03);
     }
     40% {
-        box-shadow: 0 0 30px 10px rgba(234, 179, 8, 0.6);
-        background: rgba(234, 179, 8, 0.35);
+        box-shadow: 0 0 30px 10px color-mix(in srgb, var(--accent) 60%, transparent);
+        background: color-mix(in srgb, var(--accent) 35%, transparent);
         border-color: var(--accent) !important;
         transform: scale(1.03);
     }
     100% {
-        box-shadow: 0 0 0 0 rgba(234, 179, 8, 0);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
         background: transparent;
         transform: scale(1);
     }
@@ -2410,49 +1620,60 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .clickable-milestone-item:hover {
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
     transform: translateX(3px);
 }
 
 /* Counters 2-column Grid for PC, 1-column for Mobile */
 .counters-grid {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
     width: 100%;
 }
 
-@media (min-width: 900px) {
+@container app (min-width: 1180px) {
     .counters-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        column-gap: var(--s-5);
     }
 }
 
 .counter-card {
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid var(--panel-border);
-    border-radius: 14px;
-    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    transition: all 0.2s ease;
+    gap: var(--s-3);
+    min-width: 0;
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--hairline);
     position: relative;
 }
 
-.counter-card:hover {
-    border-color: rgba(255, 255, 255, 0.16);
+.counter-card.is-met .counter-summary {
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-.counter-card.is-met {
-    border-color: rgba(16, 185, 129, 0.45);
-    box-shadow: 0 0 14px rgba(16, 185, 129, 0.1);
+.counter-summary {
+    padding: 0;
 }
 
-.counter-card.is-met:hover {
-    border-color: rgba(16, 185, 129, 0.6);
-    box-shadow: 0 4px 20px rgba(16, 185, 129, 0.18);
+.counter-actions {
+    display: flex;
+    align-items: center;
+}
+
+.counter-actions .icon-btn {
+    color: var(--text-2);
+}
+
+.counter-actions .counter-action-more:last-child:hover {
+    color: var(--danger);
+}
+
+@container app (max-width: 1179px) {
+    .counter-card:not(.is-expanded) .counter-action-more {
+        display: none;
+    }
 }
 
 .counter-btn-row {
@@ -2463,25 +1684,26 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .counter-btn-row button.secondary {
-    background: rgba(255, 255, 255, 0.07);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
     border: 1px solid var(--panel-border);
-    color: #fff;
+    color: var(--text-strong);
     height: 38px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s ease;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .counter-btn-row button.secondary:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #fff;
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+    border-color: color-mix(in srgb, var(--ink) 25%, transparent);
+    color: var(--text-strong);
     transform: translateY(-1px);
 }
 
 .counter-btn-row button.secondary:active:not(:disabled) {
     transform: translateY(0);
 }
+
 
 

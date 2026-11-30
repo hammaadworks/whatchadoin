@@ -99,7 +99,7 @@ const CURRENT_MONTH = NOW.getMonth() + 1;
 const TODAY_STR = NOW.toISOString().slice(0, 10);
 const YEARS = Array.from({length: CURRENT_YEAR - CAREER_START_YEAR + 3}, (_, i) => CAREER_START_YEAR + i);
 const SOURCE_PRESETS = ["Startup", "Dividend", "Job", "Freelance", "Consulting", "Investment", "Product", "Broke / Nil", "Other"];
-const PALETTE = ["#C9A227", "#7FA87A", "#8AA9C9", "#C1665A", "#A78BC9", "#E5A84B", "#6FA3A0", "#D97706"];
+const PALETTE = ["var(--money)", "var(--accent)", "#8AA9C9", "var(--danger)", "#A78BC9", "#E5A84B", "#6FA3A0", "#D97706"];
 
 function monthKey(y: number, m: number) {
     return `${y}-${m}`;
@@ -177,7 +177,7 @@ export default function CoinsPane({
 
     // Accordion states: independent open/close
     const [openSections, setOpenSections] = useState({
-        form: true, overview: true, targets: true, ledger: true
+        form: false, overview: true, targets: true, ledger: true
     });
 
     const toggleSection = (key: keyof typeof openSections) => {
@@ -828,22 +828,22 @@ export default function CoinsPane({
         // 1. Positive Cash-Flow Streak (Zero-Resistant)
         if (stats.currentPositiveStreak > 0) {
             list.push({
-                icon: <Flame size={15} color="#7FA87A"/>,
+                icon: <Flame size={15} color="var(--accent)"/>,
                 tag: "CASH FLOW STREAK",
                 title: `Active ${stats.currentPositiveStreak}-Month Positive Earning Streak`,
                 desc: `Maintained continuous positive income (>${currencySymbol}0) for ${stats.currentPositiveStreak} consecutive month${stats.currentPositiveStreak === 1 ? "" : "s"} with zero dry spells. (All-time peak streak: ${stats.longestPositiveStreak} months).`,
-                color: "#7FA87A"
+                color: "var(--accent)"
             });
         } else {
             const latestItem = dynamicTimeline[dynamicTimeline.length - 1];
             const latestMonthKey = latestItem ? monthKey(latestItem.year, latestItem.month) : "";
             const isLatestZero = stats.zeroMonthSet.has(latestMonthKey);
             list.push({
-                icon: <Activity size={15} color="#F59E0B"/>,
+                icon: <Activity size={15} color="var(--money)"/>,
                 tag: "STREAK RESET",
                 title: isLatestZero ? "Documented Zero-Income Month" : "No Active Positive Earning Streak",
                 desc: isLatestZero ? `Latest period had documented ${currencySymbol}0 earnings. Your honesty preserves full ledger integrity at ${stats.coveragePct}% career coverage. Best all-time positive streak was ${stats.longestPositiveStreak} consecutive months.` : `The latest period had ${currencySymbol}0 or unlogged earnings. Your best all-time positive earning streak was ${stats.longestPositiveStreak} consecutive months.`,
-                color: "#F59E0B"
+                color: "var(--money)"
             });
         }
 
@@ -863,19 +863,19 @@ export default function CoinsPane({
             const diffPct = Math.round((stats.momentumRatio - 1) * 100);
             if (diffPct >= 10) {
                 list.push({
-                    icon: <TrendingUp size={15} color="#C9A227"/>,
+                    icon: <TrendingUp size={15} color="var(--money)"/>,
                     tag: "ACCELERATING",
                     title: `Recent Velocity: +${diffPct}% Above 12-Mo Baseline`,
                     desc: `Recent 3 months averaged ${formatCurrency(stats.momentum3MoAvg)}/mo, outpacing your 12-month trailing baseline of ${formatCurrency(stats.momentum12MoAvg)}/mo. Earning power is expanding.`,
-                    color: "#C9A227"
+                    color: "var(--money)"
                 });
             } else if (diffPct <= -10) {
                 list.push({
-                    icon: <TrendingDown size={15} color="#F59E0B"/>,
+                    icon: <TrendingDown size={15} color="var(--money)"/>,
                     tag: "DECELERATING",
                     title: `Recent Velocity: ${diffPct}% Below 12-Mo Baseline`,
                     desc: `Recent 3 months averaged ${formatCurrency(stats.momentum3MoAvg)}/mo vs your 12-month trailing baseline of ${formatCurrency(stats.momentum12MoAvg)}/mo. Cash generation has softened.`,
-                    color: "#F59E0B"
+                    color: "var(--money)"
                 });
             } else {
                 list.push({
@@ -892,11 +892,11 @@ export default function CoinsPane({
         if (stats.volatilityCV > 0) {
             if (stats.volatilityCV <= 15) {
                 list.push({
-                    icon: <ShieldCheck size={15} color="#7FA87A"/>,
+                    icon: <ShieldCheck size={15} color="var(--accent)"/>,
                     tag: "HIGH PREDICTABILITY",
                     title: `Low Volatility (CV: ${stats.volatilityCV}%)`,
                     desc: `Monthly earnings exhibit tight consistency (±${formatCurrency(stats.trailing12StdDev)}), making cash flow highly dependable for long-term planning.`,
-                    color: "#7FA87A"
+                    color: "var(--accent)"
                 });
             } else if (stats.volatilityCV <= 35) {
                 list.push({
@@ -908,11 +908,11 @@ export default function CoinsPane({
                 });
             } else {
                 list.push({
-                    icon: <ShieldAlert size={15} color="#F59E0B"/>,
+                    icon: <ShieldAlert size={15} color="var(--money)"/>,
                     tag: "HIGH CYCLICALITY",
                     title: `Lumpy / Cyclical Cash Flow (CV: ${stats.volatilityCV}%)`,
                     desc: `Earnings swing widely (±${formatCurrency(stats.trailing12StdDev)}) between peak (${formatCurrency(stats.highest.total)}) and baseline months. Keep a robust buffer.`,
-                    color: "#F59E0B"
+                    color: "var(--money)"
                 });
             }
         }
@@ -930,28 +930,28 @@ export default function CoinsPane({
 
             if (currentYearTotal >= annualTarget) {
                 list.push({
-                    icon: <CheckCircle2 size={15} color="#7FA87A"/>,
+                    icon: <CheckCircle2 size={15} color="var(--accent)"/>,
                     tag: "TARGET HIT",
                     title: `${CURRENT_YEAR} Annual Target Achieved!`,
                     desc: `Reached ${formatCurrency(annualTarget)} (${pctMet.toFixed(0)}% funded) with ${remainingMonths} month${remainingMonths === 1 ? "" : "s"} remaining!`,
-                    color: "#7FA87A"
+                    color: "var(--accent)"
                 });
             } else if (neededPerMo <= stats.momentum3MoAvg) {
                 list.push({
-                    icon: <Target size={15} color="#7FA87A"/>,
+                    icon: <Target size={15} color="var(--accent)"/>,
                     tag: "ON TRACK",
                     title: `Target Pacing: ${formatCurrency(neededPerMo)}/mo Needed`,
                     desc: `Your current velocity (${formatCurrency(stats.momentum3MoAvg)}/mo) comfortably covers the ${formatCurrency(neededPerMo)}/mo required to reach ${formatCurrency(annualTarget)}.`,
-                    color: "#7FA87A"
+                    color: "var(--accent)"
                 });
             } else {
                 const boost = Math.round(((neededPerMo - stats.momentum3MoAvg) / Math.max(1, stats.momentum3MoAvg)) * 100);
                 list.push({
-                    icon: <Target size={15} color="#F59E0B"/>,
+                    icon: <Target size={15} color="var(--money)"/>,
                     tag: "STRETCH TARGET",
                     title: `Requires +${boost}% Boost to ${formatCurrency(neededPerMo)}/mo`,
                     desc: `Need ${formatCurrency(neededPerMo)}/mo over the next ${remainingMonths} months to reach your ${formatCurrency(annualTarget)} annual goal (${formatCurrency(currentYearTotal)} earned so far).`,
-                    color: "#F59E0B"
+                    color: "var(--money)"
                 });
             }
         }
@@ -962,11 +962,11 @@ export default function CoinsPane({
             const secondary = stats.sourceBreakdown[1];
             if (topPct >= 70) {
                 list.push({
-                    icon: <AlertCircle size={15} color="#F59E0B"/>,
+                    icon: <AlertCircle size={15} color="var(--money)"/>,
                     tag: "CONCENTRATION RISK",
                     title: `${topPct.toFixed(0)}% Dependent on ${stats.topSource.name}`,
                     desc: `${formatCurrency(stats.topSource.value)} of ${formatCurrency(stats.total)} comes from a single source. Developing secondary streams like Freelance, Consulting, or Dividends mitigates downside risk.`,
-                    color: "#F59E0B"
+                    color: "var(--money)"
                 });
             } else {
                 list.push({
@@ -982,11 +982,11 @@ export default function CoinsPane({
         // 6. Earning Floor Power
         if (stats.lowestNonZero.total > 0 && stats.trailing12Mean > 0) {
             list.push({
-                icon: <Award size={15} color="#C9A227"/>,
+                icon: <Award size={15} color="var(--money)"/>,
                 tag: "EARNING FLOOR",
                 title: `Solid Baseline: ${formatCurrency(stats.lowestNonZero.total)} Minimum`,
                 desc: `Your non-zero monthly earnings have never dipped below ${formatCurrency(stats.lowestNonZero.total)}, establishing a dependable lower bound. Peak was ${formatCurrency(stats.highest.total)}.`,
-                color: "#C9A227"
+                color: "var(--money)"
             });
         }
 
@@ -1059,7 +1059,7 @@ export default function CoinsPane({
     }, [stats, coinsTargets, yearlyChartMode]);
 
     if (!loaded) {
-        return (<div style={{padding: 40, textAlign: "center", color: "#8A8F98"}} className="mono">
+        return (<div style={{padding: 40, textAlign: "center", color: "var(--text-secondary)"}} className="mono">
                 Loading Coins Ledger...
             </div>);
     }
@@ -1071,14 +1071,14 @@ export default function CoinsPane({
                     width: "56px",
                     height: "56px",
                     borderRadius: "50%",
-                    background: "rgba(201, 162, 39, 0.1)",
-                    border: "1px solid rgba(201, 162, 39, 0.3)",
+                    background: "color-mix(in srgb, var(--money) 10%, transparent)",
+                    border: "1px solid color-mix(in srgb, var(--money) 30%, transparent)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     margin: "0 auto 20px"
                 }}>
-                    <Lock size={26} color="#C9A227"/>
+                    <Lock size={26} color="var(--money)"/>
                 </div>
 
                 <div style={{fontSize: "18px", fontWeight: 600, color: "var(--text-primary)", marginBottom: "8px"}}>
@@ -1100,7 +1100,7 @@ export default function CoinsPane({
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "12px",
-                        background: "rgba(255, 255, 255, 0.05)",
+                        background: "color-mix(in srgb, var(--ink) 5%, transparent)",
                         border: "1px solid var(--panel-border)",
                         padding: "10px 18px",
                         borderRadius: "24px",
@@ -1145,15 +1145,15 @@ export default function CoinsPane({
 
     return (<div className="coins-pane" style={{padding: 0, flex: 1, overflowY: "auto", minHeight: 0, height: "100%"}}>
             {isPublicView && isRevealed && (<div style={{
-                    background: "rgba(234, 179, 8, 0.1)",
-                    borderBottom: "1px solid rgba(234, 179, 8, 0.3)",
+                    background: "color-mix(in srgb, var(--money) 10%, transparent)",
+                    borderBottom: "1px solid color-mix(in srgb, var(--money) 30%, transparent)",
                     padding: "10px 20px",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: "12px",
                     fontSize: "12.5px",
-                    color: "#EAB308",
+                    color: "var(--money)",
                     fontFamily: "var(--font-mono)"
                 }}>
                     <div style={{display: "flex", alignItems: "center", gap: "8px"}}>
@@ -1182,14 +1182,14 @@ export default function CoinsPane({
 
             <style>{`
                 .coins-pane { flex: 1; overflow-y: auto; min-height: 0; height: 100%; }
-                .coins-pane .row-btn { background: transparent; border: none; color: #8A8F98; padding: 6px; border-radius: 3px; display: flex; align-items: center; cursor: pointer; }
-                .coins-pane .row-btn:hover { color: #EDE7D9; background: #262C33; }
+                .coins-pane .row-btn { background: transparent; border: none; color: var(--text-secondary); padding: 6px; border-radius: 3px; display: flex; align-items: center; cursor: pointer; }
+                .coins-pane .row-btn:hover { color: var(--text-primary); background: #262C33; }
                 .coins-pane table { border-collapse: collapse; width: 100%; min-width: 460px; }
                 .coins-pane th, .coins-pane td { text-align: left; padding: 9px 10px; font-size: 13.5px; white-space: nowrap; }
                 .coins-pane td:nth-child(4) { white-space: normal; min-width: 140px; }
-                .coins-pane th { color: #8A8F98; font-weight: 500; font-size: 11.5px; letter-spacing: 0.03em; border-bottom: 1px solid #2A3038; }
-                .coins-pane tbody tr { border-bottom: 1px solid #1F252C; }
-                .coins-pane tbody tr:hover { background: #1A1F25; }
+                .coins-pane th { color: var(--text-secondary); font-weight: 500; font-size: 11.5px; letter-spacing: 0.03em; border-bottom: 1px solid var(--panel-border); }
+                .coins-pane tbody tr { border-bottom: 1px solid var(--surface-2); }
+                .coins-pane tbody tr:hover { background: var(--surface-2); }
                 .coins-pane input, .coins-pane select, .coins-pane textarea { width: 100%; box-sizing: border-box; min-width: 0; }
 
                 .page-header { padding: 24px 16px 20px; }
@@ -1216,8 +1216,8 @@ export default function CoinsPane({
                     gap: 12px;
                     align-items: center;
                     padding: 12px 14px;
-                    background: #1A1F25;
-                    border: 1px solid #2A3038;
+                    background: var(--surface-2);
+                    border: 1px solid var(--panel-border);
                     border-radius: 4px;
                     margin-bottom: 16px;
                     width: 100%;
@@ -1252,8 +1252,8 @@ export default function CoinsPane({
                     grid-template-columns: 1fr 1fr auto;
                     gap: 10px;
                     align-items: end;
-                    background: #14181C;
-                    border: 1px solid #2A3038;
+                    background: var(--surface-2);
+                    border: 1px solid var(--panel-border);
                     padding: 10px 12px;
                     border-radius: 4px;
                     box-sizing: border-box;
@@ -1336,7 +1336,7 @@ export default function CoinsPane({
                 /* Tabs scrollable on mobile */
                 .command-tabs-bar {
                     display: flex;
-                    border-bottom: 1px solid #2A3038;
+                    border-bottom: 1px solid var(--panel-border);
                     margin-bottom: 16px;
                     gap: 4px;
                     overflow-x: auto;
@@ -1353,15 +1353,15 @@ export default function CoinsPane({
                     justify-content: space-between;
                     align-items: center;
                     padding: 12px 14px;
-                    background: #1A1F25;
+                    background: var(--surface-2);
                     cursor: pointer;
                     user-select: none;
                     transition: background 0.15s ease;
                 }
 
                 .metrics-4-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px; width: 100%; box-sizing: border-box; }
-                .metrics-4-tile { background: #1A1F25; border: 1px solid #2A3038; padding: 14px 16px; border-radius: 4px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
-                .metrics-4-tile .tile-title { font-size: 10.5px; color: #8A8F98; letter-spacing: 0.05em; line-height: 1.25; min-width: 0; }
+                .metrics-4-tile { background: var(--surface-2); border: 1px solid var(--panel-border); padding: 14px 16px; border-radius: 4px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+                .metrics-4-tile .tile-title { font-size: 10.5px; color: var(--text-secondary); letter-spacing: 0.05em; line-height: 1.25; min-width: 0; }
                 .target-kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; box-sizing: border-box; }
                 .target-kpi-grid > div { min-width: 0; overflow: hidden; }
                 .charts-grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; width: 100%; box-sizing: border-box; }
@@ -1401,34 +1401,34 @@ export default function CoinsPane({
                     transition: all 0.15s ease;
                 }
                 .nav-pill.active {
-                    background: #2A3038;
-                    color: #EDE7D9;
+                    background: var(--panel-border);
+                    color: var(--text-primary);
                     font-weight: 600;
                 }
                 .nav-pill:not(.active) {
-                    color: #8A8F98;
+                    color: var(--text-secondary);
                 }
             `}</style>
 
             {/* Mobile Wallet Banner */}
-            {walletTotal !== undefined && onNavigateToMoneyGoals && (<div className="hide-on-desktop" style={{
-                    background: "#1A1F25",
-                    borderBottom: "1px solid #2A3038",
+            {walletTotal !== undefined && onNavigateToMoneyGoals && (<div className="hide-on-desktop coins-wallet-banner" style={{
+                    background: "var(--surface-2)",
+                    borderBottom: "1px solid var(--panel-border)",
                     padding: "12px 16px",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center"
                 }}>
                     <div style={{display: "flex", alignItems: "center", gap: 8}}>
-                        <Wallet size={16} color="#C9A227"/>
-                        <span style={{fontSize: 13, color: "#D8D2C4"}}>
-                            Wallet Goals: <strong style={{color: "#fff"}}>{formatCurrency(walletTotal)}</strong> remaining
+                        <Wallet size={16} color="var(--money)"/>
+                        <span style={{fontSize: 13, color: "var(--text-secondary)"}}>
+                            Wallet Goals: <strong style={{color: "var(--text-strong)"}}>{formatCurrency(walletTotal)}</strong> remaining
                         </span>
                     </div>
                     <button onClick={onNavigateToMoneyGoals} style={{
                         background: "transparent",
                         border: "none",
-                        color: "#C9A227",
+                        color: "var(--money)",
                         fontSize: 13,
                         display: "flex",
                         alignItems: "center",
@@ -1440,13 +1440,13 @@ export default function CoinsPane({
 
             {/* Dashboard Header & Controls */}
             <div className="page-header" style={{
-                background: "#14181C", borderBottom: "1px solid #2A3038", position: "relative"
+                background: "var(--surface-2)", borderBottom: "1px solid var(--panel-border)", position: "relative"
             }}>
                 <div className="header-row" style={{maxWidth: 1080, margin: "0 auto"}}>
                     <div>
                         <div className="mono" style={{
                             fontSize: 11,
-                            color: "#8A8F98",
+                            color: "var(--text-secondary)",
                             letterSpacing: "0.08em",
                             marginBottom: 6,
                             display: "flex",
@@ -1454,19 +1454,19 @@ export default function CoinsPane({
                             gap: 8
                         }}>
                             <span>{CAREER_START_YEAR} — {dynamicTimeline[dynamicTimeline.length - 1]?.year || CURRENT_YEAR}</span>
-                            {saveState === "saving" && <span style={{color: "#C9A227"}}>Saving...</span>}
-                            {saveState === "saved" && <span style={{color: "#7FA87A"}}>Saved</span>}
+                            {saveState === "saving" && <span style={{color: "var(--money)"}}>Saving...</span>}
+                            {saveState === "saved" && <span style={{color: "var(--accent)"}}>Saved</span>}
                         </div>
                         <h1 className="page-title" style={{
                             margin: 0,
                             fontFamily: "var(--font-serif)",
                             fontWeight: 400,
-                            color: "#EDE7D9",
+                            color: "var(--text-primary)",
                             lineHeight: 1.1
                         }}>
                             Coins Ledger & Analytics
                         </h1>
-                        <div style={{fontSize: 13, color: "#8A8F98", marginTop: 8}}>
+                        <div className="coins-explainer" style={{fontSize: 13, color: "var(--text-secondary)", marginTop: 8}}>
                             Live financial record of all career months worked, source distribution, and target pacing.
                         </div>
                     </div>
@@ -1474,9 +1474,9 @@ export default function CoinsPane({
                     <div className="header-actions" style={{display: "flex", flexDirection: "column", gap: 10}}>
                         <div className="toolbar-btns" style={{display: "flex", gap: 6}}>
                             <button onClick={() => setAllSections(true)} className="mono" style={{
-                                background: "#1A1F25",
-                                border: "1px solid #2A3038",
-                                color: "#8A8F98",
+                                background: "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
+                                color: "var(--text-secondary)",
                                 padding: "7px 10px",
                                 borderRadius: 3,
                                 fontSize: 11,
@@ -1485,9 +1485,9 @@ export default function CoinsPane({
                                 Expand all
                             </button>
                             <button onClick={() => setAllSections(false)} className="mono" style={{
-                                background: "#1A1F25",
-                                border: "1px solid #2A3038",
-                                color: "#8A8F98",
+                                background: "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
+                                color: "var(--text-secondary)",
                                 padding: "7px 10px",
                                 borderRadius: 3,
                                 fontSize: 11,
@@ -1499,9 +1499,9 @@ export default function CoinsPane({
                                 display: "flex",
                                 alignItems: "center",
                                 gap: 5,
-                                background: "#1A1F25",
-                                border: "1px solid #2A3038",
-                                color: "#8A8F98",
+                                background: "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
+                                color: "var(--text-secondary)",
                                 padding: "7px 10px",
                                 borderRadius: 3,
                                 fontSize: 11,
@@ -1522,22 +1522,22 @@ export default function CoinsPane({
                     id="coins-entry-form"
                     isOpen={openSections.form}
                     onToggle={() => toggleSection("form")}
-                    icon={<Plus size={16} color="#C9A227"/>}
+                    icon={<Plus size={16} color="var(--money)"/>}
                     title="LOG EARNINGS / NEW ENTRY"
-                    badge={<span className="mono tag-chip" style={{background: "#2A3038", color: "#8A8F98"}}>
+                    badge={<span className="mono tag-chip" style={{background: "var(--panel-border)", color: "var(--text-secondary)"}}>
                             {editingEntry ? "Editing Entry" : (mode === "monthly" ? "Monthly Income" : "Date Range")}
                         </span>}
                 >
                     <div className="form-header-row">
                         <div className="mono"
-                             style={{fontSize: 11.5, letterSpacing: "0.05em", color: "#8A8F98", fontWeight: 600}}>
+                             style={{fontSize: 11.5, letterSpacing: "0.05em", color: "var(--text-secondary)", fontWeight: 600}}>
                             {editingEntry ? "EDITING ENTRY" : "LOG MONTHLY EARNINGS"}
                         </div>
                         <div style={{display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap"}}>
                             {!editingEntry && (<div style={{
                                     display: "flex",
-                                    background: "#14181C",
-                                    border: "1px solid #2A3038",
+                                    background: "var(--surface-2)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 3,
                                     overflow: "hidden"
                                 }}>
@@ -1552,8 +1552,8 @@ export default function CoinsPane({
                                             border: "none",
                                             padding: "6px 14px",
                                             fontSize: 11.5,
-                                            background: mode === "monthly" ? "#2A3038" : "transparent",
-                                            color: mode === "monthly" ? "#EDE7D9" : "#8A8F98",
+                                            background: mode === "monthly" ? "var(--panel-border)" : "transparent",
+                                            color: mode === "monthly" ? "var(--text-primary)" : "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}
                                     >
@@ -1570,8 +1570,8 @@ export default function CoinsPane({
                                             border: "none",
                                             padding: "6px 14px",
                                             fontSize: 11.5,
-                                            background: mode === "range" ? "#2A3038" : "transparent",
-                                            color: mode === "range" ? "#EDE7D9" : "#8A8F98",
+                                            background: mode === "range" ? "var(--panel-border)" : "transparent",
+                                            color: mode === "range" ? "var(--text-primary)" : "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}
                                     >
@@ -1647,8 +1647,8 @@ export default function CoinsPane({
                                     style={{
                                         flex: 1,
                                         minWidth: 140,
-                                        background: "#C9A227",
-                                        color: "#14181C",
+                                        background: "var(--money)",
+                                        color: "var(--surface-2)",
                                         border: "none",
                                         padding: "10px 16px",
                                         borderRadius: 3,
@@ -1663,9 +1663,9 @@ export default function CoinsPane({
                                     type="button"
                                     onClick={() => setEditingEntry(null)}
                                     style={{
-                                        background: "#1A1F25",
-                                        border: "1px solid #2A3038",
-                                        color: "#8A8F98",
+                                        background: "var(--surface-2)",
+                                        border: "1px solid var(--panel-border)",
+                                        color: "var(--text-secondary)",
                                         padding: "10px 16px",
                                         borderRadius: 3,
                                         fontSize: 13,
@@ -1693,13 +1693,13 @@ export default function CoinsPane({
                                     </select>
                                 </div>
                                 <div className="month-picker-total">
-                                    <span className="mono" style={{fontSize: 12, color: "#8A8F98"}}>
+                                    <span className="mono" style={{fontSize: 12, color: "var(--text-secondary)"}}>
                                         Month Total:{" "}
-                                        <strong style={{color: "#C9A227", fontSize: 14}}>
+                                        <strong style={{color: "var(--money)", fontSize: 14}}>
                                             {formatCurrency(streamRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0))}
                                         </strong>
                                     </span>
-                                    <span className="mono" style={{fontSize: 11, color: "#8A8F98"}}>
+                                    <span className="mono" style={{fontSize: 11, color: "var(--text-secondary)"}}>
                                         across {streamRows.filter(s => parseFloat(s.amount) > 0).length} active
                                         stream{streamRows.filter(s => parseFloat(s.amount) > 0).length === 1 ? "" : "s"}
                                     </span>
@@ -1768,9 +1768,9 @@ export default function CoinsPane({
                                     onClick={() => addStreamRow()}
                                     className="mono"
                                     style={{
-                                        background: "#1F252C",
-                                        border: "1px dashed #2A3038",
-                                        color: "#EDE7D9",
+                                        background: "var(--surface-2)",
+                                        border: "1px dashed var(--panel-border)",
+                                        color: "var(--text-primary)",
                                         padding: "5px 10px",
                                         borderRadius: 3,
                                         fontSize: 11,
@@ -1787,9 +1787,9 @@ export default function CoinsPane({
                                     onClick={() => addStreamRow("Broke / Nil", "0")}
                                     className="mono"
                                     style={{
-                                        background: "#3A281E",
-                                        border: "1px solid #78350F",
-                                        color: "#F59E0B",
+                                        background: "var(--surface-2)",
+                                        border: "1px solid var(--money)",
+                                        color: "var(--money)",
                                         padding: "5px 10px",
                                         borderRadius: 3,
                                         fontSize: 11,
@@ -1799,37 +1799,37 @@ export default function CoinsPane({
                                         gap: 5,
                                         fontWeight: 600
                                     }}
-                                    title="Log honest zero earnings for this month (e.g. unemployed, broke, sabbatical, student)"
+                                    title="Log a month with no earnings (for example between jobs, studying or on a break)"
                                 >
-                                    + Log {currencySymbol}0 (Broke / Nil)
+                                    + Log a month with no earnings
                                 </button>
-                                <span className="mono" style={{fontSize: 11, color: "#5E6570", marginLeft: 4}}>Quick Add:</span>
+                                <span className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", marginLeft: 4}}>Quick Add:</span>
                                 {SOURCE_PRESETS.map(preset => (<button
                                         key={preset}
                                         type="button"
                                         onClick={() => addStreamRow(preset, preset === "Broke / Nil" ? "0" : undefined)}
                                         className="mono"
                                         style={{
-                                            background: preset === "Broke / Nil" ? "#2B1E17" : "#1A1F25",
-                                            border: preset === "Broke / Nil" ? "1px solid #78350F" : "1px solid #2A3038",
-                                            color: preset === "Broke / Nil" ? "#F59E0B" : "#D8D2C4",
+                                            background: "var(--surface-2)",
+                                            border: preset === "Broke / Nil" ? "1px solid var(--money)" : "1px solid var(--panel-border)",
+                                            color: preset === "Broke / Nil" ? "var(--money)" : "var(--text-secondary)",
                                             padding: "4px 8px",
                                             borderRadius: 3,
                                             fontSize: 11,
                                             cursor: "pointer"
                                         }}
                                     >
-                                        + {preset}
+                                        + {preset === "Broke / Nil" ? "No earnings" : preset}
                                     </button>))}
                             </div>
 
                             {error && (
-                                <div style={{color: "#C1665A", fontSize: 12.5, marginBottom: 12}} className="mono">
+                                <div style={{color: "var(--danger)", fontSize: 12.5, marginBottom: 12}} className="mono">
                                     {error}
                                 </div>)}
 
                             {successMsg && (
-                                <div style={{color: "#7FA87A", fontSize: 12.5, marginBottom: 12}} className="mono">
+                                <div style={{color: "var(--accent)", fontSize: 12.5, marginBottom: 12}} className="mono">
                                     {successMsg}
                                 </div>)}
 
@@ -1837,8 +1837,8 @@ export default function CoinsPane({
                                 type="submit"
                                 style={{
                                     width: "100%",
-                                    background: "#C9A227",
-                                    color: "#14181C",
+                                    background: "var(--money)",
+                                    color: "var(--surface-2)",
                                     border: "none",
                                     padding: "11px 16px",
                                     borderRadius: 3,
@@ -1927,19 +1927,19 @@ export default function CoinsPane({
                                 />
                             </div>
                             {error && (
-                                <div style={{color: "#C1665A", fontSize: 12.5, marginBottom: 10}} className="mono">
+                                <div style={{color: "var(--danger)", fontSize: 12.5, marginBottom: 10}} className="mono">
                                     {error}
                                 </div>)}
                             {successMsg && (
-                                <div style={{color: "#7FA87A", fontSize: 12.5, marginBottom: 10}} className="mono">
+                                <div style={{color: "var(--accent)", fontSize: 12.5, marginBottom: 10}} className="mono">
                                     {successMsg}
                                 </div>)}
                             <button
                                 type="submit"
                                 style={{
                                     width: "100%",
-                                    background: "#C9A227",
-                                    color: "#14181C",
+                                    background: "var(--money)",
+                                    color: "var(--surface-2)",
                                     border: "none",
                                     padding: "11px 16px",
                                     borderRadius: 3,
@@ -1959,9 +1959,9 @@ export default function CoinsPane({
                     id="coins-overview-insights"
                     isOpen={openSections.overview}
                     onToggle={() => toggleSection("overview")}
-                    icon={<BarChart3 size={16} color="#C9A227"/>}
+                    icon={<BarChart3 size={16} color="var(--money)"/>}
                     title="OVERVIEW METRICS, INSIGHTS & REVENUE MIX"
-                    badge={<span className="mono tag-chip" style={{background: "#2A3038", color: "#C9A227"}}>
+                    badge={<span className="mono tag-chip" style={{background: "var(--panel-border)", color: "var(--money)"}}>
                             {formatCurrency(stats?.total || 0)} lifetime • {formatCurrency(stats?.avgPerCareerMonth || 0)}/mo
                         </span>}
                 >
@@ -1979,15 +1979,15 @@ export default function CoinsPane({
                                     <span className="mono tile-title">
                                         TOTAL EARNED
                                     </span>
-                                    <Wallet size={14} color="#C9A227" style={{flexShrink: 0}}/>
+                                    <Wallet size={14} color="var(--money)" style={{flexShrink: 0}}/>
                                 </div>
-                                <div className="mono" style={{fontSize: "clamp(17px, 2.2vw, 22px)", fontWeight: 700, color: "#EDE7D9", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
+                                <div className="mono" style={{fontSize: "clamp(13px, 4.2vw, 22px)", fontWeight: 700, color: "var(--text-primary)", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
                                     {formatCurrency(stats?.total || 0)}
                                 </div>
                             </div>
-                            <div className="mono" style={{fontSize: 11, color: "#5E6570", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
+                            <div className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
                                 {stats?.positiveMonthsLogged || 0} active earning months
-                                {stats && stats.zeroMonthsLogged > 0 ? ` • ${stats.zeroMonthsLogged} broke / ${currencySymbol}0` : ""}
+                                {stats && stats.zeroMonthsLogged > 0 ? ` • ${stats.zeroMonthsLogged} with no earnings` : ""}
                             </div>
                         </div>
 
@@ -2003,14 +2003,14 @@ export default function CoinsPane({
                                     <span className="mono tile-title">
                                         AVG / MO (CAREER)
                                     </span>
-                                    <TrendingUp size={14} color="#7FA87A" style={{flexShrink: 0}}/>
+                                    <TrendingUp size={14} color="var(--accent)" style={{flexShrink: 0}}/>
                                 </div>
-                                <div className="mono" style={{fontSize: "clamp(17px, 2.2vw, 22px)", fontWeight: 700, color: "#7FA87A", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
+                                <div className="mono" style={{fontSize: "clamp(13px, 4.2vw, 22px)", fontWeight: 700, color: "var(--accent)", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
                                     {formatCurrency(stats?.avgPerCareerMonth || 0)}<span
                                     style={{fontSize: 12, fontWeight: 400}}>/mo</span>
                                 </div>
                             </div>
-                            <div className="mono" style={{fontSize: 11, color: "#5E6570", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
+                            <div className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
                                 across all {stats?.careerMonths || 0} career mos (unlogged & {currencySymbol}0 count as {currencySymbol}0)
                             </div>
                         </div>
@@ -2029,11 +2029,11 @@ export default function CoinsPane({
                                     </span>
                                     <Award size={14} color="#8AA9C9" style={{flexShrink: 0}}/>
                                 </div>
-                                <div className="mono" style={{fontSize: "clamp(17px, 2.2vw, 22px)", fontWeight: 700, color: "#EDE7D9", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
+                                <div className="mono" style={{fontSize: "clamp(13px, 4.2vw, 22px)", fontWeight: 700, color: "var(--text-primary)", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
                                     {formatCurrency(stats?.highest.total || 0)}
                                 </div>
                             </div>
-                            <div className="mono" style={{fontSize: 11, color: "#5E6570", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
+                            <div className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", marginTop: 6, overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
                                 {stats && stats.highest.total > 0 ? `${MONTHS[stats.highest.month - 1]} ${stats.highest.year} (peak record)` : "—"}
                             </div>
                         </div>
@@ -2052,8 +2052,8 @@ export default function CoinsPane({
                                     </span>
                                     <Calendar size={14} color="#C99A5B" style={{flexShrink: 0}}/>
                                 </div>
-                                <div className="mono" style={{fontSize: "clamp(17px, 2.2vw, 22px)", fontWeight: 700, color: "#EDE7D9", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
-                                    {missingMonthsCount} <span style={{fontSize: 12, fontWeight: 400, color: "#8A8F98"}}>mos unlogged</span>
+                                <div className="mono" style={{fontSize: "clamp(13px, 4.2vw, 22px)", fontWeight: 700, color: "var(--text-primary)", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.2}}>
+                                    {missingMonthsCount} <span style={{fontSize: 12, fontWeight: 400, color: "var(--text-secondary)"}}>mos unlogged</span>
                                 </div>
                             </div>
                             <div style={{
@@ -2064,7 +2064,7 @@ export default function CoinsPane({
                                 flexWrap: "wrap",
                                 gap: "4px 8px"
                             }}>
-                                <span className="mono" style={{fontSize: 11, color: "#5E6570", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
+                                <span className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", overflowWrap: "break-word", wordBreak: "break-word", lineHeight: 1.3}}>
                                     {stats?.coveragePct || 0}% coverage ({stats?.monthsLogged || 0} of {stats?.careerMonths || 0} mos)
                                 </span>
                                 {missingMonthsCount > 0 && (<button
@@ -2081,7 +2081,7 @@ export default function CoinsPane({
                                         style={{
                                             background: "none",
                                             border: "none",
-                                            color: "#C9A227",
+                                            color: "var(--money)",
                                             fontSize: 11,
                                             cursor: "pointer",
                                             padding: 0,
@@ -2100,16 +2100,16 @@ export default function CoinsPane({
                         <div className="mono" style={{
                             fontSize: 11,
                             letterSpacing: "0.06em",
-                            color: "#8A8F98",
+                            color: "var(--text-secondary)",
                             marginBottom: 12,
                             display: "flex",
                             alignItems: "center",
                             gap: 6
                         }}>
-                            <Lightbulb size={13} color="#C9A227"/> EXECUTIVE FINANCIAL SIGNALS ({smartInsights.length})
+                            <Lightbulb size={13} color="var(--money)"/> EXECUTIVE FINANCIAL SIGNALS ({smartInsights.length})
                         </div>
 
-                        {smartInsights.length === 0 ? (<div style={{color: "#5E6570", fontSize: 13, padding: "12px 0"}}>
+                        {smartInsights.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
                                 Log your monthly earnings above to generate automated financial insights.
                             </div>) : (<div style={{
                                 display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12
@@ -2117,8 +2117,8 @@ export default function CoinsPane({
                                 {smartInsights.map((insight, idx) => (<div
                                         key={idx}
                                         style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
                                             borderLeft: `3px solid ${insight.color}`,
                                             borderRadius: 4,
                                             padding: "12px 14px"
@@ -2127,15 +2127,15 @@ export default function CoinsPane({
                                         <div style={{display: "flex", alignItems: "center", gap: 8, marginBottom: 5}}>
                                             {insight.icon}
                                             <span className="mono tag-chip" style={{
-                                                background: `${insight.color}22`, color: insight.color
+                                                background: `${insight.color}22`, color: 'var(--text-strong)', border: `1px solid ${insight.color}`
                                             }}>
                                                 {insight.tag}
                                             </span>
-                                            <span style={{fontSize: 13, fontWeight: 600, color: "#EDE7D9"}}>
+                                            <span style={{fontSize: 13, fontWeight: 600, color: "var(--text-primary)"}}>
                                                 {insight.title}
                                             </span>
                                         </div>
-                                        <div style={{fontSize: 12.5, color: "#8A8F98", lineHeight: 1.5}}>
+                                        <div style={{fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5}}>
                                             {insight.desc}
                                         </div>
                                     </div>))}
@@ -2144,7 +2144,7 @@ export default function CoinsPane({
 
                     {/* INTERWEAVED CHARTS: SOURCE PIE & ANNUAL SOURCE MIX */}
                     {stats && stats.sourceBreakdown.length > 0 && (<div style={{
-                            background: "#1A1F25", border: "1px solid #2A3038", borderRadius: 4, padding: "16px 20px"
+                            background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 4, padding: "16px 20px"
                         }}>
                             <div style={{
                                 display: "flex",
@@ -2155,17 +2155,17 @@ export default function CoinsPane({
                                 gap: 8
                             }}>
                                 <div style={{display: "flex", alignItems: "center", gap: 8}}>
-                                    <PieIcon size={15} color="#C9A227"/>
+                                    <PieIcon size={15} color="var(--money)"/>
                                     <span className="mono" style={{
                                         fontSize: 11.5,
                                         letterSpacing: "0.06em",
-                                        color: "#EDE7D9",
+                                        color: "var(--text-primary)",
                                         fontWeight: 700
                                     }}>
                                         INCOME STREAM DISTRIBUTION & ARCHITECTURE
                                     </span>
                                 </div>
-                                <span className="mono" style={{fontSize: 11, color: "#8A8F98"}}>
+                                <span className="mono" style={{fontSize: 11, color: "var(--text-secondary)"}}>
                                     {stats.allSources.length} distinct income stream{stats.allSources.length === 1 ? "" : "s"}
                                 </span>
                             </div>
@@ -2173,12 +2173,12 @@ export default function CoinsPane({
                             <div className="charts-grid-2">
                                 {/* Donut Breakdown */}
                                 <div style={{
-                                    background: "#14181C",
-                                    border: "1px solid #2A3038",
+                                    background: "var(--surface-2)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 4,
                                     padding: 14
                                 }}>
-                                    <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                                    <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                         LIFETIME REVENUE BREAKDOWN
                                     </div>
                                     <ResponsiveContainer width="100%" height={220}>
@@ -2198,8 +2198,8 @@ export default function CoinsPane({
                                             </Pie>
                                             <Tooltip
                                                 contentStyle={{
-                                                    background: "#1A1F25",
-                                                    border: "1px solid #2A3038",
+                                                    background: "var(--surface-2)",
+                                                    border: "1px solid var(--panel-border)",
                                                     borderRadius: 4,
                                                     fontSize: 11.5
                                                 }}
@@ -2226,31 +2226,31 @@ export default function CoinsPane({
                                                     borderRadius: 2,
                                                     background: PALETTE[i % PALETTE.length]
                                                 }}></span>
-                                                <span style={{color: "#8A8F98"}}>{s.name} ({s.pct.toFixed(0)}%)</span>
+                                                <span style={{color: "var(--text-secondary)"}}>{s.name} ({s.pct.toFixed(0)}%)</span>
                                             </div>))}
                                     </div>
                                 </div>
 
                                 {/* Stacked Bar Chart by Year */}
                                 <div style={{
-                                    background: "#14181C",
-                                    border: "1px solid #2A3038",
+                                    background: "var(--surface-2)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 4,
                                     padding: 14
                                 }}>
-                                    <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                                    <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                         SOURCE EVOLUTION BY YEAR
                                     </div>
                                     <ResponsiveContainer width="100%" height={220}>
                                         <BarChart data={stats.stackedByYear}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#1F252C" vertical={false}/>
-                                            <XAxis dataKey="year" stroke="#5E6570" tick={{fontSize: 10}}/>
-                                            <YAxis stroke="#5E6570" tick={{fontSize: 10}}
+                                            <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" vertical={false}/>
+                                            <XAxis dataKey="year" stroke="var(--text-tertiary)" tick={{fontSize: 10}}/>
+                                            <YAxis stroke="var(--text-tertiary)" tick={{fontSize: 10}}
                                                    tickFormatter={v => `${Math.round(v / 1000)}k`}/>
                                             <Tooltip
                                                 contentStyle={{
-                                                    background: "#1A1F25",
-                                                    border: "1px solid #2A3038",
+                                                    background: "var(--surface-2)",
+                                                    border: "1px solid var(--panel-border)",
                                                     borderRadius: 4,
                                                     fontSize: 11.5
                                                 }}
@@ -2280,7 +2280,7 @@ export default function CoinsPane({
                                                     borderRadius: 2,
                                                     background: PALETTE[i % PALETTE.length]
                                                 }}></span>
-                                                <span style={{color: "#8A8F98"}}>{source}</span>
+                                                <span style={{color: "var(--text-secondary)"}}>{source}</span>
                                             </div>))}
                                     </div>
                                 </div>
@@ -2293,11 +2293,11 @@ export default function CoinsPane({
                     id="coins-targets-command"
                     isOpen={openSections.targets}
                     onToggle={() => toggleSection("targets")}
-                    icon={<Target size={16} color="#7FA87A"/>}
+                    icon={<Target size={16} color="var(--accent)"/>}
                     title="TARGETS & GOALS COMMAND CENTER"
                     badge={<span className="mono tag-chip" style={{
-                        background: currentYearPctMet >= 100 ? "#7FA87A22" : "#2A3038",
-                        color: currentYearPctMet >= 100 ? "#7FA87A" : "#8A8F98"
+                        background: currentYearPctMet >= 100 ? "#7FA87A22" : "var(--panel-border)",
+                        color: currentYearPctMet >= 100 ? "var(--accent)" : "var(--text-secondary)"
                     }}>
                             {currentYearTargetMonthly > 0 ? `${CURRENT_YEAR}: ${formatCurrency(currentYearTargetMonthly)}/mo (${currentYearPctMet.toFixed(0)}% met)` : `Set ${CURRENT_YEAR} Target`}
                         </span>}
@@ -2331,8 +2331,8 @@ export default function CoinsPane({
                     {targetActiveTab === "yearly" && (<div>
                             {/* Current Year Target Hero Card */}
                             <div style={{
-                                background: "#1A1F25",
-                                border: "1px solid #2A3038",
+                                background: "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
                                 borderRadius: 4,
                                 padding: "16px 18px",
                                 marginBottom: 18
@@ -2346,12 +2346,12 @@ export default function CoinsPane({
                                     gap: 10
                                 }}>
                                     <div>
-                                        <span style={{fontSize: 14, fontWeight: 700, color: "#EDE7D9"}}>
+                                        <span style={{fontSize: 14, fontWeight: 700, color: "var(--text-primary)"}}>
                                             {CURRENT_YEAR} ANNUAL TARGET
                                         </span>
                                         {currentYearTargetMonthly > 0 && (<span className="mono" style={{
                                                 fontSize: 12,
-                                                color: "#8A8F98",
+                                                color: "var(--text-secondary)",
                                                 marginLeft: 8
                                             }}>
                                                 ({formatCurrency(currentYearTargetMonthly)}/mo &times; 12 = {formatCurrency(currentYearTargetAnnual)})
@@ -2359,7 +2359,7 @@ export default function CoinsPane({
                                     </div>
                                     <div style={{display: "flex", alignItems: "center", gap: 8}}>
                                         <span className="mono"
-                                              style={{fontSize: 11, color: "#8A8F98"}}>Target / mo:</span>
+                                              style={{fontSize: 11, color: "var(--text-secondary)"}}>Target / mo:</span>
                                         <div style={{display: "flex", alignItems: "center", width: 140}}>
                                             <input
                                                 type="number"
@@ -2385,10 +2385,10 @@ export default function CoinsPane({
                                                 fontSize: 11.5,
                                                 marginBottom: 5
                                             }} className="mono">
-                                                <span style={{color: "#8A8F98"}}>Earned so far: <strong
-                                                    style={{color: "#EDE7D9"}}>{formatCurrency(currentYearEarned)}</strong></span>
+                                                <span style={{color: "var(--text-secondary)"}}>Earned so far: <strong
+                                                    style={{color: "var(--text-primary)"}}>{formatCurrency(currentYearEarned)}</strong></span>
                                                 <span style={{
-                                                    color: currentYearPctMet >= 100 ? "#7FA87A" : "#C9A227",
+                                                    color: currentYearPctMet >= 100 ? "var(--accent)" : "var(--money)",
                                                     fontWeight: 600
                                                 }}>
                                                     {currentYearPctMet.toFixed(1)}% of {formatCurrency(currentYearTargetAnnual)}
@@ -2396,74 +2396,74 @@ export default function CoinsPane({
                                             </div>
                                             <div style={{
                                                 height: 7,
-                                                background: "#14181C",
+                                                background: "var(--surface-2)",
                                                 borderRadius: 3,
                                                 overflow: "hidden"
                                             }}>
                                                 <div style={{
                                                     width: `${Math.min(100, currentYearPctMet)}%`,
                                                     height: "100%",
-                                                    background: currentYearPctMet >= 100 ? "#7FA87A" : "#C9A227",
+                                                    background: currentYearPctMet >= 100 ? "var(--accent)" : "var(--money)",
                                                     transition: "width 0.3s ease"
                                                 }}/>
                                             </div>
                                         </div>
 
                                         <div className="target-kpi-grid">
-                                            <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
+                                            <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
                                                 <div className="mono"
-                                                     style={{fontSize: 10, color: "#8A8F98"}}>RUN-RATE
+                                                     style={{fontSize: 10, color: "var(--text-secondary)"}}>RUN-RATE
                                                 </div>
                                                 <div className="mono" style={{
                                                     fontSize: 14,
                                                     fontWeight: 600,
-                                                    color: "#EDE7D9",
+                                                    color: "var(--text-primary)",
                                                     marginTop: 2
                                                 }}>
                                                     {formatCurrency(Math.round(currentYearEarned / Math.max(1, CURRENT_MONTH)))}/mo
                                                 </div>
                                             </div>
-                                            <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                                <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>TARGET
+                                            <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                                <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>TARGET
                                                     NEEDED
                                                 </div>
                                                 <div className="mono" style={{
                                                     fontSize: 14,
                                                     fontWeight: 600,
-                                                    color: "#C9A227",
+                                                    color: "var(--money)",
                                                     marginTop: 2
                                                 }}>
                                                     {formatCurrency(currentYearTargetMonthly)}/mo
                                                 </div>
                                             </div>
-                                            <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                                <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>REMAINING
+                                            <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                                <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>REMAINING
                                                     PACE
                                                 </div>
                                                 <div className="mono" style={{
                                                     fontSize: 14,
                                                     fontWeight: 600,
-                                                    color: currentYearEarned >= currentYearTargetAnnual ? "#7FA87A" : "#F59E0B",
+                                                    color: currentYearEarned >= currentYearTargetAnnual ? "var(--accent)" : "var(--money)",
                                                     marginTop: 2
                                                 }}>
                                                     {currentYearEarned >= currentYearTargetAnnual ? "Target Achieved!" : formatCurrency(Math.round((currentYearTargetAnnual - currentYearEarned) / Math.max(1, 12 - CURRENT_MONTH))) + "/mo"}
                                                 </div>
                                             </div>
-                                            <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                                <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>YEAR-END
+                                            <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                                <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>YEAR-END
                                                     PROJECTED
                                                 </div>
                                                 <div className="mono" style={{
                                                     fontSize: 14,
                                                     fontWeight: 600,
-                                                    color: "#EDE7D9",
+                                                    color: "var(--text-primary)",
                                                     marginTop: 2
                                                 }}>
                                                     {formatCurrency(Math.round((currentYearEarned / Math.max(1, CURRENT_MONTH)) * 12))}
                                                 </div>
                                             </div>
                                         </div>
-                                    </>) : (<div style={{color: "#8A8F98", fontSize: 12.5}}>
+                                    </>) : (<div style={{color: "var(--text-secondary)", fontSize: 12.5}}>
                                         Set a monthly target for {CURRENT_YEAR} above to track your annual progress bar
                                         and monthly pacing.
                                     </div>)}
@@ -2477,7 +2477,7 @@ export default function CoinsPane({
                                     style={{
                                         background: "transparent",
                                         border: "none",
-                                        color: "#C9A227",
+                                        color: "var(--money)",
                                         fontSize: 12,
                                         cursor: "pointer",
                                         display: "flex",
@@ -2495,8 +2495,8 @@ export default function CoinsPane({
                                         gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))",
                                         gap: 10,
                                         marginTop: 12,
-                                        background: "#1A1F25",
-                                        border: "1px solid #2A3038",
+                                        background: "var(--surface-2)",
+                                        border: "1px solid var(--panel-border)",
                                         borderRadius: 4,
                                         padding: 14
                                     }}>
@@ -2508,7 +2508,7 @@ export default function CoinsPane({
                                             }}>
                                                 <span className="mono" style={{
                                                     fontSize: 12,
-                                                    color: y === CURRENT_YEAR ? "#C9A227" : "#8A8F98"
+                                                    color: y === CURRENT_YEAR ? "var(--money)" : "var(--text-secondary)"
                                                 }}>
                                                     {y}:
                                                 </span>
@@ -2531,8 +2531,8 @@ export default function CoinsPane({
 
                     {/* TAB 2: WALLET GOALS FUNDING CALCULATOR (MULTISELECT, EDITABLE TARGET & DEADLINE, ZERO PAST RATE ACCOUNT) */}
                     {targetActiveTab === "wallet" && (<div style={{
-                            background: "#1A1F25",
-                            border: "1px solid #2A3038",
+                            background: "var(--surface-2)",
+                            border: "1px solid var(--panel-border)",
                             borderRadius: 4,
                             padding: "16px 18px",
                             marginBottom: 18
@@ -2546,8 +2546,8 @@ export default function CoinsPane({
                                 gap: 10
                             }}>
                                 <div style={{display: "flex", alignItems: "center", gap: 8}}>
-                                    <Wallet size={16} color="#C9A227"/>
-                                    <span style={{fontSize: 14, fontWeight: 700, color: "#EDE7D9"}}>
+                                    <Wallet size={16} color="var(--money)"/>
+                                    <span style={{fontSize: 14, fontWeight: 700, color: "var(--text-primary)"}}>
                                         WALLET GOALS FUNDING CALCULATOR
                                     </span>
                                 </div>
@@ -2556,16 +2556,16 @@ export default function CoinsPane({
                                         type="button"
                                         onClick={() => setSelectedGoalIds(new Set(pendingWalletGoals.map(g => g.id)))}
                                         className="mono row-btn"
-                                        style={{fontSize: 11, color: "#C9A227"}}
+                                        style={{fontSize: 11, color: "var(--money)"}}
                                     >
                                         Select All
                                     </button>
-                                    <span style={{color: "#2A3038"}}>•</span>
+                                    <span style={{color: "var(--panel-border)"}}>•</span>
                                     <button
                                         type="button"
                                         onClick={() => setSelectedGoalIds(new Set())}
                                         className="mono row-btn"
-                                        style={{fontSize: 11, color: "#8A8F98"}}
+                                        style={{fontSize: 11, color: "var(--text-secondary)"}}
                                     >
                                         Clear All
                                     </button>
@@ -2574,16 +2574,16 @@ export default function CoinsPane({
 
                             {/* Goal Multiselect Checklist */}
                             <div style={{
-                                background: "#14181C",
-                                border: "1px solid #2A3038",
+                                background: "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
                                 borderRadius: 4,
                                 padding: "12px 14px",
                                 marginBottom: 16
                             }}>
-                                <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                                <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                     GOAL SCOPE ({selectedGoalIds.size} of {pendingWalletGoals.length} selected):
                                 </div>
-                                {pendingWalletGoals.length === 0 ? (<div style={{color: "#5E6570", fontSize: 12.5}}>
+                                {pendingWalletGoals.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 12.5}}>
                                         No pending wallet goals found. You can enter a custom target amount below.
                                     </div>) : (<div style={{display: "flex", flexWrap: "wrap", gap: 8}}>
                                         {pendingWalletGoals.map((g: any) => {
@@ -2596,8 +2596,8 @@ export default function CoinsPane({
                                                         gap: 8,
                                                         padding: "6px 12px",
                                                         borderRadius: 3,
-                                                        background: isSelected ? "#1F252C" : "transparent",
-                                                        border: `1px solid ${isSelected ? "#C9A227" : "#2A3038"}`,
+                                                        background: isSelected ? "var(--surface-2)" : "transparent",
+                                                        border: `1px solid ${isSelected ? "var(--money)" : "var(--panel-border)"}`,
                                                         cursor: "pointer",
                                                         userSelect: "none"
                                                     }}
@@ -2616,14 +2616,14 @@ export default function CoinsPane({
                                                     />
                                                     <span style={{
                                                         fontSize: 12.5,
-                                                        color: isSelected ? "#EDE7D9" : "#8A8F98",
+                                                        color: isSelected ? "var(--text-primary)" : "var(--text-secondary)",
                                                         fontWeight: isSelected ? 600 : 400
                                                     }}>
                                                         {g.name || g.text || "Goal"}
                                                     </span>
                                                     <span className="mono" style={{
                                                         fontSize: 11.5,
-                                                        color: isSelected ? "#C9A227" : "#5E6570",
+                                                        color: isSelected ? "var(--money)" : "var(--text-tertiary)",
                                                         fontWeight: 600
                                                     }}>
                                                         {formatCurrency(Number(g.cost || 0))}
@@ -2641,8 +2641,8 @@ export default function CoinsPane({
                                 marginBottom: 16
                             }}>
                                 <div style={{
-                                    background: "#14181C",
-                                    border: "1px solid #2A3038",
+                                    background: "var(--surface-2)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 4,
                                     padding: "12px 14px"
                                 }}>
@@ -2660,7 +2660,7 @@ export default function CoinsPane({
                                                 style={{
                                                     background: "none",
                                                     border: "none",
-                                                    color: "#C9A227",
+                                                    color: "var(--money)",
                                                     fontSize: 10.5,
                                                     cursor: "pointer",
                                                     padding: 0
@@ -2676,16 +2676,16 @@ export default function CoinsPane({
                                         placeholder="0"
                                         value={customTargetAmount !== "" ? customTargetAmount : (selectedGoalsSum > 0 ? selectedGoalsSum : "")}
                                         onChange={e => setCustomTargetAmount(e.target.value)}
-                                        style={{fontSize: 14, fontWeight: 700, color: "#C9A227"}}
+                                        style={{fontSize: 14, fontWeight: 700, color: "var(--money)"}}
                                     />
-                                    <div className="mono" style={{fontSize: 10.5, color: "#5E6570", marginTop: 5}}>
+                                    <div className="mono" style={{fontSize: 10.5, color: "var(--text-tertiary)", marginTop: 5}}>
                                         Selected goals sum: {formatCurrency(selectedGoalsSum)}
                                     </div>
                                 </div>
 
                                 <div style={{
-                                    background: "#14181C",
-                                    border: "1px solid #2A3038",
+                                    background: "var(--surface-2)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 4,
                                     padding: "12px 14px"
                                 }}>
@@ -2696,7 +2696,7 @@ export default function CoinsPane({
                                         marginBottom: 6
                                     }}>
                                         <Label>Target Deadline — Directly Editable</Label>
-                                        <span className="mono" style={{fontSize: 10.5, color: "#8A8F98"}}>
+                                        <span className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)"}}>
                                             {walletFundingCalc.daysRemaining} days from today
                                         </span>
                                     </div>
@@ -2705,46 +2705,46 @@ export default function CoinsPane({
                                         value={targetDeadline}
                                         min={TODAY_STR}
                                         onChange={e => setTargetDeadline(e.target.value)}
-                                        style={{fontSize: 12.5, color: "#EDE7D9"}}
+                                        style={{fontSize: 12.5, color: "var(--text-primary)"}}
                                     />
                                     {/* Quick Deadline Pills */}
                                     <div style={{display: "flex", gap: 5, marginTop: 7, flexWrap: "wrap"}}>
                                         <button type="button" onClick={() => setTargetDeadline(addMonthsToToday(3))}
                                                 className="mono tag-chip" style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
-                                            color: "#8A8F98",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
+                                            color: "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}>+3 Mo
                                         </button>
                                         <button type="button" onClick={() => setTargetDeadline(addMonthsToToday(6))}
                                                 className="mono tag-chip" style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
-                                            color: "#8A8F98",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
+                                            color: "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}>+6 Mo
                                         </button>
                                         <button type="button" onClick={() => setTargetDeadline(`${CURRENT_YEAR}-12-31`)}
                                                 className="mono tag-chip" style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
-                                            color: "#8A8F98",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
+                                            color: "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}>End of {CURRENT_YEAR}</button>
                                         <button type="button" onClick={() => setTargetDeadline(addMonthsToToday(12))}
                                                 className="mono tag-chip" style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
-                                            color: "#8A8F98",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
+                                            color: "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}>+1 Year
                                         </button>
                                         <button type="button" onClick={() => setTargetDeadline(addMonthsToToday(24))}
                                                 className="mono tag-chip" style={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
-                                            color: "#8A8F98",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
+                                            color: "var(--text-secondary)",
                                             cursor: "pointer"
                                         }}>+2 Years
                                         </button>
@@ -2754,31 +2754,31 @@ export default function CoinsPane({
 
                             {/* The 4 Pure Forward-Looking Calculation Cards */}
                             {walletFundingCalc.error ? (
-                                <div style={{color: "#8A8F98", fontSize: 13, padding: "12px 0"}}>
+                                <div style={{color: "var(--text-secondary)", fontSize: 13, padding: "12px 0"}}>
                                     {walletFundingCalc.error}
                                 </div>) : (<div>
                                     <div className="target-kpi-grid">
-                                        <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                            <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>TARGET
+                                        <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                            <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>TARGET
                                                 SCOPE
                                             </div>
                                             <div className="mono" style={{
                                                 fontSize: 15,
                                                 fontWeight: 700,
-                                                color: "#EDE7D9",
+                                                color: "var(--text-primary)",
                                                 marginTop: 2
                                             }}>
                                                 {formatCurrency(walletFundingCalc.targetAmount)}
                                             </div>
                                             <div className="mono"
-                                                 style={{fontSize: 10.5, color: "#5E6570", marginTop: 2}}>
+                                                 style={{fontSize: 10.5, color: "var(--text-tertiary)", marginTop: 2}}>
                                                 across {selectedGoalIds.size} selected
                                                 goal{selectedGoalIds.size === 1 ? "" : "s"}
                                             </div>
                                         </div>
 
-                                        <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                            <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>TIME
+                                        <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                            <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>TIME
                                                 HORIZON
                                             </div>
                                             <div className="mono" style={{
@@ -2790,45 +2790,45 @@ export default function CoinsPane({
                                                 {walletFundingCalc.daysRemaining} days
                                             </div>
                                             <div className="mono"
-                                                 style={{fontSize: 10.5, color: "#5E6570", marginTop: 2}}>
+                                                 style={{fontSize: 10.5, color: "var(--text-tertiary)", marginTop: 2}}>
                                                 by {walletFundingCalc.targetDateFormatted}
                                             </div>
                                         </div>
 
-                                        <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                            <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>NEEDED /
+                                        <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                            <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>NEEDED /
                                                 MONTH
                                             </div>
                                             <div className="mono" style={{
                                                 fontSize: 15,
                                                 fontWeight: 700,
-                                                color: "#C9A227",
+                                                color: "var(--money)",
                                                 marginTop: 2
                                             }}>
                                                 {formatCurrency(walletFundingCalc.neededPerMonth)}<span
                                                 style={{fontSize: 11, fontWeight: 400}}>/mo</span>
                                             </div>
                                             <div className="mono"
-                                                 style={{fontSize: 10.5, color: "#5E6570", marginTop: 2}}>
+                                                 style={{fontSize: 10.5, color: "var(--text-tertiary)", marginTop: 2}}>
                                                 over {walletFundingCalc.monthsRemaining.toFixed(1)} months
                                             </div>
                                         </div>
 
-                                        <div style={{background: "#14181C", padding: "10px 12px", borderRadius: 3}}>
-                                            <div className="mono" style={{fontSize: 10, color: "#8A8F98"}}>NEEDED / DAY
+                                        <div style={{background: "var(--surface-2)", padding: "10px 12px", borderRadius: 3}}>
+                                            <div className="mono" style={{fontSize: 10, color: "var(--text-secondary)"}}>NEEDED / DAY
                                                 FROM TODAY
                                             </div>
                                             <div className="mono" style={{
                                                 fontSize: 15,
                                                 fontWeight: 700,
-                                                color: "#7FA87A",
+                                                color: "var(--accent)",
                                                 marginTop: 2
                                             }}>
                                                 {formatCurrency(walletFundingCalc.neededPerDay)}<span
                                                 style={{fontSize: 11, fontWeight: 400}}>/day</span>
                                             </div>
                                             <div className="mono"
-                                                 style={{fontSize: 10.5, color: "#5E6570", marginTop: 2}}>
+                                                 style={{fontSize: 10.5, color: "var(--text-tertiary)", marginTop: 2}}>
                                                 daily funding required
                                             </div>
                                         </div>
@@ -2838,18 +2838,18 @@ export default function CoinsPane({
 
                     {/* TAB 3: CAREER AVERAGE TARGET CALCULATOR */}
                     {targetActiveTab === "career" && (<div style={{
-                            background: "#1A1F25",
-                            border: "1px solid #2A3038",
+                            background: "var(--surface-2)",
+                            border: "1px solid var(--panel-border)",
                             borderRadius: 4,
                             padding: "16px 18px",
                             marginBottom: 18
                         }}>
-                            <div style={{fontSize: 14, fontWeight: 700, color: "#EDE7D9", marginBottom: 8}}>
+                            <div style={{fontSize: 14, fontWeight: 700, color: "var(--text-primary)", marginBottom: 8}}>
                                 CAREER AVERAGE TARGET CALCULATOR
                             </div>
-                            <div style={{fontSize: 12.5, color: "#8A8F98", lineHeight: 1.5, marginBottom: 14}}>
+                            <div style={{fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5, marginBottom: 14}}>
                                 Your current lifetime career average is <strong
-                                style={{color: "#C9A227"}}>{formatCurrency(stats?.avgPerCareerMonth || 0)}/mo</strong> across
+                                style={{color: "var(--money)"}}>{formatCurrency(stats?.avgPerCareerMonth || 0)}/mo</strong> across
                                 all {stats?.careerMonths || 0} elapsed career months since Jan 2015.
                             </div>
                             <div style={{display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap"}}>
@@ -2864,15 +2864,15 @@ export default function CoinsPane({
                                     />
                                 </div>
                                 {parseFloat(calcTarget) > 0 && stats && (<div
-                                        style={{flex: 2, background: "#14181C", padding: "10px 14px", borderRadius: 3}}>
-                                        <div className="mono" style={{fontSize: 11, color: "#8A8F98"}}>REQUIRED LIFETIME
+                                        style={{flex: 2, background: "var(--surface-2)", padding: "10px 14px", borderRadius: 3}}>
+                                        <div className="mono" style={{fontSize: 11, color: "var(--text-secondary)"}}>REQUIRED LIFETIME
                                             ACCUMULATION
                                         </div>
                                         <div className="mono"
-                                             style={{fontSize: 16, fontWeight: 700, color: "#EDE7D9", marginTop: 2}}>
+                                             style={{fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginTop: 2}}>
                                             {formatCurrency(parseFloat(calcTarget) * stats.careerMonths)}
                                         </div>
-                                        <div style={{fontSize: 11.5, color: "#8A8F98", marginTop: 4}}>
+                                        <div style={{fontSize: 11.5, color: "var(--text-secondary)", marginTop: 4}}>
                                             Current
                                             gap: {formatCurrency(Math.max(0, (parseFloat(calcTarget) * stats.careerMonths) - stats.total))}
                                         </div>
@@ -2883,14 +2883,14 @@ export default function CoinsPane({
                     {/* INTERWEAVED CHARTS: TARGET VS ACTUAL BENCHMARK & CUMULATIVE TRAJECTORY */}
                     <div className="charts-grid-2">
                         {/* Target Benchmark Chart */}
-                        <div style={{background: "#14181C", border: "1px solid #2A3038", borderRadius: 4, padding: 14}}>
+                        <div style={{background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 4, padding: 14}}>
                             <div style={{
                                 display: "flex",
                                 justifyContent: "space-between",
                                 alignItems: "center",
                                 marginBottom: 10
                             }}>
-                                <div className="mono" style={{fontSize: 10.5, color: "#8A8F98"}}>
+                                <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)"}}>
                                     YEARLY EARNINGS VS TARGET BENCHMARK
                                 </div>
                                 <div style={{display: "flex", gap: 4}}>
@@ -2899,8 +2899,8 @@ export default function CoinsPane({
                                             onClick={() => setYearlyChartMode(m)}
                                             className="mono"
                                             style={{
-                                                background: yearlyChartMode === m ? "#2A3038" : "transparent",
-                                                color: yearlyChartMode === m ? "#EDE7D9" : "#8A8F98",
+                                                background: yearlyChartMode === m ? "var(--panel-border)" : "transparent",
+                                                color: yearlyChartMode === m ? "var(--text-primary)" : "var(--text-secondary)",
                                                 border: "none",
                                                 padding: "3px 7px",
                                                 borderRadius: 2,
@@ -2914,62 +2914,62 @@ export default function CoinsPane({
                             </div>
                             <ResponsiveContainer width="100%" height={220}>
                                 <ComposedChart data={targetComparisonData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#1F252C" vertical={false}/>
-                                    <XAxis dataKey="year" stroke="#5E6570" tick={{fontSize: 10}}/>
-                                    <YAxis stroke="#5E6570" tick={{fontSize: 10}}
+                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" vertical={false}/>
+                                    <XAxis dataKey="year" stroke="var(--text-tertiary)" tick={{fontSize: 10}}/>
+                                    <YAxis stroke="var(--text-tertiary)" tick={{fontSize: 10}}
                                            tickFormatter={v => `${Math.round(v / 1000)}k`}/>
                                     <Tooltip
                                         contentStyle={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
                                             borderRadius: 4,
                                             fontSize: 11.5
                                         }}
                                         formatter={(val: any, name: any) => [formatCurrency(Number(val)), name === "actual" ? "Actual Earned" : "Target Benchmark"]}
                                     />
-                                    <Bar dataKey="actual" fill="#C9A227" radius={[2, 2, 0, 0]}/>
+                                    <Bar dataKey="actual" fill="var(--money)" radius={[2, 2, 0, 0]}/>
                                     <Line type="stepAfter" dataKey="target" stroke="#8AA9C9" strokeWidth={2}
                                           strokeDasharray="4 4" dot={{r: 3, fill: "#8AA9C9"}}/>
                                 </ComposedChart>
                             </ResponsiveContainer>
                             <div className="mono"
-                                 style={{fontSize: 10, color: "#8A8F98", textAlign: "center", marginTop: 6}}>
+                                 style={{fontSize: 10, color: "var(--text-secondary)", textAlign: "center", marginTop: 6}}>
                                 Dashed line = Target Benchmark • Yellow bars = Actual Earned
                             </div>
                         </div>
 
                         {/* Cumulative Lifetime Trajectory Curve */}
-                        <div style={{background: "#14181C", border: "1px solid #2A3038", borderRadius: 4, padding: 14}}>
-                            <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                        <div style={{background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 4, padding: 14}}>
+                            <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                 CUMULATIVE LIFETIME WEALTH TRAJECTORY
                             </div>
                             <ResponsiveContainer width="100%" height={220}>
                                 <AreaChart data={stats?.cumulative || []}>
                                     <defs>
                                         <linearGradient id="wealthGrad" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#C9A227" stopOpacity={0.4}/>
-                                            <stop offset="95%" stopColor="#C9A227" stopOpacity={0.0}/>
+                                            <stop offset="5%" stopColor="var(--money)" stopOpacity={0.4}/>
+                                            <stop offset="95%" stopColor="var(--money)" stopOpacity={0.0}/>
                                         </linearGradient>
                                     </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#1F252C" vertical={false}/>
-                                    <XAxis dataKey="label" stroke="#5E6570" tick={{fontSize: 10}} minTickGap={30}/>
-                                    <YAxis stroke="#5E6570" tick={{fontSize: 10}}
+                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" vertical={false}/>
+                                    <XAxis dataKey="label" stroke="var(--text-tertiary)" tick={{fontSize: 10}} minTickGap={30}/>
+                                    <YAxis stroke="var(--text-tertiary)" tick={{fontSize: 10}}
                                            tickFormatter={v => `${Math.round(v / 1000)}k`}/>
                                     <Tooltip
                                         contentStyle={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
                                             borderRadius: 4,
                                             fontSize: 11.5
                                         }}
                                         formatter={(val: any) => [formatCurrency(Number(val)), "Cumulative Total"]}
                                     />
-                                    <Area type="monotone" dataKey="cumulative" stroke="#C9A227" strokeWidth={2}
+                                    <Area type="monotone" dataKey="cumulative" stroke="var(--money)" strokeWidth={2}
                                           fill="url(#wealthGrad)"/>
                                 </AreaChart>
                             </ResponsiveContainer>
                             <div className="mono"
-                                 style={{fontSize: 10, color: "#8A8F98", textAlign: "center", marginTop: 6}}>
+                                 style={{fontSize: 10, color: "var(--text-secondary)", textAlign: "center", marginTop: 6}}>
                                 Total wealth curve accumulated over career timeline
                             </div>
                         </div>
@@ -2983,14 +2983,14 @@ export default function CoinsPane({
                     onToggle={() => toggleSection("ledger")}
                     icon={<Calendar size={16} color="#8AA9C9"/>}
                     title="EARNINGS LEDGER & CAREER TIMELINE"
-                    badge={<span className="mono tag-chip" style={{background: "#2A3038", color: "#8A8F98"}}>
+                    badge={<span className="mono tag-chip" style={{background: "var(--panel-border)", color: "var(--text-secondary)"}}>
                             {visibleEntries.length} entries • {missingMonthsCount} unlogged
                         </span>}
                 >
                     {/* GITHUB-STYLE CAREER STREAK HEATMAP */}
                     <div id="career-streak-heatmap" style={{
-                        background: "#1A1F25",
-                        border: "1px solid #2A3038",
+                        background: "var(--surface-2)",
+                        border: "1px solid var(--panel-border)",
                         borderRadius: 4,
                         padding: "16px 20px",
                         marginBottom: 20
@@ -3004,36 +3004,36 @@ export default function CoinsPane({
                             gap: 10
                         }}>
                             <div style={{display: "flex", alignItems: "center", gap: 8}}>
-                                <Flame size={15} color="#C9A227"/>
+                                <Flame size={15} color="var(--money)"/>
                                 <span className="mono" style={{
                                     fontSize: 12,
                                     fontWeight: 700,
                                     letterSpacing: "0.06em",
-                                    color: "#EDE7D9"
+                                    color: "var(--text-primary)"
                                 }}>
-                                    CAREER TIMELINE & LOGGED MONTHS ({stats?.monthsLogged || 0} of {stats?.careerMonths || 0} logged{stats && stats.zeroMonthsLogged > 0 ? ` • ${stats.positiveMonthsLogged} positive, ${stats.zeroMonthsLogged} broke/${currencySymbol}0` : ""})
+                                    CAREER TIMELINE & LOGGED MONTHS ({stats?.monthsLogged || 0} of {stats?.careerMonths || 0} logged{stats && stats.zeroMonthsLogged > 0 ? ` • ${stats.positiveMonthsLogged} with earnings, ${stats.zeroMonthsLogged} with none` : ""})
                                 </span>
                             </div>
                             <div style={{display: "flex", alignItems: "center", gap: "6px 14px", flexWrap: "wrap", fontSize: 11}}
                                  className="mono">
-                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "#8A8F98"}}>
-                                    <span style={{width: 9, height: 9, background: "#C9A227", borderRadius: 2}}></span> logged (&gt;{currencySymbol}0)
+                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "var(--text-secondary)"}}>
+                                    <span style={{width: 9, height: 9, background: "var(--money)", borderRadius: 2}}></span> logged (&gt;{currencySymbol}0)
                                 </span>
-                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "#8A8F98"}}>
+                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "var(--text-secondary)"}}>
                                     <span style={{
                                         width: 9,
                                         height: 9,
                                         background: "#78350F",
-                                        border: "1px solid #F59E0B",
+                                        border: "1px solid var(--money)",
                                         borderRadius: 2
-                                    }}></span> logged ({currencySymbol}0 / broke)
+                                    }}></span> logged (no earnings)
                                 </span>
-                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "#8A8F98"}}>
+                                <span style={{display: "flex", alignItems: "center", gap: 5, color: "var(--text-secondary)"}}>
                                     <span style={{
                                         width: 9,
                                         height: 9,
-                                        background: "#14181C",
-                                        border: "1px solid #2A3038",
+                                        background: "var(--surface-2)",
+                                        border: "1px solid var(--panel-border)",
                                         borderRadius: 2
                                     }}></span> unlogged
                                 </span>
@@ -3041,11 +3041,11 @@ export default function CoinsPane({
                         </div>
 
                         {/* Heatmap Grid */}
-                        <div style={{overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 6}}>
+                        <div tabIndex={0} role="region" aria-label="Earnings by month, scrolls sideways" style={{overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 6}}>
                             <div style={{display: "flex", flexDirection: "column", gap: 4, minWidth: 320}}>
                                 {YEARS.filter(y => y <= (dynamicTimeline[dynamicTimeline.length - 1]?.year || CURRENT_YEAR)).map(y => (
                                     <div key={y} style={{display: "flex", alignItems: "center", gap: 6}}>
-                                        <span className="mono" style={{fontSize: 10.5, color: "#8A8F98", width: 34}}>
+                                        <span className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", width: 34}}>
                                             {y}
                                         </span>
                                         <div style={{display: "flex", gap: 4}}>
@@ -3057,9 +3057,9 @@ export default function CoinsPane({
                                                 const isZeroLogged = stats?.zeroMonthSet.has(k);
                                                 const monthData = stats?.byMonthMap?.[k];
 
-                                                const cellBg = isPositive ? "#C9A227" : isZeroLogged ? "#78350F" : (isPastOrPresent ? "#14181C" : "transparent");
+                                                const cellBg = isPositive ? "var(--money)" : isZeroLogged ? "#78350F" : (isPastOrPresent ? "var(--surface-2)" : "transparent");
 
-                                                const cellBorder = isPositive ? "1px solid #E0B838" : isZeroLogged ? "1px solid #F59E0B" : (isPastOrPresent ? "1px solid #2A3038" : "1px dashed #1F252C");
+                                                const cellBorder = isPositive ? "1px solid #E0B838" : isZeroLogged ? "1px solid var(--money)" : (isPastOrPresent ? "1px solid var(--panel-border)" : "1px dashed var(--surface-2)");
 
                                                 const cellTitle = isPositive ? `${m} ${y}: Logged ${formatCurrency(monthData?.total || 0)} (${monthData?.sources.join(", ") || "Income"})` : isZeroLogged ? `${m} ${y}: Logged ${formatCurrency(0)} (Broke / Zero Income - ${monthData?.sources.join(", ") || "Nil"})` : (isPastOrPresent ? `${m} ${y}: Unlogged (Missing record)` : `${m} ${y}: Future`);
 
@@ -3093,16 +3093,16 @@ export default function CoinsPane({
 
                         {/* Missing Spans with 1-Click Backfill */}
                         {stats && stats.missingRanges.length > 0 && (
-                            <div style={{marginTop: 14, paddingTop: 12, borderTop: "1px solid #2A3038"}}>
-                                <div className="mono" style={{fontSize: 11, color: "#8A8F98", marginBottom: 8}}>
+                            <div style={{marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--panel-border)"}}>
+                                <div className="mono" style={{fontSize: 11, color: "var(--text-secondary)", marginBottom: 8}}>
                                     UNLOGGED RANGES (CLICK TO AUTOFİLL FORM):
                                 </div>
                                 <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>
                                     {stats.missingRanges.slice(0, 5).map((r, i) => (<div
                                             key={i}
                                             style={{
-                                                background: "#14181C",
-                                                border: "1px solid #2A3038",
+                                                background: "var(--surface-2)",
+                                                border: "1px solid var(--panel-border)",
                                                 borderRadius: 3,
                                                 padding: "4px 8px",
                                                 display: "flex",
@@ -3113,16 +3113,16 @@ export default function CoinsPane({
                                             }}
                                             className="mono"
                                         >
-                                            <span style={{color: "#EDE7D9"}}>
+                                            <span style={{color: "var(--text-primary)"}}>
                                                 {MONTHS[r.startMonth - 1]} {r.startYear} &ndash; {MONTHS[r.endMonth - 1]} {r.endYear}
                                             </span>
-                                            <span style={{color: "#8A8F98"}}>({r.count} mos)</span>
+                                            <span style={{color: "var(--text-secondary)"}}>({r.count} mos)</span>
                                             <button
                                                 onClick={() => handleFillMissingRange(r)}
                                                 className="tag-chip"
                                                 style={{
-                                                    background: "#2A3038",
-                                                    color: "#C9A227",
+                                                    background: "var(--panel-border)",
+                                                    color: "var(--money)",
                                                     border: "none",
                                                     cursor: "pointer"
                                                 }}
@@ -3137,50 +3137,50 @@ export default function CoinsPane({
                     {/* INTERWEAVED CHARTS: MONTHLY TRENDLINE & YOY GROWTH */}
                     <div className="charts-grid-2" style={{marginBottom: 20}}>
                         {/* Month by month trend */}
-                        <div style={{background: "#1A1F25", border: "1px solid #2A3038", borderRadius: 4, padding: 14}}>
-                            <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                        <div style={{background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 4, padding: 14}}>
+                            <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                 HISTORICAL MONTH-BY-MONTH TREND
                             </div>
                             <ResponsiveContainer width="100%" height={200}>
                                 <LineChart data={stats?.trendLine || []}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#1F252C" vertical={false}/>
-                                    <XAxis dataKey="label" stroke="#5E6570" tick={{fontSize: 9}} minTickGap={25}/>
-                                    <YAxis stroke="#5E6570" tick={{fontSize: 10}}
+                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" vertical={false}/>
+                                    <XAxis dataKey="label" stroke="var(--text-tertiary)" tick={{fontSize: 9}} minTickGap={25}/>
+                                    <YAxis stroke="var(--text-tertiary)" tick={{fontSize: 10}}
                                            tickFormatter={v => `${Math.round(v / 1000)}k`}/>
                                     <Tooltip
                                         contentStyle={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
                                             borderRadius: 4,
                                             fontSize: 11.5
                                         }}
                                         formatter={(val: any) => [formatCurrency(Number(val)), "Monthly Total"]}
                                     />
-                                    <Line type="monotone" dataKey="total" stroke="#7FA87A" strokeWidth={2} dot={false}/>
+                                    <Line type="monotone" dataKey="total" stroke="var(--accent)" strokeWidth={2} dot={false}/>
                                 </LineChart>
                             </ResponsiveContainer>
                         </div>
 
                         {/* YoY Growth % */}
-                        <div style={{background: "#1A1F25", border: "1px solid #2A3038", borderRadius: 4, padding: 14}}>
-                            <div className="mono" style={{fontSize: 10.5, color: "#8A8F98", marginBottom: 10}}>
+                        <div style={{background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 4, padding: 14}}>
+                            <div className="mono" style={{fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 10}}>
                                 YEAR-OVER-YEAR REVENUE GROWTH (%)
                             </div>
                             <ResponsiveContainer width="100%" height={200}>
                                 <BarChart data={stats?.yoyGrowth || []}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#1F252C" vertical={false}/>
-                                    <XAxis dataKey="year" stroke="#5E6570" tick={{fontSize: 10}}/>
-                                    <YAxis stroke="#5E6570" tick={{fontSize: 10}} tickFormatter={v => `${v}%`}/>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-2)" vertical={false}/>
+                                    <XAxis dataKey="year" stroke="var(--text-tertiary)" tick={{fontSize: 10}}/>
+                                    <YAxis stroke="var(--text-tertiary)" tick={{fontSize: 10}} tickFormatter={v => `${v}%`}/>
                                     <Tooltip
                                         contentStyle={{
-                                            background: "#1A1F25",
-                                            border: "1px solid #2A3038",
+                                            background: "var(--surface-2)",
+                                            border: "1px solid var(--panel-border)",
                                             borderRadius: 4,
                                             fontSize: 11.5
                                         }}
                                         formatter={(val: any) => [`${Number(val)}%`, "YoY Growth"]}
                                     />
-                                    <Bar dataKey="pct" fill="#7FA87A" radius={[2, 2, 0, 0]}/>
+                                    <Bar dataKey="pct" fill="var(--accent)" radius={[2, 2, 0, 0]}/>
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -3196,7 +3196,7 @@ export default function CoinsPane({
                         gap: 10
                     }}>
                         <div className="mono"
-                             style={{fontSize: 11, color: "#8A8F98", letterSpacing: "0.06em", fontWeight: 600}}>
+                             style={{fontSize: 11, color: "var(--text-secondary)", letterSpacing: "0.06em", fontWeight: 600}}>
                             FILTER & SEARCH ENTRIES
                         </div>
                         <button
@@ -3206,9 +3206,9 @@ export default function CoinsPane({
                                 display: "flex",
                                 alignItems: "center",
                                 gap: 6,
-                                background: showFilters || filtersActive ? "#2A3038" : "#1A1F25",
-                                border: "1px solid #2A3038",
-                                color: "#D8D2C4",
+                                background: showFilters || filtersActive ? "var(--panel-border)" : "var(--surface-2)",
+                                border: "1px solid var(--panel-border)",
+                                color: "var(--text-secondary)",
                                 padding: "6px 10px",
                                 borderRadius: 3,
                                 fontSize: 11,
@@ -3220,8 +3220,8 @@ export default function CoinsPane({
                     </div>
 
                     {showFilters && (<div style={{
-                            background: "#1A1F25",
-                            border: "1px solid #2A3038",
+                            background: "var(--surface-2)",
+                            border: "1px solid var(--panel-border)",
                             borderRadius: 4,
                             padding: 14,
                             marginBottom: 16
@@ -3289,14 +3289,14 @@ export default function CoinsPane({
 
                     {/* Year-by-Year Collapsible Ledger Tables */}
                     {activeYears.length === 0 ? (
-                        <div style={{color: "#5E6570", fontSize: 13.5, padding: "20px 0", textAlign: "center"}}>
+                        <div style={{color: "var(--text-tertiary)", fontSize: 13.5, padding: "20px 0", textAlign: "center"}}>
                             {visibleEntries.length === 0 ? "No entries found. Log your first month above." : "No entries match these filters."}
                         </div>) : (activeYears.map(year => {
                             const list = coinsEntriesByYear[year] || [];
                             const yearTotal = list.reduce((s, e) => s + e.amount, 0);
                             const isOpen = expandedYear === year;
                             return (<div key={year} style={{
-                                    border: "1px solid #2A3038",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: 4,
                                     marginBottom: 10,
                                     overflow: "hidden"
@@ -3306,7 +3306,7 @@ export default function CoinsPane({
                                         onClick={() => setExpandedYear(isOpen ? null : year)}
                                         style={{
                                             width: "100%",
-                                            background: "#1A1F25",
+                                            background: "var(--surface-2)",
                                             border: "none",
                                             padding: "12px 16px",
                                             display: "flex",
@@ -3314,7 +3314,7 @@ export default function CoinsPane({
                                             alignItems: "center",
                                             flexWrap: "wrap",
                                             gap: 8,
-                                            color: "#EDE7D9",
+                                            color: "var(--text-primary)",
                                             cursor: "pointer"
                                         }}
                                     >
@@ -3322,16 +3322,16 @@ export default function CoinsPane({
                                             <ChevronRight size={14} style={{
                                                 transform: isOpen ? "rotate(90deg)" : "none",
                                                 transition: "transform 0.15s ease",
-                                                color: "#8A8F98"
+                                                color: "var(--text-secondary)"
                                             }}/>
                                             <span style={{fontSize: 15, fontWeight: 600}}>{year}</span>
                                             <span className="mono" style={{
                                                 fontSize: 11,
-                                                color: "#8A8F98"
+                                                color: "var(--text-secondary)"
                                             }}>({list.length} {list.length === 1 ? "stream entry" : "stream entries"})</span>
                                         </div>
                                         <span className="mono"
-                                              style={{fontSize: 13, color: "#C9A227", fontWeight: 600}}>
+                                              style={{fontSize: 13, color: "var(--money)", fontWeight: 600}}>
                                             {formatCurrency(yearTotal)}
                                         </span>
                                     </button>
@@ -3351,38 +3351,38 @@ export default function CoinsPane({
                                                 {list.map(en => (<tr key={en.id}>
                                                         <td>
                                                                 <span className="mono"
-                                                                      style={{fontWeight: 600, color: "#EDE7D9"}}>
+                                                                      style={{fontWeight: 600, color: "var(--text-primary)"}}>
                                                                     {MONTHS[en.month - 1]}
                                                                 </span>
                                                         </td>
                                                         <td className="mono" style={{
                                                             fontWeight: 600,
-                                                            color: en.amount === 0 ? "#8A8F98" : "#C9A227"
+                                                            color: en.amount === 0 ? "var(--text-secondary)" : "var(--money)"
                                                         }}>
                                                             {formatCurrency(en.amount)}
                                                             {en.amount === 0 && (<span style={{
                                                                     fontSize: 9.5,
                                                                     marginLeft: 6,
                                                                     padding: "1px 5px",
-                                                                    background: "#3A281E",
-                                                                    color: "#F59E0B",
+                                                                    background: "var(--surface-2)",
+                                                                    color: "var(--money)",
                                                                     borderRadius: 2,
-                                                                    border: "1px solid #78350F"
+                                                                    border: "1px solid var(--money)"
                                                                 }}>
-                                                                        Broke / Nil
+                                                                        No earnings
                                                                     </span>)}
                                                         </td>
                                                         <td>
                                                                 <span className="mono tag-chip" style={{
-                                                                    background: en.amount === 0 ? "#2B1E17" : "#2A3038",
-                                                                    color: en.amount === 0 ? "#F59E0B" : "#EDE7D9",
-                                                                    border: en.amount === 0 ? "1px solid #78350F" : "none"
+                                                                    background: en.amount === 0 ? "var(--surface-2)" : "var(--panel-border)",
+                                                                    color: en.amount === 0 ? "var(--money)" : "var(--text-primary)",
+                                                                    border: en.amount === 0 ? "1px solid var(--money)" : "none"
                                                                 }}>
-                                                                    {en.source}
+                                                                    {en.source === "Broke / Nil" ? "No earnings" : en.source}
                                                                 </span>
                                                         </td>
                                                         <td style={{
-                                                            color: "#8A8F98",
+                                                            color: "var(--text-secondary)",
                                                             fontSize: 13
                                                         }}>{en.notes || "—"}</td>
                                                         <td>
@@ -3424,7 +3424,7 @@ export function AccordionSection({
     headerRight?: React.ReactNode;
 }) {
     return (
-        <div id={id} style={{borderRadius: 4, overflow: "hidden", border: "1px solid #2A3038", background: "#14181C"}}>
+        <div id={id} style={{borderRadius: 10, overflow: "hidden", border: "1px solid var(--hairline)", background: "var(--surface)"}}>
             <div
                 className="accordion-header"
                 onClick={onToggle}
@@ -3432,10 +3432,11 @@ export function AccordionSection({
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
-                    background: "#1A1F25",
+                    background: "var(--surface)",
                     cursor: "pointer",
                     userSelect: "none",
-                    borderBottom: isOpen ? "1px solid #2A3038" : "none",
+                    minHeight: 48,
+                    borderBottom: isOpen ? "1px solid var(--panel-border)" : "none",
                     transition: "background 0.15s ease"
                 }}
             >
@@ -3443,7 +3444,7 @@ export function AccordionSection({
                     <div style={{display: "flex", alignItems: "center", gap: 8}}>
                         {icon}
                         <span className="mono"
-                              style={{fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", color: "#EDE7D9"}}>
+                              style={{fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", color: "var(--text-primary)"}}>
                             {title}
                         </span>
                     </div>
@@ -3455,7 +3456,7 @@ export function AccordionSection({
                     <ChevronDown
                         size={16}
                         style={{
-                            color: "#8A8F98",
+                            color: "var(--text-secondary)",
                             transform: isOpen ? "rotate(0deg)" : "rotate(-90deg)",
                             transition: "transform 0.2s ease"
                         }}
@@ -3470,5 +3471,5 @@ export function AccordionSection({
 }
 
 export function Label({children}: { children: React.ReactNode }) {
-    return <div className="mono" style={{fontSize: 10.5, color: "#5E6570", marginBottom: 4}}>{children}</div>;
+    return <div className="mono" style={{fontSize: 10.5, color: "var(--text-tertiary)", marginBottom: 4}}>{children}</div>;
 }

@@ -1,3 +1,4 @@
+import {colorName} from '../utils/colors';
 import * as React from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -658,10 +659,10 @@ export default function HabitsPane({
                 g.type === 'Money Goal' ? '#34d399' : '#94a3b8';
                 
             const typeBadgeBg = 
-                g.type === 'Routine Goal' ? 'rgba(234, 179, 8, 0.15)' :
+                g.type === 'Routine Goal' ? 'color-mix(in srgb, var(--accent) 15%, transparent)' :
                 g.type === 'Habit' ? 'rgba(59, 130, 246, 0.15)' :
                 g.type === 'Life Goal' ? 'rgba(168, 85, 247, 0.15)' :
-                g.type === 'Money Goal' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(100, 116, 139, 0.15)';
+                g.type === 'Money Goal' ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'rgba(100, 116, 139, 0.15)';
 
             list.push({
                 value: g.name,
@@ -704,7 +705,7 @@ export default function HabitsPane({
                             padding: '1px 6px',
                             borderRadius: '4px',
                             fontWeight: 600,
-                            background: 'rgba(234, 179, 8, 0.15)',
+                            background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
                             color: 'var(--accent)',
                             letterSpacing: '0.3px',
                             flexShrink: 0
@@ -918,7 +919,7 @@ export default function HabitsPane({
                                 name: goalData.name,
                                 duration: timeString ? parseDuration(timeString) : b.duration,
                                 routineGoalId: String(editingHabitId),
-                                color: newColors[0] || '#ffffff'
+                                color: newColors[0] || 'var(--text-strong)'
                             };
                         }
                         return b;
@@ -942,7 +943,7 @@ export default function HabitsPane({
         e.dataTransfer.setData('task', goal.name || '');
         e.dataTransfer.setData('desc', goal.desc || '');
         e.dataTransfer.setData('time', goal.time || (typeof goal.duration === 'number' && goal.duration > 0 ? `${goal.duration}m` : '1:15'));
-        e.dataTransfer.setData('color', hexes[0] || '#ffffff');
+        e.dataTransfer.setData('color', hexes[0] || 'var(--text-strong)');
         e.dataTransfer.setData('routineGoalId', goal.id);
         e.dataTransfer.setData('isPublic', (goal.isPublic || (goal.name || '').includes('[public]')) ? 'true' : 'false');
     };
@@ -1028,7 +1029,7 @@ export default function HabitsPane({
         e.dataTransfer.setData('bundlePayload', JSON.stringify(bundle));
         e.dataTransfer.setData('task', bundle.name || '');
         e.dataTransfer.setData('time', `${totalDuration}m`);
-        e.dataTransfer.setData('color', bundle.color || (bundle.items && bundle.items[0]?.color) || '#eab308');
+        e.dataTransfer.setData('color', bundle.color || (bundle.items && bundle.items[0]?.color) || 'var(--accent)');
         e.dataTransfer.setData('isPublic', vis.isContainerPublic ? 'true' : 'false');
     };
 
@@ -1249,7 +1250,7 @@ export default function HabitsPane({
                     borderBottom: isExpanded ? '1px solid var(--panel-border)' : 'none',
                     userSelect: 'none'
                 }}>
-                    <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: '#fff', flex: 1, minWidth: 0}}>
+                    <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--text-strong)', flex: 1, minWidth: 0}}>
                         {effectiveDate ? (<>
                             <CheckCircle2 size={18} color="var(--accent)" style={{flexShrink: 0}} />
                             <span>{isCalendarTab ? `Habits for ${formatHeaderDate(effectiveDate)}` : `Check ${formatHeaderDate(effectiveDate)}`}</span>
@@ -1290,7 +1291,7 @@ export default function HabitsPane({
                                 style={isPcExpanded ? {
                                     color: 'var(--accent)',
                                     borderColor: 'var(--accent)',
-                                    background: 'rgba(201, 162, 39, 0.15)'
+                                    background: 'color-mix(in srgb, var(--accent) 15%, transparent)'
                                 } : undefined}
                             >
                                 {isPcExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
@@ -1324,6 +1325,7 @@ export default function HabitsPane({
                 </h2>
                 <button
                     className="icon-btn"
+                    aria-label="Close habits"
                     onClick={() => setIsRoutineDrawerOpen && setIsRoutineDrawerOpen(false)}
                     style={{padding: '8px', background: 'var(--panel-border)', borderRadius: '50%'}}
                 >
@@ -1448,17 +1450,7 @@ export default function HabitsPane({
         </div>
 
         {/* BOTTOM METRICS: Habit Insights */}
-        <div style={{
-            flex: 'none',
-            background: 'rgba(0,0,0,0.3)',
-            borderTop: '1px solid var(--panel-border)',
-            padding: '0 16px',
-            minHeight: '44px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px'
-        }}>
+        <div className="pane-footer">
             <div style={{
                 display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
             }}>
@@ -1541,7 +1533,7 @@ export default function HabitsPane({
                         fontSize: '12px',
                         fontWeight: 500,
                         color: habitViewMode === 'pie' ? 'var(--accent)' : 'var(--text-primary)',
-                        background: habitViewMode === 'pie' ? 'rgba(201, 162, 39, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+                        background: habitViewMode === 'pie' ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
                         border: `1px solid ${habitViewMode === 'pie' ? 'var(--accent)' : 'var(--border)'}`,
                         borderRadius: '6px',
                         cursor: 'pointer',
@@ -1575,7 +1567,7 @@ export default function HabitsPane({
             bodyClassName="modal-body-fixed-footer"
             title={<div style={{display: 'flex', flexDirection: 'column', gap: '8px'}}>
                 <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                    <div style={{background: 'rgba(234, 179, 8, 0.15)', padding: '8px', borderRadius: '8px'}}>
+                    <div style={{background: 'color-mix(in srgb, var(--accent) 15%, transparent)', padding: '8px', borderRadius: '8px'}}>
                         <ListTodo size={20} color="var(--accent)"/>
                     </div>
                     {editingHabitId ? `Edit Habit` : `New Habit`}
@@ -1744,6 +1736,8 @@ export default function HabitsPane({
                                     return (<button
                                         key={c}
                                         type="button"
+                                        aria-label={`Colour ${colorName(c)}`}
+                                        aria-pressed={!!isSelected}
                                         onClick={() => setHabitForm({...habitForm, color: c})}
                                         style={{
                                             width: '24px',
@@ -1751,7 +1745,7 @@ export default function HabitsPane({
                                             borderRadius: '50%',
                                             padding: 0,
                                             background: c,
-                                            border: `2px solid ${isSelected ? '#fff' : 'transparent'}`,
+                                            border: `2px solid ${isSelected ? 'var(--text-strong)' : 'transparent'}`,
                                             cursor: 'pointer',
                                             transition: 'transform 0.1s',
                                             transform: isSelected ? 'scale(1.1)' : 'scale(1)'
@@ -1764,21 +1758,21 @@ export default function HabitsPane({
                                     width: '24px',
                                     height: '24px',
                                     borderRadius: '50%',
-                                    background: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? habitForm.color : 'rgba(255, 255, 255, 0.1)',
-                                    border: `2px solid ${(habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? '#fff' : 'transparent'}`,
+                                    background: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? habitForm.color : 'color-mix(in srgb, var(--ink) 10%, transparent)',
+                                    border: `2px solid ${(habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'var(--text-strong)' : 'transparent'}`,
                                     cursor: 'pointer',
                                     transition: 'all 0.1s',
                                     transform: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'scale(1.1)' : 'scale(1)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    color: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? '#fff' : 'var(--text-secondary)'
+                                    color: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'var(--text-strong)' : 'var(--text-secondary)'
                                 }}>
                                     {!(habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) &&
                                         <Palette size={12}/>}
                                     <input name="auto_field_32"
                                            type="color"
-                                           value={habitForm.color ? habitForm.color.toLowerCase() : '#ffffff'}
+                                           value={habitForm.color ? habitForm.color.toLowerCase() : 'var(--text-strong)'}
                                            onChange={(e) => setHabitForm({
                                                ...habitForm, color: e.target.value
                                            })}
@@ -1791,7 +1785,8 @@ export default function HabitsPane({
                                                cursor: 'pointer',
                                                opacity: 0
                                            }}
-                                           title="Custom Color"
+                                           title="Custom colour"
+                                           aria-label="Custom colour"
                                     />
                                 </div>
                             </div>
@@ -1896,7 +1891,7 @@ export default function HabitsPane({
                                                 padding: '3px 8px',
                                                 borderRadius: '12px',
                                                 background: goalCategoryFilter === 'all' ? 'var(--accent)' : 'var(--panel-bg)',
-                                                color: goalCategoryFilter === 'all' ? '#000' : 'var(--text-secondary)',
+                                                color: goalCategoryFilter === 'all' ? 'var(--on-accent)' : 'var(--text-secondary)',
                                                 border: `1px solid ${goalCategoryFilter === 'all' ? 'var(--accent)' : 'var(--panel-border)'}`,
                                                 cursor: 'pointer',
                                                 fontWeight: goalCategoryFilter === 'all' ? 600 : 400
@@ -1912,7 +1907,7 @@ export default function HabitsPane({
                                                     fontSize: '11px',
                                                     padding: '3px 8px',
                                                     borderRadius: '12px',
-                                                    background: goalCategoryFilter === 'life' ? 'rgba(234, 179, 8, 0.25)' : 'var(--panel-bg)',
+                                                    background: goalCategoryFilter === 'life' ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : 'var(--panel-bg)',
                                                     color: goalCategoryFilter === 'life' ? 'var(--accent)' : 'var(--text-secondary)',
                                                     border: `1px solid ${goalCategoryFilter === 'life' ? 'var(--accent)' : 'var(--panel-border)'}`,
                                                     cursor: 'pointer',
@@ -1989,7 +1984,7 @@ export default function HabitsPane({
                                     padding: '6px',
                                     border: '1px solid var(--panel-border)',
                                     borderRadius: '8px',
-                                    background: 'rgba(0, 0, 0, 0.15)'
+                                    background: 'color-mix(in srgb, var(--ink) 6%, transparent)'
                                 }}>
                                     {/* Routine Goals */}
                                     {visibleRoutine.map(sg => {
@@ -2060,7 +2055,7 @@ export default function HabitsPane({
                                     {/* Life Goals */}
                                     {visibleLife.map(lg => {
                                         const isSelected = (habitForm.lifeGoalIds || []).includes(lg.id);
-                                        const hex = lg.color || '#eab308';
+                                        const hex = lg.color || 'var(--accent)';
                                         return (
                                             <div
                                                 key={lg.id}
@@ -2128,7 +2123,7 @@ export default function HabitsPane({
                          onClick={() => setHabitForm({...habitForm, isPublic: !habitForm.isPublic})}>
                     <span style={{
                         fontSize: '13px',
-                        color: !habitForm.isPublic ? 'var(--danger)' : 'var(--text-secondary)',
+                        color: !habitForm.isPublic ? 'var(--text-strong)' : 'var(--text-secondary)',
                         fontWeight: !habitForm.isPublic ? 600 : 400,
                         opacity: !habitForm.isPublic ? 1 : 0.6
                     }}>Private</span>
@@ -2160,8 +2155,8 @@ export default function HabitsPane({
                                                 onClick={() => confirmDeleteHabit(editingHabitId, habitForm.name)}
                                                 style={{
                                                     flex: '1 1 calc(30% - 4px)',
-                                                    background: '#ef4444',
-                                                    color: 'white',
+                                                    background: 'var(--danger)',
+                                                    color: 'var(--on-danger)',
                                                     border: 'none',
                                                     padding: '10px 0',
                                                     borderRadius: '6px',
@@ -2214,7 +2209,7 @@ export default function HabitsPane({
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '16px',
-                        background: 'rgba(0,0,0,0.2)',
+                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                         padding: '16px',
                         borderRadius: '12px',
                         border: '1px solid var(--panel-border)'
@@ -2222,8 +2217,8 @@ export default function HabitsPane({
                         {editingMilestoneIdx && matchingOccurrences.length > 1 && (
                             <div style={{
                                 padding: '10px 14px',
-                                background: 'rgba(234, 179, 8, 0.12)',
-                                border: '1px solid rgba(234, 179, 8, 0.3)',
+                                background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                                border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
                                 borderRadius: '8px',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -2235,7 +2230,7 @@ export default function HabitsPane({
                                 </span>
                                 <label style={{
                                     fontSize: '12px',
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -2327,7 +2322,7 @@ export default function HabitsPane({
                                 flexDirection: 'column',
                                 gap: '12px',
                                 padding: '12px',
-                                background: 'rgba(255, 255, 255, 0.03)',
+                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '8px'
                             }}>
@@ -2420,7 +2415,7 @@ export default function HabitsPane({
                                                                     fontWeight: isActive ? 700 : 500,
                                                                     borderRadius: '4px',
                                                                     border: isActive ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                                                                    background: isActive ? 'rgba(234, 179, 8, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                                                                    background: isActive ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                                                     color: isActive ? 'var(--accent)' : 'var(--text-secondary)',
                                                                     cursor: 'pointer'
                                                                 }}
@@ -2465,8 +2460,8 @@ export default function HabitsPane({
                                                                     fontWeight: isSelected ? 700 : 500,
                                                                     borderRadius: '6px',
                                                                     border: isSelected ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                                                                    background: isSelected ? 'var(--accent)' : 'rgba(255, 255, 255, 0.05)',
-                                                                    color: isSelected ? '#000' : 'var(--text-primary)',
+                                                                    background: isSelected ? 'var(--accent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                                                    color: isSelected ? 'var(--on-accent)' : 'var(--text-primary)',
                                                                     cursor: 'pointer'
                                                                 }}
                                                             >
@@ -2512,8 +2507,8 @@ export default function HabitsPane({
                                                                     fontWeight: isSelected ? 700 : 500,
                                                                     borderRadius: '6px',
                                                                     border: isSelected ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                                                                    background: isSelected ? 'var(--accent)' : 'rgba(255, 255, 255, 0.05)',
-                                                                    color: isSelected ? '#000' : 'var(--text-primary)',
+                                                                    background: isSelected ? 'var(--accent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                                                    color: isSelected ? 'var(--on-accent)' : 'var(--text-primary)',
                                                                     cursor: 'pointer',
                                                                     transition: 'all 0.15s ease'
                                                                 }}
@@ -2556,10 +2551,10 @@ export default function HabitsPane({
 
                                         <div style={{
                                             fontSize: '12px',
-                                            color: repeatingDates.length > 0 ? 'var(--accent)' : '#ef4444',
+                                            color: repeatingDates.length > 0 ? 'var(--accent)' : 'var(--danger)',
                                             padding: '8px 12px',
-                                            background: repeatingDates.length > 0 ? 'rgba(234, 179, 8, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                                            border: `1px solid ${repeatingDates.length > 0 ? 'rgba(234, 179, 8, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+                                            background: repeatingDates.length > 0 ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                                            border: `1px solid ${repeatingDates.length > 0 ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--danger) 20%, transparent)'}`,
                                             borderRadius: '6px',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -2629,12 +2624,12 @@ export default function HabitsPane({
                                     style={{
                                         padding: '10px 14px',
                                         cursor: 'pointer',
-                                        background: i === mentionIndex ? 'rgba(234, 179, 8, 0.15)' : 'transparent',
+                                        background: i === mentionIndex ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'transparent',
                                         display: 'flex',
                                         flexDirection: 'column'
                                     }}
                                 >
-                    <span style={{fontSize: '13px', color: '#fff', fontWeight: i === mentionIndex ? 'bold' : 'normal'}}>
+                    <span style={{fontSize: '13px', color: 'var(--text-strong)', fontWeight: i === mentionIndex ? 'bold' : 'normal'}}>
                       {g.name}
                     </span>
                                     <span style={{fontSize: '11px', color: 'var(--accent)', marginTop: '2px'}}>
@@ -2696,12 +2691,12 @@ export default function HabitsPane({
                                     style={{
                                         padding: '10px 14px',
                                         cursor: 'pointer',
-                                        background: i === mentionIndex ? 'rgba(234, 179, 8, 0.15)' : 'transparent',
+                                        background: i === mentionIndex ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'transparent',
                                         display: 'flex',
                                         flexDirection: 'column'
                                     }}
                                 >
-                    <span style={{fontSize: '13px', color: '#fff', fontWeight: i === mentionIndex ? 'bold' : 'normal'}}>
+                    <span style={{fontSize: '13px', color: 'var(--text-strong)', fontWeight: i === mentionIndex ? 'bold' : 'normal'}}>
                       {g.name}
                     </span>
                                     <span style={{fontSize: '11px', color: 'var(--accent)', marginTop: '2px'}}>
@@ -2723,9 +2718,9 @@ export default function HabitsPane({
                                 style={{
                                     flex: '1 1 auto',
                                     padding: '10px 12px',
-                                    background: matchingOccurrences.length > 1 ? 'rgba(239, 68, 68, 0.15)' : '#ef4444',
-                                    color: matchingOccurrences.length > 1 ? '#ef4444' : 'white',
-                                    border: matchingOccurrences.length > 1 ? '1px solid rgba(239, 68, 68, 0.3)' : 'none',
+                                    background: matchingOccurrences.length > 1 ? 'color-mix(in srgb, var(--danger) 15%, transparent)' : 'var(--danger)',
+                                    color: matchingOccurrences.length > 1 ? 'var(--danger)' : 'white',
+                                    border: matchingOccurrences.length > 1 ? '1px solid color-mix(in srgb, var(--danger) 30%, transparent)' : 'none',
                                     borderRadius: '6px',
                                     fontWeight: '500',
                                     cursor: 'pointer'
@@ -2740,8 +2735,8 @@ export default function HabitsPane({
                                     style={{
                                         flex: '1 1 auto',
                                         padding: '10px 12px',
-                                        background: '#ef4444',
-                                        color: 'white',
+                                        background: 'var(--danger)',
+                                        color: 'var(--on-danger)',
                                         border: 'none',
                                         borderRadius: '6px',
                                         fontWeight: '500',

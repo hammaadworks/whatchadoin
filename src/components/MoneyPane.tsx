@@ -1,3 +1,4 @@
+import {toast} from '../utils/toast';
 import * as React from 'react';
 import {useEffect, useState} from 'react';
 import {ArrowRight, Plus, TrendingUp, Wallet} from 'lucide-react';
@@ -262,7 +263,7 @@ export default function MoneyPane({
                             padding: '8px 12px',
                             background: isWalletView ? 'var(--accent)' : '',
                             boxShadow: isWalletView ? '0 0 12px var(--accent)' : 'none',
-                            color: isWalletView ? '#000' : 'currentColor',
+                            color: isWalletView ? 'var(--on-accent)' : 'currentColor',
                             borderColor: isWalletView ? 'var(--accent)' : ''
                         }}
                         title="Toggle Wallet Goal View"
@@ -271,7 +272,7 @@ export default function MoneyPane({
                     </button>
                 </SearchSortBar>
 
-                <div style={{
+                <div className="pane-scroll" style={{
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '12px',
@@ -340,11 +341,13 @@ export default function MoneyPane({
                                     onClick={() => {
                                         setConfirmConfig({
                                             title: 'Delete All Completed',
-                                            message: 'Are you sure you want to delete all completed money goals? This cannot be undone.',
+                                            message: 'Clear all finished money goals? You can undo right after.',
                                             isDanger: true,
                                             onConfirm: () => {
-                                                setMoneyGoals(moneyGoals.filter((g: any) => !g.completed));
+                                                const before = moneyGoals;
+                                                setMoneyGoals(before.filter((g: any) => !g.completed));
                                                 setConfirmConfig(null);
+                                                toast('Cleared finished money goals.', () => setMoneyGoals(before));
                                             },
                                             onCancel: () => setConfirmConfig(null)
                                         });
@@ -380,26 +383,16 @@ export default function MoneyPane({
                     }}>
                         <Wallet size={32} style={{marginBottom: '12px', opacity: 0.5, color: 'var(--accent)'}}/>
                         <div style={{
-                            fontSize: '14px', fontWeight: '500', color: '#fff'
+                            fontSize: '14px', fontWeight: '500', color: 'var(--text-strong)'
                         }}>{isWalletView ? 'No goals with cost yet' : 'No money goals yet'}</div>
                         <div style={{
-                            fontSize: '12px', marginTop: '4px', opacity: 0.7
-                        }}>{isWalletView ? 'Add costs to your goals to see them here.' : 'Add goals you want to save money for.'}</div>
+                            fontSize: '13px', marginTop: '4px'
+                        }}>{isWalletView ? 'Add a cost to a goal and it will show up here.' : 'Tap the + button to add something you want to save for.'}</div>
                     </div>)}
                 </div>
             </div>
 
-            <div style={{
-                flex: 'none',
-                background: 'rgba(0,0,0,0.3)',
-                borderTop: '1px solid var(--panel-border)',
-                padding: '0 16px',
-                minHeight: '44px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px'
-            }}>
+            <div className="pane-footer">
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
                 }}>

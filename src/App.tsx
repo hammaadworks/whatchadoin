@@ -1,13 +1,18 @@
+import Toast from './components/Toast';
+import {useA11yEnhancer} from './hooks/useA11yEnhancer';
+import {getContainerWidth} from './hooks/useContainerWidth';
 import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import MyDay from './components/MyDay';
 import ConfirmModal from './components/ConfirmModal';
 import {saveSyncConfig, normalizeRemotePayload, granularUnionMerge} from './sync';
 import {storageManager} from './services/storageManager';
+import {AI_CONFIG_EVENT, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig} from './services/aiConfigStore';
 import {BookOpen, Calendar, ChevronDown, Clock, Hash, ListTodo, PanelLeftClose, PanelLeftOpen, Star, TrendingUp} from 'lucide-react';
 import './index.css';
 import MobileTabBar from './components/MobileTabBar';
 import QuotesWidget from './components/QuotesWidget';
+import PaneSkeleton from './components/PaneSkeleton';
 import Header from './components/Header';
 import {sanitizeAllStorage} from './utils';
 import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
@@ -53,7 +58,7 @@ class TabErrorBoundary extends React.Component<{ tabName: string; children: Reac
                 border: '1px solid var(--panel-border)',
                 margin: '20px'
             }}>
-                <h3 style={{color: '#EF4444', marginBottom: '8px'}}>Failed to load {this.props.tabName}</h3>
+                <h3 style={{color: 'var(--danger)', marginBottom: '8px'}}>Failed to load {this.props.tabName}</h3>
                 <p style={{color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px'}}>
                     {this.state.error?.message || 'A network or cache error occurred while loading this view.'}
                 </p>
@@ -89,20 +94,19 @@ const SettingsModal = safeLazy(() => import('./components/SettingsModal'));
 const DispatchPane = safeLazy(() => import('./components/dispatch/DispatchPane'));
 
 export default function App() {
+    useA11yEnhancer();
     const lastStoreRef = useRef<{
         routines?: any[];
         lifeGoals?: any[];
         moneyGoals?: any[];
         milestones?: Record<string, string>;
         activeRoutineId?: string;
-        aiConfig?: any;
     }>({
         routines: storageManager.getRoutines(),
         lifeGoals: storageManager.getGoals().life,
         moneyGoals: storageManager.getGoals().money,
         milestones: storageManager.getMilestones(),
-        activeRoutineId: storageManager.getState().activeRoutineId,
-        aiConfig: storageManager.getState().settings?.aiConfig
+        activeRoutineId: storageManager.getState().activeRoutineId
     });
     const [routines, setRoutines] = useState<any[]>(() => storageManager.getRoutines());
     const [lifeGoals, setLifeGoals] = useState<any[]>(() => storageManager.getGoals().life);
@@ -136,15 +140,16 @@ export default function App() {
                 lifeGoals: st.goals.life,
                 moneyGoals: st.goals.money,
                 milestones: st.milestones,
-                activeRoutineId: st.activeRoutineId,
-                aiConfig: st.settings?.aiConfig
+                activeRoutineId: st.activeRoutineId
             };
             setRoutines(st.routines);
             setActiveRoutineId(st.activeRoutineId);
             setLifeGoals(st.goals.life);
             setMoneyGoals(st.goals.money);
             setMilestones(st.milestones);
-            if (st.settings?.aiConfig) setAiConfig(st.settings.aiConfig);
+            // A file pulled later may still carry an old keyed aiConfig: adopt it once (no-op if settings exist).
+            const legacyAI = storageManager.takeLegacyAIConfig();
+            if (legacyAI) void loadAIConfig(legacyAI).then(setAiConfigState);
         });
 
         return () => {
@@ -251,7 +256,7 @@ export default function App() {
 
     useEffect(() => {
         const handleResize = () => {
-            if (window.innerWidth <= 1400) {
+            if (getContainerWidth() < 1180) {
                 setIsLeftPaneCollapsed(false);
                 setIsRightPaneCollapsed(false);
                 setIsRightPaneExpanded(false);
@@ -279,6 +284,35 @@ export default function App() {
         };
     }, [isRoutineDrawerOpen]);
 
+    // The habits drawer is a slide-over on narrow screens: give it dialog semantics, Esc, and focus in/out.
+    useEffect(() => {
+        if (!isRoutineDrawerOpen) return;
+        const opener = document.activeElement as HTMLElement | null;
+        const raf = window.setTimeout(() => {
+            const drawer = document.querySelector<HTMLElement>('.right-pane.drawer-open');
+            if (!drawer) return;
+            drawer.setAttribute('role', 'dialog');
+            drawer.setAttribute('aria-modal', 'true');
+            drawer.setAttribute('aria-label', 'Habits');
+            drawer.tabIndex = -1;
+            (drawer.querySelector<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])') ?? drawer).focus({preventScroll: true});
+        }, 80);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsRoutineDrawerOpen(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.clearTimeout(raf);
+            window.removeEventListener('keydown', onKey);
+            const drawer = document.querySelector<HTMLElement>('.right-pane');
+            drawer?.removeAttribute('role');
+            drawer?.removeAttribute('aria-modal');
+            drawer?.removeAttribute('aria-label');
+            const target = opener && document.contains(opener) && opener !== document.body ? opener : document.querySelector<HTMLElement>('.mobile-tab-bar .tab-btn');
+            target?.focus({preventScroll: true});
+        };
+    }, [isRoutineDrawerOpen]);
+
     useEffect(() => {
         const closeDrawer = () => setIsRoutineDrawerOpen(false);
         window.addEventListener('close-routine-drawer', closeDrawer);
@@ -288,52 +322,19 @@ export default function App() {
 
     const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
     const [settingsTab, setSettingsTab] = useState<string>('sync'); // 'sync' | 'ai'
-    const [aiConfig, setAiConfig] = useState<any>(() => {
-        const saved = localStorage.getItem('whatchadoin_ai_config');
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (parsed.profiles) return parsed;
-                // Migrate old flat structure
-                return {
-                    activeProfileId: 'default', profiles: [{
-                        id: 'default',
-                        name: 'Default Profile',
-                        provider: parsed.provider || 'openai',
-                        model: parsed.model || 'gpt-4o',
-                        apiKey: parsed.apiKey || '',
-                        customEndpoint: parsed.customEndpoint || ''
-                    }]
-                };
-            } catch (e) {
-                console.error('Failed to parse AI config', e);
-            }
-        }
-        return {
-            activeProfileId: 'gemini', profiles: [{
-                id: 'gemini',
-                name: 'Gemini 3.8 Flash',
-                provider: 'gemini',
-                model: 'gemini-3.8-flash',
-                apiKey: import.meta.env.VITE_GEMINI_API_KEY ?? '',
-                customEndpoint: ''
-            }, {
-                id: 'default',
-                name: 'Default Profile',
-                provider: 'openai',
-                model: 'gpt-4o',
-                apiKey: '',
-                customEndpoint: ''
-            }]
-        };
-    });
-
-    // Watch aiConfig and update storage, then broadcast event if dock is open
+    // AI profiles (with keys) live outside routine.json: plugin settings or this browser (see aiConfigStore).
+    const [aiConfig, setAiConfigState] = useState<AIConfig>(() => peekAIConfig());
+    const setAiConfig = (next: AIConfig) => {
+        setAiConfigState(next);
+        void saveAIConfig(next);
+    };
     useEffect(() => {
-        if (lastStoreRef.current.aiConfig === aiConfig) return;
-        storageManager.updateSettings({ aiConfig });
-        window.dispatchEvent(new CustomEvent('ai_config_updated', {detail: aiConfig}));
-    }, [aiConfig]);
+        // Adopts a config left in an old routine.json once, then the storage manager blanks its keys.
+        void loadAIConfig(storageManager.takeLegacyAIConfig()).then(setAiConfigState);
+        const onUpdate = (e: Event) => setAiConfigState((e as CustomEvent<AIConfig>).detail);
+        window.addEventListener(AI_CONFIG_EVENT, onUpdate);
+        return () => window.removeEventListener(AI_CONFIG_EVENT, onUpdate);
+    }, []);
 
     useEffect(() => {
         const handleOpenSettings = (e: any) => {
@@ -532,7 +533,6 @@ export default function App() {
                         setLifeGoals(merged.goals.life);
                         setMoneyGoals(merged.goals.money);
                         setMilestones(merged.milestones);
-                        if (merged.settings?.aiConfig) setAiConfig(merged.settings.aiConfig);
 
                         setShowRoutineModal(false);
                         setShowSettingsModal(false);
@@ -587,8 +587,7 @@ export default function App() {
         </React.Suspense>)}
 
         {/* Main App Container */}
-        <div className="main-app-wrapper"
-             style={{flex: 1, display: 'flex', flexDirection: 'column', height: '100%', gap: '12px'}}>
+        <div className="main-app-wrapper">
             <Header
                 activeRoutine={activeRoutine}
                 setRoutineModalView={setRoutineModalView as any}
@@ -618,54 +617,8 @@ export default function App() {
                 }}
             />
 
-            {/* Mobile Tab Bar */}
-            <MobileTabBar
-                activeTab={mobileTab}
-                onTabChange={(tab) => {
-                    setMobileTab(tab);
-                    if (tab === 'goals') {
-                        setActiveLeftTab('life');
-                        setIsLeftPaneExpanded(true);
-                        setIsRoutineDrawerOpen(false);
-                    }
-                    if (tab === 'myday') {
-                        setActiveCenterTab('myday');
-                        setIsRoutineDrawerOpen(false);
-                    }
-                    if (tab === 'calendar') {
-                        setActiveCenterTab('calendar');
-                        setIsRoutineDrawerOpen(false);
-                        const d = new Date();
-                        const y = d.getFullYear();
-                        const m = String(d.getMonth() + 1).padStart(2, '0');
-                        const day = String(d.getDate()).padStart(2, '0');
-                        setSelectedTargetDate(`${y}-${m}-${day}`);
-                    }
-                    if (tab === 'plans') {
-                        setActiveCenterTab('plans');
-                        setIsRoutineDrawerOpen(false);
-                    }
-                    if (tab === 'tasks') {
-                        setActiveCenterTab('tasks');
-                        setIsRoutineDrawerOpen(false);
-                    }
-                    if (tab === 'coins') {
-                        setActiveCenterTab('coins');
-                        setIsRoutineDrawerOpen(false);
-                    }
-                    if (tab === 'counters') {
-                        setActiveCenterTab('counters');
-                        setIsRoutineDrawerOpen(false);
-                    }
-                }}
-                showFab={mobileTab !== 'calendar'}
-                isRoutineDrawerOpen={isRoutineDrawerOpen}
-                setIsRoutineDrawerOpen={setIsRoutineDrawerOpen}
-                activeLeftTab={activeLeftTab}
-                setCalendarSubTab={setCalendarSubTab}
-            />
-
             <main className={`main-content mobile-tab-${mobileTab} ${isLeftPaneCollapsed ? 'pc-left-collapsed' : ''} ${isRightPaneCollapsed ? 'pc-right-collapsed' : ''} ${isRightPaneExpanded ? 'pc-right-expanded' : ''}`}>
+                <h1 className="sr-only">whatchadoin: your day, goals and habits</h1>
                 <aside className={`panel pane left-pane ${isLeftPaneExpanded ? '' : 'mobile-collapsed'} ${isLeftPaneCollapsed ? 'pc-collapsed' : ''}`}
                        style={{display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', minHeight: 0}}>
                     {isLeftPaneCollapsed ? (
@@ -704,7 +657,7 @@ export default function App() {
                                      cursor: 'pointer',
                                      borderBottom: '1px solid var(--panel-border)'
                                  }}>
-                                <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: '#fff'}}>
+                                <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--text-strong)'}}>
                                     <Star size={18} color="var(--accent)"/> Goals
                                 </h2>
                                 <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
@@ -759,8 +712,7 @@ export default function App() {
 
                             if (activeLeftTab === 'routine') {
                                 return (<React.Suspense
-                                    fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Routine
-                                        Goals...</div>}>
+                                    fallback={<PaneSkeleton/>}>
                                     <RoutineGoalPane isPublicView={isPublicView}
                                                      routineGoals={routineGoals}
                                                      setRoutineGoals={setRoutineGoals as any}
@@ -780,8 +732,7 @@ export default function App() {
                             }
                             if (activeLeftTab === 'money') {
                                 return (<React.Suspense
-                                    fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Money
-                                        Goals...</div>}>
+                                    fallback={<PaneSkeleton/>}>
                                     <MoneyPane isPublicView={isPublicView}
                                                moneyGoals={moneyGoals} setMoneyGoals={setMoneyGoals as any}
                                                habits={habits}
@@ -801,8 +752,7 @@ export default function App() {
                                 </React.Suspense>);
                             }
                             return (<React.Suspense
-                                fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Life
-                                    Goals...</div>}>
+                                fallback={<PaneSkeleton/>}>
                                 <LifePane isPublicView={isPublicView}
                                           lifeGoals={lifeGoals} setLifeGoals={setLifeGoals}
                                           routineGoals={routineGoals} setRoutineGoals={setRoutineGoals as any}
@@ -833,7 +783,7 @@ export default function App() {
                         >
                             <div style={{display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0}}>
                                 <Calendar size={18} color="var(--accent)" style={{flexShrink: 0}} />
-                                <span style={{fontWeight: 600, fontSize: '15px', color: '#fff'}}>Calendar</span>
+                                <span style={{fontWeight: 600, fontSize: '15px', color: 'var(--text-strong)'}}>Calendar</span>
                                 {selectedTargetDate && (
                                     <span className="mobile-calendar-date-badge">
                                         {formatMobileCalendarDate(selectedTargetDate)}
@@ -942,11 +892,11 @@ export default function App() {
                          style={{flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0}}>
                         <TabErrorBoundary tabName={activeCenterTab}>
                             {activeCenterTab === 'dispatch' ? (
-                                <React.Suspense fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Dispatch...</div>}>
+                                <React.Suspense fallback={<PaneSkeleton/>}>
                                     <DispatchPane />
                                 </React.Suspense>
                             ) : activeCenterTab === 'counters' ? (
-                                <React.Suspense fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Counters...</div>}>
+                                <React.Suspense fallback={<PaneSkeleton/>}>
                                     <CountersPane isPublicView={isPublicView} />
                                 </React.Suspense>
                             ) : activeCenterTab === 'myday' ? (<MyDay
@@ -963,8 +913,7 @@ export default function App() {
                                 lifeGoals={lifeGoals}
                                 activeRoutine={activeRoutine}
                             />) : activeCenterTab === 'plans' ? (<React.Suspense
-                                fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading
-                                    Plans...</div>}><PlansPane isPublicView={isPublicView}
+                                fallback={<PaneSkeleton/>}><PlansPane isPublicView={isPublicView}
                                                                key={activeRoutineId}
                                                                routineGoals={routineGoals}
                                                                habits={habits}
@@ -972,11 +921,10 @@ export default function App() {
                                                                moneyGoals={moneyGoals}
                                                                activeRoutineId={activeRoutineId}
                             /></React.Suspense>) : activeCenterTab === 'tasks' ? (<React.Suspense
-                                fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading
-                                    Tasks...</div>}><TasksPane
+                                fallback={<PaneSkeleton/>}><TasksPane
                                 isPublicView={isPublicView}/></React.Suspense>) : activeCenterTab === 'coins' ? (
                                 <React.Suspense
-                                    fallback={<div style={{padding: '20px'}}>Loading Coins...</div>}><CoinsPane
+                                    fallback={<PaneSkeleton/>}><CoinsPane
                                     isPublicView={isPublicView}
                                     walletTotal={isPublicView ? headerWalletTotal : walletTotal}
                                     walletGoals={isPublicView ? visibleWalletGoals : allWalletGoals}
@@ -985,8 +933,7 @@ export default function App() {
                                         setActiveLeftTab('money');
                                         setIsLeftPaneExpanded(true);
                                     }}/></React.Suspense>) : (<React.Suspense
-                                fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading
-                                    Calendar...</div>}><CalendarPane isPublicView={isPublicView}
+                                fallback={<PaneSkeleton/>}><CalendarPane isPublicView={isPublicView}
                                                                      activeRoutine={activeRoutine}
                                                                      calendarSubTab={calendarSubTab}
                                                                      setCalendarSubTab={setCalendarSubTab}
@@ -1013,7 +960,7 @@ export default function App() {
                     className="mobile-drawer-overlay"
                     onClick={() => setIsRoutineDrawerOpen(false)}
                 />)}
-                <React.Suspense fallback={<div style={{padding: '20px', textAlign: 'center'}}>Loading Habits...</div>}>
+                <React.Suspense fallback={null}>
                     <HabitsPane isPublicView={isPublicView}
                                 habits={habits} setHabits={setHabits as any}
                                 templates={templates} setTemplates={setTemplates as any}
@@ -1057,6 +1004,55 @@ export default function App() {
                     />
                 </React.Suspense>
             </main>
+
+            <Toast/>
+
+            {/* Mobile Tab Bar */}
+            <MobileTabBar
+                activeTab={mobileTab}
+                onTabChange={(tab) => {
+                    setMobileTab(tab);
+                    if (tab === 'goals') {
+                        setActiveLeftTab('life');
+                        setIsLeftPaneExpanded(true);
+                        setIsRoutineDrawerOpen(false);
+                    }
+                    if (tab === 'myday') {
+                        setActiveCenterTab('myday');
+                        setIsRoutineDrawerOpen(false);
+                    }
+                    if (tab === 'calendar') {
+                        setActiveCenterTab('calendar');
+                        setIsRoutineDrawerOpen(false);
+                        const d = new Date();
+                        const y = d.getFullYear();
+                        const m = String(d.getMonth() + 1).padStart(2, '0');
+                        const day = String(d.getDate()).padStart(2, '0');
+                        setSelectedTargetDate(`${y}-${m}-${day}`);
+                    }
+                    if (tab === 'plans') {
+                        setActiveCenterTab('plans');
+                        setIsRoutineDrawerOpen(false);
+                    }
+                    if (tab === 'tasks') {
+                        setActiveCenterTab('tasks');
+                        setIsRoutineDrawerOpen(false);
+                    }
+                    if (tab === 'coins') {
+                        setActiveCenterTab('coins');
+                        setIsRoutineDrawerOpen(false);
+                    }
+                    if (tab === 'counters') {
+                        setActiveCenterTab('counters');
+                        setIsRoutineDrawerOpen(false);
+                    }
+                }}
+                showFab={mobileTab !== 'calendar'}
+                isRoutineDrawerOpen={isRoutineDrawerOpen}
+                setIsRoutineDrawerOpen={setIsRoutineDrawerOpen}
+                activeLeftTab={activeLeftTab}
+                setCalendarSubTab={setCalendarSubTab}
+            />
 
 
             {/* Routine Modal */}

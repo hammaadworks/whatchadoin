@@ -1,10 +1,11 @@
-import {useState, useEffect} from 'react';
+import {useState, useEffect, useRef} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import {Bot, Command, Globe, Lock, Send, Settings, Wallet} from 'lucide-react';
+import {ArrowDownUp, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
 import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
+import {useTheme, type ThemeChoice} from '../hooks/useTheme';
 import {loadDispatchData, calculateDailyMetrics, getTodayDateStr} from '../utils/dispatchStore';
 
 interface Routine {
@@ -35,8 +36,8 @@ export default function Header({
     activeRoutine,
     setRoutineModalView,
     setShowRoutineModal,
-    setAiDockState,
-    setShowSettingsModal,
+    setAiDockState: _setAiDockState,
+    setShowSettingsModal: _setShowSettingsModal,
     walletTotal,
     onWalletClick,
     isPublicView,
@@ -47,6 +48,36 @@ export default function Header({
 }: HeaderProps) {
     const {formatCurrency, currencySymbol} = useCurrency();
     const syncState = useSyncStatus();
+    const {choice: themeChoice, setChoice: setThemeChoice} = useTheme();
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [reorder, setReorder] = useState(false);
+    const headerRef = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        const root = headerRef.current?.closest('.layout');
+        if (!root) return;
+        if (reorder) root.setAttribute('data-reorder', '');
+        else root.removeAttribute('data-reorder');
+    }, [reorder]);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const onDown = (e: PointerEvent) => {
+            if (headerRef.current && !headerRef.current.contains(e.target as Node)) setMenuOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setMenuOpen(false);
+                headerRef.current?.querySelector<HTMLElement>('.header-menu-btn')?.focus();
+            }
+        };
+        document.addEventListener('pointerdown', onDown);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onDown);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [menuOpen]);
 
     const [dispatchMetrics, setDispatchMetrics] = useState(() => {
         return calculateDailyMetrics(loadDispatchData(), getTodayDateStr());
@@ -93,160 +124,153 @@ export default function Header({
         return 'whatchadoin';
     };
 
+    const money = (n: number) => formatCurrency(n, {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: n % 1 === 0 ? 0 : 2
+    });
+
+    const syncChip = syncState.status === 'error'
+        ? {label: 'Not saved', tone: 'error'}
+        : syncState.status === 'syncing'
+            ? {label: 'Syncing', tone: 'busy'}
+            : syncState.status === 'pending'
+                ? {label: 'Saving', tone: 'busy'}
+                : null;
+
+    const themes: { id: ThemeChoice; label: string; Icon: typeof Sun }[] = [
+        {id: 'system', label: 'Auto', Icon: Monitor},
+        {id: 'light', label: 'Light', Icon: Sun},
+        {id: 'dark', label: 'Dark', Icon: Moon}
+    ];
+
     return (
-        <header className="header">
-            {/* Top row container: On desktop has display: contents so left and right groups sit on far ends; on mobile behaves as row 1 */}
-            <div className="header-top-row">
-                {/* 1. FAR LEFT: Logo and wordmark + Content Dispatch button */}
-                <div className="header-left-group">
-                    <h1
-                        className="header-logo"
-                        onClick={() => {
-                            window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
-                        }}
-                        title={getLogoTooltip()}
-                    >
-                        <div className="header-logo-icon">
-                            <Command size={18}/>
-                            {syncState.status !== 'unconfigured' && (
-                                <span
-                                    style={{
-                                        position: 'absolute',
-                                        top: '-2px',
-                                        right: '-2px',
-                                        width: '9px',
-                                        height: '9px',
-                                        borderRadius: '50%',
-                                        background: syncState.status === 'error' ? '#EF4444' : syncState.status === 'syncing' ? '#3B82F6' : syncState.status === 'pending' ? '#F59E0B' : '#10B981',
-                                        border: '2px solid var(--panel-bg)',
-                                        boxShadow: syncState.status === 'error' ? '0 0 6px rgba(239, 68, 68, 0.9)' : syncState.status === 'syncing' ? '0 0 6px rgba(59, 130, 246, 0.8)' : syncState.status === 'pending' ? '0 0 6px rgba(245, 158, 11, 0.8)' : undefined,
-                                        animation: (syncState.status === 'syncing' || syncState.status === 'pending') ? 'syncPulse 1.2s infinite' : undefined
-                                    }}
-                                />
-                            )}
-                        </div>
-                        <span className="header-wordmark">
-                            whatchadoin
-                        </span>
-                    </h1>
-
-                    {/* Entry Point: Content Dispatch & Daily Quota */}
-                    <button
-                        className={`header-dispatch-btn ${_activeCenterTab === 'dispatch' ? 'active' : ''}`}
-                        onClick={onOpenDispatch}
-                        title={`Content Dispatch: ${dispatchMetrics.completed}/${dispatchMetrics.total} Completed (${dispatchMetrics.remaining} Left Today)`}
-                    >
-                        <Send size={13} className="header-dispatch-icon" />
-                        <span className="header-dispatch-text">Dispatch</span>
-                        <span className={`header-dispatch-pill ${dispatchMetrics.isAllComplete && dispatchMetrics.total > 0 ? 'complete' : ''}`}>
-                            {dispatchMetrics.completed}/{dispatchMetrics.total}
-                        </span>
-                    </button>
-                </div>
-
-                {/* 3. FAR RIGHT: Public toggle and Wallet goal (Settings & AI Agent hidden) */}
-                <div className="header-controls">
-                    {/* Public/Private toggle */}
-                    <button
-                        className="icon-btn header-mode-btn"
-                        onClick={() => setIsPublicView(prev => !prev)}
-                        style={{
-                            padding: '7px 12px',
-                            background: isPublicView ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                            border: `1px solid ${isPublicView ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-                            borderRadius: '8px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            color: isPublicView ? '#10B981' : '#EF4444',
-                            fontWeight: '600',
-                            fontSize: '12.5px',
-                            flexShrink: 0
-                        }}
-                        title={isPublicView ? 'Currently in Public Mode (Private items hidden)' : 'Currently in Private Mode (Showing everything)'}
-                    >
-                        {isPublicView ? <Globe size={15} color="#10B981"/> : <Lock size={15} color="#EF4444"/>}
-                        <span className="header-btn-text">
-                            {isPublicView ? 'Public Mode' : 'Private Mode'}
-                        </span>
-                    </button>
-
-                    {/* Wallet Goal */}
-                    {walletTotal !== undefined && (
-                        <button
-                            className="icon-btn header-wallet-btn"
-                            onClick={onWalletClick}
-                            style={{
-                                padding: '6px 12px',
-                                background: 'rgba(234, 179, 8, 0.1)',
-                                border: '1px solid rgba(234, 179, 8, 0.3)',
-                                borderRadius: '8px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                color: '#EAB308',
-                                fontWeight: 'bold',
-                                fontSize: '12.5px',
-                                flexShrink: 0
-                            }}
-                            title={`Wallet Goal: ${formatCurrency(walletTotal, {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: walletTotal % 1 === 0 ? 0 : 2
-                            })}`}
-                        >
-                            <Wallet size={15} style={{ flexShrink: 0 }} />
-                            <span className="header-btn-text">Wallet Goal:</span>
-                            <span className="header-wallet-amount-full">
-                                {formatCurrency(walletTotal, {
-                                    minimumFractionDigits: 0,
-                                    maximumFractionDigits: walletTotal % 1 === 0 ? 0 : 2
-                                })}
-                            </span>
-                            <span className="header-wallet-amount-compact">
-                                {walletTotal >= 1000000
-                                    ? `${currencySymbol}${(walletTotal / 1000000).toFixed(walletTotal % 1000000 === 0 ? 0 : 1)}M`
-                                    : walletTotal >= 10000
-                                        ? `${currencySymbol}${(walletTotal / 1000).toFixed(walletTotal % 1000 === 0 ? 0 : 1)}k`
-                                        : formatCurrency(walletTotal, {
-                                            minimumFractionDigits: 0,
-                                            maximumFractionDigits: walletTotal % 1 === 0 ? 0 : 2
-                                        })}
-                            </span>
-                        </button>
-                    )}
-
-                    {/* WebMCP Voice Mic Button */}
-                    <WebMCPVoiceMic />
-
-                    {/* AI Agent Button - Preserved in code, hidden */}
-                    <button
-                        className="icon-btn header-ai-btn"
-                        style={{ display: 'none' }}
-                        onClick={() => setAiDockState(prev => prev === 'closed' ? 'right' : 'closed')}
-                        title="AI Agent"
-                    >
-                        <Bot size={16} color="#000"/>
-                    </button>
-
-                    {/* Settings Button - Preserved in code, hidden */}
-                    <button
-                        className="icon-btn header-settings-btn"
-                        style={{ display: 'none' }}
-                        onClick={() => setShowSettingsModal(true)}
-                        title="Settings"
-                    >
-                        <Settings size={17} color="var(--text-secondary)"/>
-                    </button>
-                </div>
+        <header className="header" ref={headerRef}>
+            <div className="header-left-group">
+                <button
+                    type="button"
+                    className="header-logo"
+                    onClick={() => {
+                        window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
+                    }}
+                    title={getLogoTooltip()}
+                    aria-label="Open sync settings"
+                >
+                    <span className="header-logo-icon">
+                        <Command size={16} strokeWidth={2.25}/>
+                    </span>
+                    <span className="header-wordmark">whatchadoin</span>
+                </button>
+                {syncChip && (
+                    <span className={`sync-chip sync-chip-${syncChip.tone}`} role="status"
+                          title={syncState.lastError || undefined}>
+                        <span className="sync-chip-dot"/>
+                        <span className="sync-chip-text">{syncChip.label}</span>
+                    </span>
+                )}
             </div>
 
-            {/* 2. EXACT MIDDLE: Routine name with start and end date */}
             <div className="header-center-wrapper">
                 <RoutineSelector
                     activeRoutine={activeRoutine}
                     setRoutineModalView={setRoutineModalView}
                     setShowRoutineModal={setShowRoutineModal}
                 />
+            </div>
+
+            <button
+                type="button"
+                className="header-menu-btn"
+                aria-label="Menu"
+                aria-expanded={menuOpen}
+                aria-controls="header-controls"
+                onClick={() => setMenuOpen(o => !o)}
+            >
+                <Ellipsis size={22}/>
+            </button>
+
+            <div id="header-controls" className={`header-controls ${menuOpen ? 'open' : ''}`} role="group" aria-label="Tools and settings">
+                <button
+                    type="button"
+                    className={`header-action ${_activeCenterTab === 'dispatch' ? 'active' : ''}`}
+                    onClick={() => {
+                        setMenuOpen(false);
+                        onOpenDispatch?.();
+                    }}
+                    title={`Content Dispatch: ${dispatchMetrics.completed}/${dispatchMetrics.total} completed (${dispatchMetrics.remaining} left today)`}
+                >
+                    <Send size={16}/>
+                    <span className="header-btn-text">Dispatch</span>
+                    <span className="header-action-value">{dispatchMetrics.completed}/{dispatchMetrics.total}</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="header-action"
+                    onClick={() => setIsPublicView(prev => !prev)}
+                    aria-pressed={isPublicView}
+                    title={isPublicView ? 'Public mode: private items are hidden' : 'Private mode: showing everything'}
+                >
+                    {isPublicView ? <Globe size={16}/> : <Lock size={16}/>}
+                    <span className="header-btn-text">{isPublicView ? 'Public mode' : 'Private mode'}</span>
+                    <span className="header-action-value header-action-hint">{isPublicView ? 'private hidden' : 'all shown'}</span>
+                </button>
+
+                <button
+                    type="button"
+                    className={`header-action header-reorder-btn ${reorder ? 'active' : ''}`}
+                    aria-pressed={reorder}
+                    onClick={() => setReorder(r => !r)}
+                    title="Show up/down arrows on list rows"
+                >
+                    <ArrowDownUp size={16}/>
+                    <span className="header-btn-text">Reorder lists</span>
+                    <span className="header-action-value header-action-hint">{reorder ? 'on' : 'off'}</span>
+                </button>
+
+                {walletTotal !== undefined && (
+                    <button
+                        type="button"
+                        className="header-action header-wallet-btn"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            onWalletClick?.();
+                        }}
+                        title={`Wallet goal: ${money(walletTotal)}`}
+                    >
+                        <Wallet size={16}/>
+                        <span className="header-btn-text">Wallet goal</span>
+                        <span className="header-action-value header-wallet-amount-full">{money(walletTotal)}</span>
+                        <span className="header-action-value header-wallet-amount-compact">
+                            {walletTotal >= 1000000
+                                ? `${currencySymbol}${(walletTotal / 1000000).toFixed(walletTotal % 1000000 === 0 ? 0 : 1)}M`
+                                : walletTotal >= 10000
+                                    ? `${currencySymbol}${(walletTotal / 1000).toFixed(walletTotal % 1000 === 0 ? 0 : 1)}k`
+                                    : money(walletTotal)}
+                        </span>
+                    </button>
+                )}
+
+                <WebMCPVoiceMic className="header-action"/>
+
+                <div className="theme-switch" role="group" aria-label="Theme">
+                    <span className="theme-switch-label">Theme</span>
+                    <span className="theme-switch-options">
+                        {themes.map(({id, label, Icon}) => (
+                            <button
+                                key={id}
+                                type="button"
+                                aria-pressed={themeChoice === id}
+                                aria-label={`${label} theme`}
+                                title={`${label} theme`}
+                                className={`theme-opt ${themeChoice === id ? 'active' : ''}`}
+                                onClick={() => setThemeChoice(id)}
+                            >
+                                <Icon size={15}/>
+                                <span className="theme-opt-text">{label}</span>
+                            </button>
+                        ))}
+                    </span>
+                </div>
             </div>
         </header>
     );

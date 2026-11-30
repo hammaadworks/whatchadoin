@@ -1,58 +1,205 @@
-export async function sendToProvider(messages: any, appState: any, tools: any, config: any) {
-  const { provider, apiKey, model, customEndpoint } = config;
+/**
+ * Provider adapter for the in-app assistant (whatchadoin_ai).
+ *
+ * The conversation is kept in the OpenAI chat shape (role/content/tool_calls/tool), which every
+ * provider except Anthropic speaks natively. Anthropic goes through the official SDK and is
+ * translated at the edge; its raw content blocks ride along on the assistant message (`_anthropic`)
+ * so they are replayed unchanged on the next turn.
+ *
+ * Transport: inside Obsidian the plugin performs the HTTP call (Obsidian's requestUrl), because a
+ * plain fetch from the plugin's iframe is blocked by CORS on several providers, worst on iOS.
+ * In the standalone web app it is a normal fetch.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import type { AIProfile } from '../services/aiConfigStore';
 
-  const systemMessage = {
-    role: 'system',
-    content: `You are an AI assistant controlling the "whatchadoin" application.
+interface HostHttpRequest { url: string; method: string; headers: Record<string, string>; body?: string }
+interface HostHttpResponse { status: number; headers: Record<string, string>; text: string }
+
+const hostHttp = (): ((req: HostHttpRequest) => Promise<HostHttpResponse>) | null => {
+    if (typeof window === 'undefined') return null;
+    const host = (window as unknown as { __WHATCHADOIN_HOST__?: { http?: (r: HostHttpRequest) => Promise<HostHttpResponse> } }).__WHATCHADOIN_HOST__;
+    return host?.http ?? null;
+};
+
+/** fetch-compatible function that goes through the host when there is one. */
+export const transportFetch: typeof fetch = async (input, init) => {
+    const http = hostHttp();
+    if (!http) return fetch(input, init);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((v, k) => { headers[k] = v; });
+    const body = typeof init?.body === 'string' ? init.body : init?.body == null ? undefined : await new Response(init.body).text();
+    const res = await http({ url, method: init?.method || 'GET', headers, body });
+    return new Response(res.text, { status: res.status, headers: res.headers });
+};
+
+const OPENAI_COMPATIBLE: Record<string, string> = {
+    openai: 'https://api.openai.com/v1/chat/completions',
+    gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    groq: 'https://api.groq.com/openai/v1/chat/completions',
+    openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+};
+
+export const SUPPORTED_PROVIDERS = ['anthropic', ...Object.keys(OPENAI_COMPATIBLE), 'custom'];
+
+export interface ChatToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
+export interface ChatMessage {
+    role: 'system' | 'user' | 'assistant' | 'tool';
+    content: string | null;
+    tool_calls?: ChatToolCall[];
+    tool_call_id?: string;
+    /** Anthropic only: the exact content blocks of this assistant turn, replayed unchanged. */
+    _anthropic?: unknown[];
+}
+export interface ChatTool {
+    type: 'function';
+    function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+export type ProviderResult =
+    | { type: 'tool_call'; message: ChatMessage; toolCalls: ChatToolCall[] }
+    | { type: 'text'; message: ChatMessage };
+
+const systemPrompt = (appState: unknown) => `You are an AI assistant controlling the "whatchadoin" application.
 You have the ability to execute tools to change the application state.
 Do NOT guess IDs. Use the current state to find IDs.
 Current Application State:
-${JSON.stringify(appState, null, 2)}`
-  };
+${JSON.stringify(appState, null, 2)}`;
 
-  const formattedMessages = [systemMessage, ...messages];
+export async function sendToProvider(
+    messages: ChatMessage[],
+    appState: unknown,
+    tools: ChatTool[],
+    profile: AIProfile,
+): Promise<ProviderResult> {
+    const { provider, apiKey } = profile;
+    if (!apiKey) throw new Error('No API key set for this profile. Add one in Settings → AI.');
+    if (provider === 'anthropic') return sendAnthropic(messages, appState, tools, profile);
 
-  if (!['openai', 'custom', 'groq', 'gemini'].includes(provider)) {
-    throw new Error(`Provider ${provider} is not supported.`);
-  }
+    const endpoint = provider === 'custom' ? profile.customEndpoint : OPENAI_COMPATIBLE[provider];
+    if (!endpoint) throw new Error(`Provider "${provider}" is not supported (or the custom URL is empty).`);
 
-  let endpoint = 'https://api.openai.com/v1/chat/completions';
-  if (provider === 'custom') endpoint = customEndpoint;
-  if (provider === 'groq') endpoint = 'https://api.groq.com/openai/v1/chat/completions';
-  if (provider === 'gemini') endpoint = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+    const response = await transportFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+            model: profile.model,
+            messages: [{ role: 'system', content: systemPrompt(appState) }, ...messages.map(stripPrivate)],
+            tools: tools.length > 0 ? tools : undefined,
+            tool_choice: tools.length > 0 ? 'auto' : undefined,
+        }),
+    });
+    if (!response.ok) throw new Error(`API error (${response.status}): ${await response.text()}`);
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model: model,
-      messages: formattedMessages,
-      tools: tools.length > 0 ? tools : undefined,
-      tool_choice: 'auto'
-    })
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`API Error (${response.status}): ${errText}`);
-  }
-
-  const data = await response.json();
-  const message = data.choices[0].message;
-
-  if (message.tool_calls && message.tool_calls.length > 0) {
-    return {
-      type: 'tool_call',
-      message: message, 
-      toolCalls: message.tool_calls
-    };
-  }
-
-  return {
-    type: 'text',
-    message: message 
-  };
+    const data = await response.json();
+    const message: ChatMessage = data?.choices?.[0]?.message;
+    if (!message) throw new Error('The provider returned no message.');
+    if (message.tool_calls && message.tool_calls.length > 0) {
+        return { type: 'tool_call', message, toolCalls: message.tool_calls };
+    }
+    return { type: 'text', message };
 }
+
+const stripPrivate = ({ _anthropic: _drop, ...m }: ChatMessage) => m;
+
+async function sendAnthropic(
+    messages: ChatMessage[],
+    appState: unknown,
+    tools: ChatTool[],
+    profile: AIProfile,
+): Promise<ProviderResult> {
+    const client = new Anthropic({
+        apiKey: profile.apiKey,
+        dangerouslyAllowBrowser: true, // the user's own key, in the user's own app; see file header
+        fetch: transportFetch,
+        ...(profile.customEndpoint ? { baseURL: profile.customEndpoint } : {}),
+    });
+
+    const response = await client.beta.messages.create({
+        model: profile.model || 'claude-opus-5-5',
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system: systemPrompt(appState),
+        tools: tools.map((t) => ({
+            name: t.function.name,
+            description: t.function.description,
+            input_schema: { type: 'object' as const, ...t.function.parameters },
+        })),
+        messages: toAnthropicMessages(messages),
+    });
+
+    if (response.stop_reason === 'refusal') {
+        return { type: 'text', message: { role: 'assistant', content: 'The model declined this request.' } };
+    }
+
+    const text = response.content
+        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+        .map((b) => b.text)
+        .join('\n');
+    const toolCalls: ChatToolCall[] = response.content
+        .filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use')
+        .map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
+
+    const message: ChatMessage = {
+        role: 'assistant',
+        content: text || null,
+        ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+        _anthropic: response.content,
+    };
+    return toolCalls.length ? { type: 'tool_call', message, toolCalls } : { type: 'text', message };
+}
+
+/** OpenAI-shaped history → Anthropic messages. Consecutive tool results become one user turn. */
+function toAnthropicMessages(messages: ChatMessage[]): Anthropic.Beta.BetaMessageParam[] {
+    const out: Anthropic.Beta.BetaMessageParam[] = [];
+    for (const m of messages) {
+        if (m.role === 'system') continue;
+        if (m.role === 'tool') {
+            const block: Anthropic.Beta.BetaToolResultBlockParam = {
+                type: 'tool_result',
+                tool_use_id: m.tool_call_id || '',
+                content: m.content ?? '',
+                ...(typeof m.content === 'string' && m.content.startsWith('Error:') ? { is_error: true } : {}),
+            };
+            const last = out[out.length - 1];
+            if (last && last.role === 'user' && Array.isArray(last.content) &&
+                last.content.every((b) => (b as { type: string }).type === 'tool_result')) {
+                (last.content as Anthropic.Beta.BetaToolResultBlockParam[]).push(block);
+            } else {
+                out.push({ role: 'user', content: [block] });
+            }
+            continue;
+        }
+        if (m.role === 'assistant') {
+            if (m._anthropic) {
+                out.push({ role: 'assistant', content: m._anthropic as Anthropic.Beta.BetaContentBlockParam[] });
+            } else if (m.tool_calls?.length) {
+                // History from another provider: rebuild the tool_use blocks.
+                out.push({
+                    role: 'assistant',
+                    content: [
+                        ...(m.content ? [{ type: 'text' as const, text: m.content }] : []),
+                        ...m.tool_calls.map((c) => ({
+                            type: 'tool_use' as const, id: c.id, name: c.function.name, input: safeJson(c.function.arguments),
+                        })),
+                    ],
+                });
+            } else if (m.content) {
+                out.push({ role: 'assistant', content: m.content });
+            }
+            continue;
+        }
+        out.push({ role: 'user', content: m.content ?? '' });
+    }
+    return out;
+}
+
+const safeJson = (s: string): Record<string, unknown> => {
+    try {
+        const v = JSON.parse(s);
+        return v && typeof v === 'object' ? v : {};
+    } catch {
+        return {};
+    }
+};

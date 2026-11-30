@@ -1,8 +1,11 @@
 import './utils/webmcpPolyfill'
 import * as React from 'react'
 import {createRoot} from 'react-dom/client'
+import './styles/tokens.css'
 import './index.css'
 import App from './App'
+import './styles/shell.css'
+import {initTheme} from './hooks/useTheme'
 const AIAgentApp = React.lazy(() => import('./components/AIAgentApp'))
 import {storageManager} from './services/storageManager'
 import {initSync} from './sync'
@@ -33,6 +36,7 @@ polyfill({
 window.addEventListener('touchmove', function () {
 }, {passive: false});
 
+initTheme();
 storageManager.init();
 initSync();
 

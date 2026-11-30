@@ -1,4 +1,5 @@
-import {BookOpen, Calendar, Clock, Hash, ListTodo, LucideRepeat, Plus, Star, TrendingUp} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
+import {BookOpen, Calendar, Clock, Ellipsis, Hash, ListTodo, LucideRepeat, Plus, Star, TrendingUp} from 'lucide-react';
 import type {CalendarSubTab} from '../types/ui';
 
 interface MobileTabBarProps {
@@ -11,6 +12,37 @@ interface MobileTabBarProps {
     setCalendarSubTab?: (tab: CalendarSubTab) => void;
 }
 
+const PRIMARY_TABS = [
+    {id: 'myday', icon: Clock, label: 'My Day'},
+    {id: 'goals', icon: Star, label: 'Goals'},
+    {id: 'tasks', icon: ListTodo, label: 'Tasks'},
+    {id: 'calendar', icon: Calendar, label: 'Calendar'}
+];
+
+const MORE_TABS = [
+    {id: 'counters', icon: Hash, label: 'Counters', hint: 'Daily counts and targets'},
+    {id: 'coins', icon: TrendingUp, label: 'Coins', hint: 'Earnings and the month so far'},
+    {id: 'plans', icon: BookOpen, label: 'Plans', hint: 'Notes and plans'}
+];
+
+const FAB_EVENTS: Record<string, string> = {
+    tasks: 'fab:add-task',
+    coins: 'fab:add-coins',
+    counters: 'fab:add-counter',
+    plans: 'fab:add-plan',
+    myday: 'fab:add-myday',
+    calendar: 'fab:add-habits'
+};
+
+const FAB_LABELS: Record<string, string> = {
+    goals: 'Add goal',
+    tasks: 'Add task',
+    coins: 'Log earnings',
+    counters: 'Add counter',
+    plans: 'Add plan',
+    myday: 'Add block'
+};
+
 export default function MobileTabBar({
                                          activeTab,
                                          onTabChange,
@@ -20,15 +52,21 @@ export default function MobileTabBar({
                                          activeLeftTab,
                                          setCalendarSubTab
                                      }: MobileTabBarProps) {
-    const tabs = [
-        {id: 'goals', icon: Star, label: 'Goals'},
-        {id: 'tasks', icon: ListTodo, label: 'Tasks'},
-        {id: 'myday', icon: Clock, label: 'MyDay', default: true},
-        {id: 'calendar', icon: Calendar, label: 'Calendar'},
-        {id: 'counters', icon: Hash, label: 'Counters'},
-        {id: 'coins', icon: TrendingUp, label: 'Coins'},
-        {id: 'plans', icon: BookOpen, label: 'Plans'}
-    ];
+    const [moreOpen, setMoreOpen] = useState(false);
+    const moreBtnRef = useRef<HTMLButtonElement>(null);
+    const moreActive = MORE_TABS.some(t => t.id === activeTab);
+
+    useEffect(() => {
+        if (!moreOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setMoreOpen(false);
+                moreBtnRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [moreOpen]);
 
     const handleFabClick = () => {
         if (isRoutineDrawerOpen) {
@@ -36,39 +74,12 @@ export default function MobileTabBar({
             return;
         }
         if (activeTab === 'goals') {
-            if (activeLeftTab === 'routine') {
-                window.dispatchEvent(new CustomEvent('fab:add-routine-goal'));
-            } else if (activeLeftTab === 'money') {
-                window.dispatchEvent(new CustomEvent('fab:add-money'));
-            } else {
-                window.dispatchEvent(new CustomEvent('fab:add-life-goal'));
-            }
+            const ev = activeLeftTab === 'routine' ? 'fab:add-routine-goal' : activeLeftTab === 'money' ? 'fab:add-money' : 'fab:add-life-goal';
+            window.dispatchEvent(new CustomEvent(ev));
             return;
         }
-        if (activeTab === 'tasks') {
-            window.dispatchEvent(new CustomEvent('fab:add-task'));
-            return;
-        }
-        if (activeTab === 'coins') {
-            window.dispatchEvent(new CustomEvent('fab:add-coins'));
-            return;
-        }
-        if (activeTab === 'counters') {
-            window.dispatchEvent(new CustomEvent('fab:add-counter'));
-            return;
-        }
-        if (activeTab === 'plans') {
-            window.dispatchEvent(new CustomEvent('fab:add-plan'));
-            return;
-        }
-        if (activeTab === 'myday') {
-            window.dispatchEvent(new CustomEvent('fab:add-myday'));
-            return;
-        }
-        if (activeTab === 'calendar') {
-            window.dispatchEvent(new CustomEvent('fab:add-habits'));
-            return;
-        }
+        const ev = FAB_EVENTS[activeTab];
+        if (ev) window.dispatchEvent(new CustomEvent(ev));
     };
 
     const handleHabitsDrawerClick = () => {
@@ -84,42 +95,82 @@ export default function MobileTabBar({
         setIsRoutineDrawerOpen?.(!isRoutineDrawerOpen);
     };
 
-    // Habits drawer button: relevant for goals, tasks, myday, coins, plans, counters.
-    // On calendar, HabitsPane is already embedded statically on mobile.
-    const canShowHabitsFab = ['goals', 'tasks', 'myday', 'coins', 'plans', 'counters'].includes(activeTab);
-
     return (<>
-        <div className="mobile-tab-bar">
-            {tabs.map(tab => {
+        {showFab && activeTab !== 'calendar' && activeTab !== 'tasks' && (
+            <button
+                className="tab-btn-fab"
+                aria-label={isRoutineDrawerOpen ? 'Add habit' : FAB_LABELS[activeTab] || 'Add'}
+                onClick={handleFabClick}
+            >
+                <Plus className="fab-icon" strokeWidth={2.25}/>
+            </button>
+        )}
+
+        {moreOpen && (<>
+            <div className="more-scrim" onClick={() => setMoreOpen(false)}/>
+            <div className="more-sheet" role="menu" aria-label="More">
+                {MORE_TABS.map(tab => {
+                    const Icon = tab.icon;
+                    return (<button
+                        key={tab.id}
+                        role="menuitem"
+                        className={`more-item ${activeTab === tab.id ? 'active' : ''}`}
+                        onClick={() => {
+                            setMoreOpen(false);
+                            onTabChange(tab.id);
+                        }}
+                    >
+                        <Icon size={22} strokeWidth={1.75}/>
+                        <span className="more-item-text">
+                            <span className="more-item-title">{tab.label}</span>
+                            <span className="more-item-hint">{tab.hint}</span>
+                        </span>
+                    </button>);
+                })}
+                <button
+                    role="menuitem"
+                    className="more-item"
+                    onClick={() => {
+                        setMoreOpen(false);
+                        handleHabitsDrawerClick();
+                    }}
+                >
+                    <LucideRepeat size={22} strokeWidth={1.75}/>
+                    <span className="more-item-text">
+                        <span className="more-item-title">Habits</span>
+                        <span className="more-item-hint">Mark and review today's habits</span>
+                    </span>
+                </button>
+            </div>
+        </>)}
+
+        <nav className="mobile-tab-bar" aria-label="Sections">
+            {PRIMARY_TABS.map(tab => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (<button
                     key={tab.id}
                     className={`tab-btn ${isActive ? 'active' : ''}`}
-                    onClick={() => onTabChange(tab.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                        setMoreOpen(false);
+                        onTabChange(tab.id);
+                    }}
                 >
-                    <Icon size={20} color={isActive ? 'var(--accent)' : 'var(--text-secondary)'}/>
+                    <Icon size={22} strokeWidth={isActive ? 2.25 : 1.75}/>
                     <span>{tab.label}</span>
                 </button>);
             })}
-        </div>
-
-        {showFab && (<>
-            {canShowHabitsFab && !isRoutineDrawerOpen && (<button
-                className="habits-drawer-btn"
-                aria-label="Toggle Habits Drawer"
-                onClick={handleHabitsDrawerClick}
+            <button
+                ref={moreBtnRef}
+                className={`tab-btn ${moreActive ? 'active' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(o => !o)}
             >
-                <LucideRepeat size={20} color="#000"/>
-            </button>)}
-            {activeTab !== 'calendar' && (<button
-                className="tab-btn-fab"
-                aria-label="Add New Item"
-                onClick={handleFabClick}
-            >
-                <Plus className="fab-icon"/>
-                <span className="fab-label">Add</span>
-            </button>)}
-        </>)}
+                <Ellipsis size={22} strokeWidth={moreActive ? 2.25 : 1.75}/>
+                <span>{moreActive ? MORE_TABS.find(t => t.id === activeTab)?.label : 'More'}</span>
+            </button>
+        </nav>
     </>);
 }

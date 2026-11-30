@@ -104,7 +104,7 @@ export default function HabitExperienceModal({
                                 type="button"
                                 onClick={() => setRating(val)}
                                 style={{
-                                    background: rating >= val ? 'rgba(234, 179, 8, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                                    background: rating >= val ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                     border: `1px solid ${rating >= val ? 'var(--accent)' : 'var(--panel-border)'}`,
                                     color: rating >= val ? 'var(--accent)' : 'var(--text-secondary)',
                                     borderRadius: '8px',
@@ -137,7 +137,7 @@ export default function HabitExperienceModal({
                         style={{
                             width: '100%',
                             boxSizing: 'border-box',
-                            background: 'rgba(0, 0, 0, 0.25)',
+                            background: 'color-mix(in srgb, var(--ink) 10%, transparent)',
                             border: '1px solid var(--panel-border)',
                             borderRadius: '8px',
                             color: 'var(--text-primary)',
@@ -162,7 +162,7 @@ export default function HabitExperienceModal({
                             placeholder="Paste YouTube, Loom, TikTok, Instagram, or photo link..."
                             style={{
                                 flex: 1,
-                                background: 'rgba(0, 0, 0, 0.25)',
+                                background: 'color-mix(in srgb, var(--ink) 10%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '8px',
                                 color: 'var(--text-primary)',
@@ -179,7 +179,7 @@ export default function HabitExperienceModal({
                                 style={{
                                     padding: '10px',
                                     borderRadius: '8px',
-                                    background: 'rgba(255, 255, 255, 0.08)',
+                                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                     color: 'var(--text-primary)',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -201,7 +201,7 @@ export default function HabitExperienceModal({
                                     type="button"
                                     onClick={() => setMediaType(t)}
                                     style={{
-                                        background: mediaType === t ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                                        background: mediaType === t ? 'rgba(56, 189, 248, 0.2)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                         border: `1px solid ${mediaType === t ? '#38bdf8' : 'var(--panel-border)'}`,
                                         color: mediaType === t ? '#38bdf8' : 'var(--text-secondary)',
                                         padding: '3px 8px',
@@ -233,8 +233,8 @@ export default function HabitExperienceModal({
                             onClick={handleDelete}
                             style={{
                                 background: 'transparent',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                                color: '#ef4444',
+                                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+                                color: 'var(--danger)',
                                 padding: '8px 12px',
                                 borderRadius: '6px',
                                 cursor: 'pointer',
@@ -254,7 +254,7 @@ export default function HabitExperienceModal({
                             type="button"
                             onClick={onClose}
                             style={{
-                                background: 'rgba(255, 255, 255, 0.05)',
+                                background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 color: 'var(--text-secondary)',
                                 padding: '8px 16px',

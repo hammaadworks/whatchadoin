@@ -53,15 +53,24 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         return (moneyGoals || []).filter((g) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
     }, [moneyGoals, isPublicView]);
 
+    // Open on today: the grid, not just the title, lands on the current day. Later date picks scroll smoothly.
+    const didInitialScroll = React.useRef(false);
     useEffect(() => {
-        if (selectedTargetDate) {
-            setTimeout(() => {
-                const el = document.getElementById(`calendar-day-${selectedTargetDate}`);
-                if (el) {
-                    el.scrollIntoView({behavior: 'smooth', block: 'center'});
-                }
-            }, 100);
-        }
+        const dateStr = selectedTargetDate || formatDate(new Date());
+        const behavior: ScrollBehavior = didInitialScroll.current ? 'smooth' : 'auto';
+        let tries = 0;
+        let timer: number | undefined;
+        const attempt = () => {
+            const el = document.getElementById(`calendar-day-${dateStr}`);
+            if (el) {
+                el.scrollIntoView({behavior, block: 'center'});
+                didInitialScroll.current = true;
+            } else if (tries++ < 12) {
+                timer = window.setTimeout(attempt, 80);
+            }
+        };
+        attempt();
+        return () => window.clearTimeout(timer);
     }, [selectedTargetDate]);
 
     if (!activeRoutine.start || !activeRoutine.end) {
@@ -167,7 +176,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     return (<div style={{
         display: 'flex', flexDirection: 'column', height: '100%', flex: 1, overflow: 'hidden', minHeight: 0
     }}>
-        <div className="calendar-scroll-container">
+        <div className="calendar-scroll-container" tabIndex={0} role="region" aria-label="Calendar months">
             {months.map((m) => {
                 let doneDays = 0;
                 let totalDays = 0;
@@ -185,9 +194,6 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                 });
 
                 return (<div key={`${m.year}-${m.month}`} className="calendar-month-card" style={{
-                    background: 'var(--panel-bg)',
-                    borderRadius: '12px',
-                    border: '1px solid var(--panel-border)',
                     display: 'flex',
                     flexDirection: 'column',
                     flex: 1
@@ -200,18 +206,18 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                         flexShrink: 0
                     }}>
                         <h2 style={{
-                            margin: 0, color: '#fff', fontSize: '18px', fontWeight: 600
+                            margin: 0, color: 'var(--text-strong)', fontSize: '18px', fontWeight: 600
                         }}>{m.monthName} {m.year}</h2>
                         {totalDays > 0 && (<div style={{
                             fontSize: '12px',
                             fontWeight: 'bold',
                             color: 'var(--text-secondary)',
-                            background: 'rgba(255,255,255,0.05)',
+                            background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                             padding: '4px 10px',
                             borderRadius: '12px'
                         }}>
                                         <span
-                                            style={{color: doneDays > 0 ? 'var(--accent)' : '#fff'}}>{doneDays}</span> / {totalDays}
+                                            style={{color: doneDays > 0 ? 'var(--accent)' : 'var(--text-strong)'}}>{doneDays}</span> / {totalDays}
                         </div>)}
                     </div>
 
@@ -289,11 +295,11 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                                              visibleHabits?.find(matchGoal) ||
                                              visibleLifeGoals?.find(matchGoal) ||
                                              visibleMoneyGoals?.find(matchGoal);
-                                return goal ? (goal.color || '#fff') : null;
+                                return goal ? (goal.color || 'var(--text-strong)') : null;
                             }).filter(Boolean) as string[];
 
                             if (hasMilestone && tagColors.length === 0 && (!isPublicView || dayMilestonesText.toLowerCase().includes('[public]'))) {
-                                tagColors.push('#fff');
+                                tagColors.push('var(--text-strong)');
                             }
 
                             let bg = 'transparent';
@@ -308,30 +314,30 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                                 if (completed) {
                                     bg = 'var(--accent)';
                                     borderColor = 'var(--accent)';
-                                    textColor = '#000';
+                                    textColor = 'var(--on-accent)';
                                     fontWeight = 'bold';
-                                    shadow = '0 0 12px rgba(234, 179, 8, 0.4)';
+                                    shadow = '0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)';
                                 } else if (isToday) {
-                                    bg = 'rgba(234, 179, 8, 0.15)';
+                                    bg = 'color-mix(in srgb, var(--accent) 15%, transparent)';
                                     borderColor = 'var(--accent)';
                                     textColor = 'var(--accent)';
                                     fontWeight = 'bold';
                                 } else if (isPartialDay) {
-                                    bg = 'rgba(234, 179, 8, 0.08)';
-                                    borderColor = 'rgba(234, 179, 8, 0.5)';
-                                    textColor = '#fff';
+                                    bg = 'color-mix(in srgb, var(--accent) 8%, transparent)';
+                                    borderColor = 'color-mix(in srgb, var(--accent) 50%, transparent)';
+                                    textColor = 'var(--text-strong)';
                                 } else {
-                                    bg = 'rgba(255, 255, 255, 0.03)';
+                                    bg = 'color-mix(in srgb, var(--ink) 3%, transparent)';
                                     borderColor = 'var(--panel-border)';
-                                    textColor = '#fff';
+                                    textColor = 'var(--text-strong)';
                                 }
                             }
 
                             if (isSelected) {
-                                borderColor = '#fff';
+                                borderColor = 'var(--text-strong)';
                                 if (!completed) {
-                                    bg = 'rgba(255, 255, 255, 0.1)';
-                                    textColor = '#fff';
+                                    bg = 'color-mix(in srgb, var(--ink) 10%, transparent)';
+                                    textColor = 'var(--text-strong)';
                                 }
                             }
 

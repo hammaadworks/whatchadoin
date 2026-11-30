@@ -5,15 +5,216 @@ import {
     getTodayDateStr,
     formatDate,
     normalizeDayName,
+    normalizeDayMapping,
     parseTimeStringToMinutes,
     formatMinutesToTime
 } from './store.ts';
 import { parseDuration } from '../src/utils.ts';
+import type { CounterItem, Routine } from './types.ts';
 
 // Handlers Map
 export const handlers: Record<string, (args: any) => Promise<any> | any> = {};
 
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+/** Normalized name used for idempotency matching: trimmed, whitespace collapsed, case-folded. */
+export function normName(v: unknown): string {
+    return String(v ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** `name` is canonical (the app's field); `text` and `title` are accepted as input aliases. */
+function pickName(inputs: any): string {
+    const v = inputs?.name ?? inputs?.text ?? inputs?.title;
+    return typeof v === 'string' ? v.trim() : (v === undefined || v === null ? '' : String(v).trim());
+}
+
+function clientIdOf(inputs: any): string | null {
+    const raw = inputs?.clientId;
+    if (raw === undefined || raw === null || raw === '') return null;
+    const id = String(raw).trim();
+    if (!id || id.length > 128) throw new Error('clientId must be a non-empty string of at most 128 characters.');
+    return id;
+}
+
+function newId(inputs: any, fallback?: () => string): string {
+    return clientIdOf(inputs) || (fallback ? fallback() : crypto.randomUUID());
+}
+
+/**
+ * Idempotency rule shared by every add_* / create_* tool:
+ * 1. If `clientId` is given, the item with that id in the same scope is the match (created with that id if absent).
+ * 2. Otherwise, an item in the same scope whose normalized key equals the new one is the match
+ *    (skipped when `allowDuplicate: true`).
+ * A match is returned unchanged with `deduped: true`; nothing is written.
+ */
+function findExisting<T extends Record<string, any>>(items: T[], inputs: any, keyOf: (item: T) => string, newKey: string, consider: (item: T) => boolean = () => true): T | null {
+    const cid = clientIdOf(inputs);
+    if (cid) return items.find(i => i && i.id === cid) || null;
+    if (inputs?.allowDuplicate === true || !newKey) return null;
+    return items.find(i => i && consider(i) && keyOf(i) === newKey) || null;
+}
+
+function deduped(kind: string, label: string, item: any, extra: Record<string, unknown> = {}) {
+    return { success: true, deduped: true, [kind]: item, ...extra, message: `${kind[0]!.toUpperCase()}${kind.slice(1)} '${label}' already exists; nothing added (idempotent).` };
+}
+
+function requireActive(): Routine {
+    const active = store.getActiveRoutine();
+    if (!active) throw new Error('No active routine found.');
+    return active;
+}
+
+function habitsOf(r: Routine | null | undefined): any[] {
+    if (!r) return [];
+    return Array.isArray(r.habits) ? r.habits : [...(r.habits?.daily || []), ...(r.habits?.weekly || [])];
+}
+
+/** Exact (normalized) name or id match first, then substring match like the app's tools. */
+function findByNameOrId<T extends Record<string, any>>(items: T[], id: unknown, name: unknown, nameKey = 'name'): T | undefined {
+    if (id) {
+        const byId = items.find(i => i.id === id);
+        if (byId) return byId;
+    }
+    const q = normName(name);
+    if (!q) return undefined;
+    return items.find(i => normName(i[nameKey]) === q) || items.find(i => normName(i[nameKey]).includes(q));
+}
+
+function minutesOf(v: unknown, fallback = 0): number {
+    if (typeof v === 'number') return v;
+    const d = parseDuration(v as any);
+    return d || fallback;
+}
+
+function habitMinutes(h: any): number {
+    return typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
+}
+
+/** Looks up a weekday's template id in a mapping that may use names, lowercase, short names or numeric keys. */
+function mappedTemplateId(mapping: Record<string, any> | undefined, day: string): string | undefined {
+    if (!mapping) return undefined;
+    const idx = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].indexOf(day);
+    return mapping[day] || mapping[day.toLowerCase()] || mapping[day.slice(0, 3)] || mapping[day.slice(0, 3).toLowerCase()] || mapping[idx] || mapping[String(idx)] || undefined;
+}
+
+function goalColor(active: Routine, kind: 'routine' | 'life' | 'money', id: string | undefined): string | undefined {
+    if (!id) return undefined;
+    const list: any[] = kind === 'routine' ? (active.routineGoals || []) : kind === 'life' ? store.getLifeGoals() : store.getMoneyGoals();
+    return list.find(g => g.id === id)?.color;
+}
+
+function idList(...vals: unknown[]): string[] {
+    const out: string[] = [];
+    for (const v of vals) {
+        if (Array.isArray(v)) v.forEach(x => { if (x) out.push(String(x)); });
+        else if (v) out.push(String(v));
+    }
+    return [...new Set(out)];
+}
+
+// ---------------------------------------------------------------------------
+// Counters: ported from src/utils/counterStore.ts (that module imports browser storage, so it cannot be imported here)
+// ---------------------------------------------------------------------------
+
+function addDays(dateStr: string, days: number): string {
+    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() + days);
+    return formatDate(date);
+}
+
+function getSundayDate(dateStr: string): string {
+    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    date.setDate(date.getDate() - date.getDay());
+    return formatDate(date);
+}
+
+function counterTarget(c: any): number {
+    return Number(c.targetCount ?? c.target ?? 0) || 0;
+}
+
+function getTargetForDate(counter: any, dateStr: string): number {
+    if (!Array.isArray(counter.targetHistory) || counter.targetHistory.length === 0) return counterTarget(counter);
+    const sorted = [...counter.targetHistory].sort((a: any, b: any) => a.effectiveDate.localeCompare(b.effectiveDate));
+    let active = counterTarget(counter);
+    for (const entry of sorted) {
+        if (dateStr >= entry.effectiveDate) active = entry.targetCount;
+    }
+    return active;
+}
+
+export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string): CounterItem {
+    if (counter.cadence === 'total') {
+        return { ...counter, lastActiveDate: counter.lastActiveDate || todayStr, todayCount: counter.todayCount || 0, backlog: 0, pastDaysCount: counter.pastDaysCount || 0, pastTotalDid: counter.pastTotalDid || 0, todayEvents: counter.todayEvents || [] };
+    }
+    if (!counter.lastActiveDate) {
+        return { ...counter, lastActiveDate: todayStr, todayCount: counter.todayCount || 0, backlog: counter.backlog || 0, pastDaysCount: counter.pastDaysCount || 0, pastTotalDid: counter.pastTotalDid || 0, todayEvents: counter.todayEvents || [] };
+    }
+    if (counter.cadence !== 'weekly') { // daily (default)
+        if (counter.lastActiveDate >= todayStr) return counter;
+        let cur = counter.lastActiveDate;
+        let runningBacklog = counter.backlog || 0;
+        let pastDaysCount = counter.pastDaysCount || 0;
+        let pastTotalDid = counter.pastTotalDid || 0;
+        const dayDid = counter.todayCount || 0;
+        runningBacklog += getTargetForDate(counter, cur) - dayDid;
+        pastDaysCount += 1;
+        pastTotalDid += dayDid;
+        cur = addDays(cur, 1);
+        while (cur < todayStr) {
+            runningBacklog += getTargetForDate(counter, cur);
+            pastDaysCount += 1;
+            cur = addDays(cur, 1);
+        }
+        return { ...counter, lastActiveDate: todayStr, todayCount: 0, backlog: runningBacklog, pastDaysCount, pastTotalDid, todayEvents: [] };
+    }
+    const lastSun = getSundayDate(counter.lastActiveDate);
+    const todaySun = getSundayDate(todayStr);
+    if (lastSun >= todaySun) return { ...counter, lastActiveDate: todayStr };
+    let curSun = lastSun;
+    let runningBacklog = counter.backlog || 0;
+    let pastWeeksCount = counter.pastDaysCount || 0;
+    let pastTotalDid = counter.pastTotalDid || 0;
+    const weekDid = counter.todayCount || 0;
+    runningBacklog += getTargetForDate(counter, curSun) - weekDid;
+    pastWeeksCount += 1;
+    pastTotalDid += weekDid;
+    curSun = addDays(curSun, 7);
+    while (curSun < todaySun) {
+        runningBacklog += getTargetForDate(counter, curSun);
+        pastWeeksCount += 1;
+        curSun = addDays(curSun, 7);
+    }
+    return { ...counter, lastActiveDate: todayStr, todayCount: 0, backlog: runningBacklog, pastDaysCount: pastWeeksCount, pastTotalDid, todayEvents: [] };
+}
+
+function counterEvent(amount: number, why?: string) {
+    const now = new Date();
+    return {
+        id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: Date.now(),
+        timeStr: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        amount,
+        ...(why && String(why).trim() ? { why: String(why).trim() } : {})
+    };
+}
+
+/** Same as the app's recordCounterDelta: roll over first, clamp at 0, prepend an audit event. Mutates the array in place. */
+function recordCounterDelta(counters: CounterItem[], counterId: string, delta: number, why?: string): CounterItem {
+    const idx = counters.findIndex(c => c.id === counterId);
+    const rolled = rolloverCounterIfNeeded(counters[idx]!, getTodayDateStr());
+    const newCount = Math.max(0, Math.round(((rolled.todayCount || 0) + delta) * 10000) / 10000);
+    const updated = { ...rolled, todayCount: newCount, todayEvents: [counterEvent(delta, why), ...(rolled.todayEvents || [])] };
+    counters[idx] = updated;
+    return updated;
+}
+
+// ---------------------------------------------------------------------------
 // 1. Read State
+// ---------------------------------------------------------------------------
 handlers['read_state'] = async () => {
     const active = store.getActiveRoutine();
     const routines = store.getRoutines();
@@ -23,10 +224,7 @@ handlers['read_state'] = async () => {
     const counters = store.getCounters();
     const coins = store.getCoins();
     const currency = store.getCurrency();
-
-    const rawHabits = Array.isArray(active?.habits)
-        ? active.habits
-        : [...(active?.habits?.daily || []), ...(active?.habits?.weekly || [])];
+    const rawHabits = habitsOf(active);
 
     const allWalletGoals = [
         ...lifeGoals.map((g: any) => ({ ...g, category: 'life' })),
@@ -40,43 +238,21 @@ handlers['read_state'] = async () => {
     return {
         coins,
         currency,
-        routines: routines.map((r: any) => ({
-            id: r.id,
-            name: r.name,
-            start: r.start,
-            end: r.end,
-            isActive: r.id === active?.id
-        })),
-        activeRoutine: {
-            id: active?.id,
-            name: active?.name,
-            start: active?.start,
-            end: active?.end,
-            activeTemplateId: active?.activeTemplateId
-        },
+        routines: routines.map((r: any) => ({ id: r.id, name: r.name, start: r.start, end: r.end, isActive: r.id === active?.id })),
+        activeRoutine: { id: active?.id, name: active?.name, start: active?.start, end: active?.end, activeTemplateId: active?.activeTemplateId },
         templates: (active?.templates || []).map((t: any) => ({
             id: t.id,
             name: t.name,
             blocksCount: (t.blocks || []).length,
             blocks: (t.blocks || []).map((b: any) => {
                 const s = typeof b.startTime === 'number' ? b.startTime : parseTimeStringToMinutes(b.startTime);
-                const d = typeof b.duration === 'number' ? b.duration : parseDuration(b.duration);
-                return {
-                    id: b.id,
-                    name: b.name,
-                    startTime: s,
-                    timeFormatted: formatMinutesToTime(s),
-                    duration: d,
-                    endTimeFormatted: formatMinutesToTime(s + d),
-                    color: b.color,
-                    routineGoalId: b.routineGoalId,
-                    isPublic: Boolean(b.isPublic)
-                };
+                const d = minutesOf(b.duration);
+                return { id: b.id, name: b.name, startTime: s, timeFormatted: formatMinutesToTime(s), duration: d, endTimeFormatted: formatMinutesToTime(s + d), color: b.color, routineGoalId: b.routineGoalId, isPublic: Boolean(b.isPublic) };
             })
         })),
-        dayMapping: active?.dayMapping || {},
-        habits: (rawHabits || []).map((h: any) => {
-            const d = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
+        dayMapping: normalizeDayMapping(active?.dayMapping as any),
+        habits: rawHabits.map((h: any) => {
+            const d = habitMinutes(h);
             return {
                 id: h.id,
                 name: h.name,
@@ -84,7 +260,10 @@ handlers['read_state'] = async () => {
                 duration: d,
                 time: h.time || `${d}m`,
                 type: h.type || 'daily',
-                completed: Boolean(h.completed),
+                color: h.color || undefined,
+                routineGoalIds: idList(h.routineGoalIds, h.routineGoalId),
+                lifeGoalIds: idList(h.lifeGoalIds),
+                moneyGoalIds: idList(h.moneyGoalIds),
                 isPublic: Boolean(h.isPublic)
             };
         }),
@@ -100,90 +279,73 @@ handlers['read_state'] = async () => {
 
 // 2. Read Schedule
 handlers['read_schedule'] = async (inputs: any = {}) => {
-    const active = store.getActiveRoutine();
-    if (!active) throw new Error("No active routine found.");
-
+    const active = requireActive();
     const templates = active.templates || [];
-    const dayMapping = active.dayMapping || {};
-    const normalizedTarget = inputs.day ? normalizeDayName(inputs.day) : null;
+    const dayMapping = (active.dayMapping || {}) as Record<string, any>;
+    const normalizedTarget = inputs.day !== undefined ? normalizeDayName(inputs.day) : null;
     const targetDays = normalizedTarget ? [normalizedTarget] : DAYS_OF_WEEK;
 
     const scheduleByDay: Record<string, any> = {};
     for (const day of targetDays) {
-        const tId = dayMapping[day];
-        const tmpl = templates.find((t: any) => t.id === tId) || templates[0];
+        const tId = mappedTemplateId(dayMapping, day);
+        const tmpl = templates.find((t: any) => t.id === tId) || templates.find((t: any) => t.id === active.activeTemplateId) || templates[0];
         scheduleByDay[day] = {
             templateId: tmpl?.id || null,
             templateName: tmpl?.name || 'Unassigned',
             blocks: (tmpl?.blocks || []).map((b: any) => {
                 const s = typeof b.startTime === 'number' ? b.startTime : parseTimeStringToMinutes(b.startTime);
-                const d = typeof b.duration === 'number' ? b.duration : parseDuration(b.duration);
-                return {
-                    id: b.id,
-                    name: b.name,
-                    startTime: formatMinutesToTime(s),
-                    endTime: formatMinutesToTime(s + d),
-                    durationMinutes: d,
-                    color: b.color
-                };
+                const d = minutesOf(b.duration);
+                return { id: b.id, name: b.name, startTime: formatMinutesToTime(s), endTime: formatMinutesToTime(s + d), durationMinutes: d, color: b.color };
             })
         };
     }
 
-    const rawHabits = Array.isArray(active.habits)
-        ? active.habits
-        : [...(active.habits?.daily || []), ...(active.habits?.weekly || [])];
-
     return {
         routineName: active.name,
         scheduleByDay,
-        habitBank: rawHabits.map((h: any) => ({
-            id: h.id,
-            name: h.name,
-            durationMinutes: typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m'),
-            type: h.type || 'daily'
-        }))
+        habitBank: habitsOf(active).map((h: any) => ({ id: h.id, name: h.name, durationMinutes: habitMinutes(h), type: h.type || 'daily' })),
+        routineGoals: (active.routineGoals || []).map((g: any) => ({ id: g.id, name: g.name, color: g.color, completed: Boolean(g.completed) }))
     };
 };
 
-// 3. Create Routine
+// 3. Create Routine (idempotent by clientId or routine name)
 handlers['create_routine'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Routine name is required.");
-    const routines = store.getRoutines();
-    const newRoutine = {
-        id: crypto.randomUUID(),
-        name: inputs.name,
+    const name = pickName(inputs);
+    if (!name) throw new Error("Routine name is required.");
+    const state = store.getState();
+    const existing = findExisting(state.routines as any[], inputs, r => normName(r.name), normName(name));
+    if (existing) {
+        if (state.activeRoutineId !== existing.id) { state.activeRoutineId = existing.id; store.save(); }
+        return deduped('routine', existing.name, existing, { activeRoutineId: existing.id });
+    }
+    const newRoutine: Routine = {
+        id: newId(inputs),
+        name,
         desc: inputs.desc || '',
         start: inputs.start || getTodayDateStr(),
         end: inputs.end || '',
         routineGoals: [],
         habits: [],
-        templates: [{ id: 't1', name: `${inputs.name} Schedule`, blocks: [] }],
+        templates: [{ id: 't1', name: `${name} Schedule`, blocks: [] }],
         activeTemplateId: 't1',
-        dayMapping: {
-            Monday: 't1', Tuesday: 't1', Wednesday: 't1', Thursday: 't1',
-            Friday: 't1', Saturday: 't1', Sunday: 't1'
-        },
+        dayMapping: Object.fromEntries(DAYS_OF_WEEK.map(d => [d, 't1'])),
         timeLogs: {},
         dailyLogs: {},
         habitProgress: {},
         habitBundles: []
     };
-    routines.push(newRoutine);
-    store.setRoutines(routines);
-    store.setActiveRoutineId(newRoutine.id);
-
-    return { success: true, routine: newRoutine, message: `Created routine '${inputs.name}' and set as active.` };
+    state.routines.push(newRoutine);
+    state.activeRoutineId = newRoutine.id;
+    store.save();
+    return { success: true, routine: newRoutine, message: `Created routine '${name}' and set as active.` };
 };
 
 // 4. Switch Routine
 handlers['switch_routine'] = async (inputs: any) => {
-    if (!inputs.routineId) throw new Error("routineId is required.");
-    const routines = store.getRoutines();
-    const query = inputs.routineId.toLowerCase();
-    const target = routines.find(r => r.id === inputs.routineId || r.name?.toLowerCase() === query);
-    if (!target) throw new Error(`Routine '${inputs.routineId}' not found.`);
-
+    const q = inputs.routineId || inputs.name;
+    if (!q) throw new Error("routineId is required.");
+    const target = findByNameOrId(store.getRoutines() as any[], q, q);
+    if (!target) throw new Error(`Routine '${q}' not found.`);
     store.setActiveRoutineId(target.id);
     return { success: true, activeRoutineId: target.id, activeRoutineName: target.name, message: `Switched active routine to '${target.name}'.` };
 };
@@ -192,287 +354,281 @@ handlers['switch_routine'] = async (inputs: any) => {
 handlers['edit_routine'] = async (inputs: any) => {
     const routines = store.getRoutines();
     const rId = inputs.routineId || store.getState().activeRoutineId;
-    const routine = routines.find(r => r.id === rId || r.name?.toLowerCase() === (rId || '').toLowerCase());
+    const routine = findByNameOrId(routines as any[], rId, inputs.routineId);
     if (!routine) throw new Error(`Routine '${rId}' not found.`);
-
     if (inputs.name) routine.name = inputs.name;
     if (inputs.desc !== undefined) routine.desc = inputs.desc;
     if (inputs.start) routine.start = inputs.start;
     if (inputs.end !== undefined) routine.end = inputs.end;
-
     store.setRoutines(routines);
     return { success: true, routine, message: `Updated routine '${routine.name}'.` };
 };
 
 // 6. Delete Routine
 handlers['delete_routine'] = async (inputs: any) => {
-    const routines = store.getRoutines();
-    if (routines.length <= 1) throw new Error("Cannot delete the only routine in the system.");
-
-    const rId = inputs.routineId;
-    const target = routines.find(r => r.id === rId || r.name?.toLowerCase() === (rId || '').toLowerCase());
-    if (!target) throw new Error(`Routine '${rId}' not found.`);
-
-    const filtered = routines.filter(r => r.id !== target.id);
-    store.setRoutines(filtered);
-
-    if (store.getState().activeRoutineId === target.id) {
-        store.setActiveRoutineId(filtered[0].id);
-    }
+    const state = store.getState();
+    if (state.routines.length <= 1) throw new Error("Cannot delete the only routine in the system.");
+    const target = findByNameOrId(state.routines as any[], inputs.routineId, inputs.name || inputs.routineId);
+    if (!target) throw new Error(`Routine '${inputs.routineId || inputs.name}' not found.`);
+    state.routines = state.routines.filter(r => r.id !== target.id);
+    if (state.activeRoutineId === target.id) state.activeRoutineId = state.routines[0]!.id;
+    store.save();
     return { success: true, message: `Deleted routine '${target.name}'.` };
 };
 
+// ---------------------------------------------------------------------------
+// Goals (fields mirror the app: id, name, desc, cost, color, isPublic, completed, createdAt ISO, type)
+// ---------------------------------------------------------------------------
+
 // 7. Add Life Goal
 handlers['add_life_goal'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Life goal name is required.");
+    const name = pickName(inputs);
+    if (!name) throw new Error("Life goal name is required.");
     const goals = store.getLifeGoals();
+    const existing = findExisting(goals as any[], inputs, g => normName(g.name), normName(name), g => !g.completed);
+    if (existing) return deduped('goal', existing.name, existing);
     const newGoal = {
-        id: `lg-${Date.now()}`,
-        name: inputs.name,
+        id: newId(inputs),
+        name,
         desc: inputs.desc || '',
-        color: inputs.color || '#3498db',
-        cost: Number(inputs.cost) || 0,
+        cost: inputs.cost ? Number(inputs.cost) : 0,
+        ...(inputs.color ? { color: inputs.color } : {}),
+        isPublic: Boolean(inputs.isPublic),
         completed: false,
-        isPublic: Boolean(inputs.isPublic)
+        createdAt: new Date().toISOString(),
+        type: 'life'
     };
     goals.push(newGoal);
     store.setLifeGoals(goals);
-    return { success: true, goal: newGoal, message: `Added life goal '${inputs.name}'.` };
+    return { success: true, goal: newGoal, message: `Added life goal '${name}'.` };
 };
 
 // 8. Add Routine Goal
 handlers['add_routine_goal'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Routine goal name is required.");
-    const active = store.getActiveRoutine();
+    const name = pickName(inputs);
+    if (!name) throw new Error("Routine goal name is required.");
+    const active = requireActive();
+    const current = Array.isArray(active.routineGoals) ? active.routineGoals : [];
+    const existing = findExisting(current as any[], inputs, g => normName(g.name), normName(name), g => !g.completed);
+    if (existing) return deduped('goal', existing.name, existing);
     const newGoal = {
-        id: `rg-${Date.now()}`,
-        name: inputs.name,
+        id: newId(inputs),
+        name,
         desc: inputs.desc || '',
-        color: inputs.color || '#2ecc71',
-        duration: inputs.duration || '',
-        cost: Number(inputs.cost) || 0,
-        linkedLifeGoalId: inputs.linkedLifeGoalId || null,
+        duration: inputs.duration || '30 min',
+        lifeGoalId: inputs.linkedLifeGoalId || inputs.lifeGoalId || null,
+        ...(inputs.cost !== undefined ? { cost: Number(inputs.cost) || 0 } : {}),
+        ...(inputs.color ? { color: inputs.color } : {}),
+        isPublic: Boolean(inputs.isPublic),
         completed: false,
-        isPublic: Boolean(inputs.isPublic)
+        createdAt: new Date().toISOString(),
+        type: 'routine'
     };
-    const routineGoals = [...(active.routineGoals || []), newGoal];
-    store.updateActiveRoutine({ routineGoals });
-    return { success: true, goal: newGoal, message: `Added routine goal '${inputs.name}' to routine '${active.name}'.` };
+    store.updateActiveRoutine({ routineGoals: [...current, newGoal] });
+    return { success: true, goal: newGoal, message: `Added routine goal '${name}' to routine '${active.name}'.` };
 };
 
 // 9. Add Money Goal
 handlers['add_money_goal'] = async (inputs: any) => {
-    if (!inputs.name || inputs.cost === undefined) throw new Error("name and cost are required.");
+    const name = pickName(inputs);
+    if (!name || inputs.cost === undefined) throw new Error("name and cost are required.");
     const goals = store.getMoneyGoals();
+    const existing = findExisting(goals as any[], inputs, g => normName(g.name), normName(name), g => !g.completed);
+    if (existing) return deduped('goal', existing.name, existing);
     const newGoal = {
-        id: `mg-${Date.now()}`,
-        name: inputs.name,
-        cost: Number(inputs.cost) || 0,
+        id: newId(inputs),
+        name,
         desc: inputs.desc || '',
-        color: inputs.color || '#e67e22',
+        cost: Number(inputs.cost) || 0,
+        color: inputs.color || '#8AC926',
+        isPublic: Boolean(inputs.isPublic),
         completed: false,
-        isPublic: Boolean(inputs.isPublic)
+        createdAt: new Date().toISOString(),
+        type: 'money'
     };
     goals.push(newGoal);
     store.setMoneyGoals(goals);
-    return { success: true, goal: newGoal, message: `Added money goal '${inputs.name}' with target ${newGoal.cost}.` };
+    return { success: true, goal: newGoal, message: `Added money goal '${name}' with target ${newGoal.cost}.` };
 };
+
+type GoalHit = { category: 'routine' | 'life' | 'money'; list: any[]; index: number; commit: () => void };
+
+/** Finds a goal across routine/life/money (honouring the optional `type` filter); exact name before substring. */
+function locateGoal(inputs: any): GoalHit | null {
+    const id = inputs.goalId;
+    const name = inputs.name ?? inputs.text;
+    const type = (inputs.type || 'any').toLowerCase();
+    const active = requireActive();
+    const scopes: Array<Omit<GoalHit, 'index'>> = [];
+    if (type === 'any' || type === 'routine') {
+        const list = [...(active.routineGoals || [])];
+        scopes.push({ category: 'routine', list, commit: () => store.updateActiveRoutine({ routineGoals: list }) });
+    }
+    if (type === 'any' || type === 'life') {
+        const list = store.getLifeGoals();
+        scopes.push({ category: 'life', list, commit: () => store.setLifeGoals(list) });
+    }
+    if (type === 'any' || type === 'money') {
+        const list = store.getMoneyGoals();
+        scopes.push({ category: 'money', list, commit: () => store.setMoneyGoals(list) });
+    }
+    if (id) {
+        for (const s of scopes) {
+            const index = s.list.findIndex(g => g.id === id);
+            if (index !== -1) return { ...s, index };
+        }
+    }
+    const q = normName(name);
+    if (!q) return null;
+    for (const match of [(g: any) => normName(g.name) === q, (g: any) => normName(g.name).includes(q)]) {
+        for (const s of scopes) {
+            const index = s.list.findIndex(match);
+            if (index !== -1) return { ...s, index };
+        }
+    }
+    return null;
+}
 
 // 10. Toggle Goal
 handlers['toggle_goal'] = async (inputs: any) => {
-    const id = inputs.goalId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    // Routine goals
-    const active = store.getActiveRoutine();
-    const routineGoals = [...(active.routineGoals || [])];
-    const rgIdx = routineGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (rgIdx !== -1) {
-        routineGoals[rgIdx].completed = inputs.completed !== undefined ? Boolean(inputs.completed) : !routineGoals[rgIdx].completed;
-        store.updateActiveRoutine({ routineGoals });
-        return { success: true, category: 'routine', goal: routineGoals[rgIdx], message: `Marked routine goal '${routineGoals[rgIdx].name}' as ${routineGoals[rgIdx].completed ? 'completed' : 'incomplete'}.` };
-    }
-
-    // Life goals
-    const lifeGoals = store.getLifeGoals();
-    const lgIdx = lifeGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (lgIdx !== -1) {
-        lifeGoals[lgIdx].completed = inputs.completed !== undefined ? Boolean(inputs.completed) : !lifeGoals[lgIdx].completed;
-        store.setLifeGoals(lifeGoals);
-        return { success: true, category: 'life', goal: lifeGoals[lgIdx], message: `Marked life goal '${lifeGoals[lgIdx].name}' as ${lifeGoals[lgIdx].completed ? 'completed' : 'incomplete'}.` };
-    }
-
-    // Money goals
-    const moneyGoals = store.getMoneyGoals();
-    const mgIdx = moneyGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (mgIdx !== -1) {
-        moneyGoals[mgIdx].completed = inputs.completed !== undefined ? Boolean(inputs.completed) : !moneyGoals[mgIdx].completed;
-        store.setMoneyGoals(moneyGoals);
-        return { success: true, category: 'money', goal: moneyGoals[mgIdx], message: `Marked money goal '${moneyGoals[mgIdx].name}' as ${moneyGoals[mgIdx].completed ? 'completed' : 'incomplete'}.` };
-    }
-
-    throw new Error(`Goal '${id || name}' not found.`);
+    const hit = locateGoal(inputs);
+    if (!hit) throw new Error(`Goal '${inputs.goalId || inputs.name}' not found.`);
+    const goal = hit.list[hit.index];
+    goal.completed = inputs.completed !== undefined ? Boolean(inputs.completed) : !goal.completed;
+    if (goal.completed) goal.completedAt = goal.completedAt || new Date().toISOString(); else delete goal.completedAt;
+    hit.commit();
+    return { success: true, category: hit.category, goal, message: `Marked ${hit.category} goal '${goal.name}' as ${goal.completed ? 'completed' : 'incomplete'}.` };
 };
 
 // 11. Edit Goal
 handlers['edit_goal'] = async (inputs: any) => {
-    const id = inputs.goalId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const active = store.getActiveRoutine();
-    const routineGoals = [...(active.routineGoals || [])];
-    const rg = routineGoals.find(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (rg) {
-        if (inputs.newName) rg.name = inputs.newName;
-        if (inputs.desc !== undefined) rg.desc = inputs.desc;
-        if (inputs.cost !== undefined) rg.cost = Number(inputs.cost);
-        if (inputs.color) rg.color = inputs.color;
-        if (inputs.isPublic !== undefined) rg.isPublic = Boolean(inputs.isPublic);
-        store.updateActiveRoutine({ routineGoals });
-        return { success: true, category: 'routine', goal: rg, message: `Updated routine goal '${rg.name}'.` };
-    }
-
-    const lifeGoals = store.getLifeGoals();
-    const lg = lifeGoals.find(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (lg) {
-        if (inputs.newName) lg.name = inputs.newName;
-        if (inputs.desc !== undefined) lg.desc = inputs.desc;
-        if (inputs.cost !== undefined) lg.cost = Number(inputs.cost);
-        if (inputs.color) lg.color = inputs.color;
-        if (inputs.isPublic !== undefined) lg.isPublic = Boolean(inputs.isPublic);
-        store.setLifeGoals(lifeGoals);
-        return { success: true, category: 'life', goal: lg, message: `Updated life goal '${lg.name}'.` };
-    }
-
-    const moneyGoals = store.getMoneyGoals();
-    const mg = moneyGoals.find(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (mg) {
-        if (inputs.newName) mg.name = inputs.newName;
-        if (inputs.desc !== undefined) mg.desc = inputs.desc;
-        if (inputs.cost !== undefined) mg.cost = Number(inputs.cost);
-        if (inputs.color) mg.color = inputs.color;
-        if (inputs.isPublic !== undefined) mg.isPublic = Boolean(inputs.isPublic);
-        store.setMoneyGoals(moneyGoals);
-        return { success: true, category: 'money', goal: mg, message: `Updated money goal '${mg.name}'.` };
-    }
-
-    throw new Error(`Goal '${id || name}' not found.`);
+    const hit = locateGoal(inputs);
+    if (!hit) throw new Error(`Goal '${inputs.goalId || inputs.name}' not found.`);
+    const goal = hit.list[hit.index];
+    if (inputs.newName) goal.name = inputs.newName;
+    if (inputs.desc !== undefined) goal.desc = inputs.desc;
+    if (inputs.cost !== undefined) goal.cost = Number(inputs.cost);
+    if (inputs.color) goal.color = inputs.color;
+    if (inputs.isPublic !== undefined) goal.isPublic = Boolean(inputs.isPublic);
+    hit.commit();
+    return { success: true, category: hit.category, goal, message: `Updated ${hit.category} goal '${goal.name}'.` };
 };
 
 // 12. Delete Goal
 handlers['delete_goal'] = async (inputs: any) => {
-    const id = inputs.goalId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const active = store.getActiveRoutine();
-    const routineGoals = [...(active.routineGoals || [])];
-    const rgIdx = routineGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (rgIdx !== -1) {
-        const removed = routineGoals.splice(rgIdx, 1)[0];
-        store.updateActiveRoutine({ routineGoals });
-        return { success: true, message: `Deleted routine goal '${removed.name}'.` };
-    }
-
-    const lifeGoals = store.getLifeGoals();
-    const lgIdx = lifeGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (lgIdx !== -1) {
-        const removed = lifeGoals.splice(lgIdx, 1)[0];
-        store.setLifeGoals(lifeGoals);
-        return { success: true, message: `Deleted life goal '${removed.name}'.` };
-    }
-
-    const moneyGoals = store.getMoneyGoals();
-    const mgIdx = moneyGoals.findIndex(g => g.id === id || (name && g.name?.toLowerCase().trim() === name));
-    if (mgIdx !== -1) {
-        const removed = moneyGoals.splice(mgIdx, 1)[0];
-        store.setMoneyGoals(moneyGoals);
-        return { success: true, message: `Deleted money goal '${removed.name}'.` };
-    }
-
-    throw new Error(`Goal '${id || name}' not found.`);
+    const hit = locateGoal(inputs);
+    if (!hit) throw new Error(`Goal '${inputs.goalId || inputs.name}' not found.`);
+    const removed = hit.list.splice(hit.index, 1)[0];
+    hit.commit();
+    return { success: true, message: `Deleted ${hit.category} goal '${removed.name}'.` };
 };
 
-// 13. Add Habit
+// ---------------------------------------------------------------------------
+// Habits
+// ---------------------------------------------------------------------------
+
+/** Goal links in the app's fields. Accepts the tool schema names (linked*Id), the app names (*GoalIds) and singular forms. */
+function habitGoalLinks(inputs: any) {
+    const routineGoalIds = idList(inputs.linkedRoutineGoalId, inputs.routineGoalId, inputs.routineGoalIds, inputs.linkedRoutineGoalIds);
+    const lifeGoalIds = idList(inputs.linkedLifeGoalId, inputs.lifeGoalId, inputs.lifeGoalIds, inputs.linkedLifeGoalIds);
+    const moneyGoalIds = idList(inputs.linkedMoneyGoalId, inputs.moneyGoalId, inputs.moneyGoalIds, inputs.linkedMoneyGoalIds);
+    return { routineGoalIds, lifeGoalIds, moneyGoalIds };
+}
+
+function hasAnyLinkInput(inputs: any): boolean {
+    return ['linkedRoutineGoalId', 'routineGoalId', 'routineGoalIds', 'linkedRoutineGoalIds', 'linkedLifeGoalId', 'lifeGoalId', 'lifeGoalIds', 'linkedLifeGoalIds', 'linkedMoneyGoalId', 'moneyGoalId', 'moneyGoalIds', 'linkedMoneyGoalIds']
+        .some(k => inputs[k] !== undefined);
+}
+
+// 13. Add Habit (mirrors the app: dual-writes duration/time, goal links in routineGoalId + *GoalIds, colour inherited from first linked goal)
 handlers['add_habit'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Habit name is required.");
-    const active = store.getActiveRoutine();
-    const durMinutes = parseDuration(inputs.duration || inputs.time || '15m');
+    const name = pickName(inputs);
+    if (!name) throw new Error("Habit name is required.");
+    const active = requireActive();
+    const existing = findExisting(habitsOf(active), inputs, h => normName(h.name), normName(name));
+    if (existing) return deduped('habit', existing.name, existing);
+
+    const durMinutes = inputs.duration ? parseDuration(inputs.duration) : (inputs.time ? parseDuration(inputs.time) : 15);
+    const links = habitGoalLinks(inputs);
+    const color = inputs.color
+        || goalColor(active, 'routine', links.routineGoalIds[0])
+        || goalColor(active, 'life', links.lifeGoalIds[0])
+        || goalColor(active, 'money', links.moneyGoalIds[0])
+        || null;
 
     const newHabit = {
-        id: `h-${Date.now()}`,
-        name: inputs.name,
+        id: newId(inputs),
+        name,
         desc: inputs.desc || '',
         duration: durMinutes,
-        time: inputs.time || `${durMinutes}m`,
-        color: inputs.color || '',
-        type: inputs.type || 'daily',
-        routineGoalIds: inputs.routineGoalId ? [inputs.routineGoalId] : [],
-        lifeGoalIds: inputs.lifeGoalIds || [],
-        moneyGoalIds: inputs.moneyGoalIds || [],
-        isPublic: Boolean(inputs.isPublic),
-        completed: false
+        time: inputs.time || (inputs.duration ? String(inputs.duration) : `${durMinutes}m`),
+        type: inputs.type === 'weekly' ? 'weekly' : 'daily',
+        color,
+        routineGoalId: links.routineGoalIds[0] || null,
+        routineGoalIds: links.routineGoalIds,
+        lifeGoalIds: links.lifeGoalIds,
+        moneyGoalIds: links.moneyGoalIds,
+        isPublic: Boolean(inputs.isPublic)
     };
 
-    const currentHabits = Array.isArray(active.habits) ? active.habits : [];
-    const updatedHabits = [...currentHabits, newHabit];
-    store.updateActiveRoutine({ habits: updatedHabits });
-
-    return {
-        success: true,
-        habit: newHabit,
-        message: `Added habit '${inputs.name}' (${durMinutes} min) to routine '${active.name}'.`
-    };
+    const current = active.habits || [];
+    let habits: Routine['habits'];
+    if (Array.isArray(current)) {
+        habits = [...current, newHabit];
+    } else {
+        const key = newHabit.type === 'weekly' ? 'weekly' : 'daily';
+        habits = { ...current, [key]: [...(current[key] || []), newHabit] };
+    }
+    store.updateActiveRoutine({ habits });
+    return { success: true, habit: newHabit, message: `Added habit '${name}' (${durMinutes} min) to routine '${active.name}'.` };
 };
 
 // 14. Edit Habit
 handlers['edit_habit'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const id = inputs.habitId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const habits = [...(Array.isArray(active.habits) ? active.habits : [])];
-    const habit = habits.find(h => h.id === id || (name && h.name?.toLowerCase().trim() === name));
-    if (!habit) throw new Error(`Habit '${id || name}' not found.`);
+    const active = requireActive();
+    const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
+    if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name}' not found.`);
 
     if (inputs.newName) habit.name = inputs.newName;
     if (inputs.desc !== undefined) habit.desc = inputs.desc;
-    if (inputs.duration !== undefined) {
-        const dur = parseDuration(inputs.duration);
+    if (inputs.duration !== undefined || inputs.time !== undefined) {
+        const dur = parseDuration(inputs.duration ?? inputs.time);
         habit.duration = dur;
-        habit.time = `${dur}m`;
+        habit.time = inputs.time || `${dur}m`;
     }
     if (inputs.color) habit.color = inputs.color;
     if (inputs.type) habit.type = inputs.type;
-
-    store.updateActiveRoutine({ habits });
+    if (inputs.isPublic !== undefined) habit.isPublic = Boolean(inputs.isPublic);
+    if (hasAnyLinkInput(inputs)) {
+        const links = habitGoalLinks(inputs);
+        habit.routineGoalIds = links.routineGoalIds;
+        habit.routineGoalId = links.routineGoalIds[0] || null;
+        habit.lifeGoalIds = links.lifeGoalIds;
+        habit.moneyGoalIds = links.moneyGoalIds;
+    }
+    store.updateActiveRoutine({ habits: active.habits });
     return { success: true, habit, message: `Updated habit '${habit.name}'.` };
 };
 
 // 15. Delete Habit
 handlers['delete_habit'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const id = inputs.habitId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const habits = [...(Array.isArray(active.habits) ? active.habits : [])];
-    const idx = habits.findIndex(h => h.id === id || (name && h.name?.toLowerCase().trim() === name));
-    if (idx === -1) throw new Error(`Habit '${id || name}' not found.`);
-
-    const removed = habits.splice(idx, 1)[0];
+    const active = requireActive();
+    const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
+    if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name}' not found.`);
+    const current = active.habits || [];
+    const habits = Array.isArray(current)
+        ? current.filter(h => h !== habit)
+        : { ...current, daily: (current.daily || []).filter(h => h !== habit), weekly: (current.weekly || []).filter(h => h !== habit) };
     store.updateActiveRoutine({ habits });
-    return { success: true, message: `Deleted habit '${removed.name}'.` };
+    return { success: true, message: `Deleted habit '${habit.name}'.` };
 };
 
-// 16. Toggle Habit Log
+// 16. Toggle Habit Log (schema field is `name`; `habitName` kept as an alias)
 handlers['toggle_habit_log'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
+    const active = requireActive();
     const dateStr = inputs.date || getTodayDateStr();
-    const id = inputs.habitId;
-    const name = inputs.habitName?.toLowerCase().trim();
-
-    const habits = Array.isArray(active.habits) ? active.habits : [];
-    const habit = habits.find(h => h.id === id || (name && h.name?.toLowerCase().trim() === name));
-    if (!habit) throw new Error(`Habit '${id || name}' not found.`);
+    const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
+    if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name || inputs.habitName}' not found.`);
 
     const dailyLogs = { ...(active.dailyLogs || {}) };
     const dayLog = { ...(dailyLogs[dateStr] || {}) };
@@ -482,127 +638,125 @@ handlers['toggle_habit_log'] = async (inputs: any) => {
 
     const habitProgress = { ...(active.habitProgress || {}) };
     const dayProg = { ...(habitProgress[dateStr] || {}) };
-    const durMin = typeof habit.duration === 'number' ? habit.duration : parseDuration(habit.duration || habit.time || '15m');
-    dayProg[habit.id] = {
-        current: newStatus ? durMin : 0,
-        target: durMin,
-        unit: 'minutes',
-        updatedAt: new Date().toISOString()
-    };
+    const durMin = habitMinutes(habit);
+    dayProg[habit.id] = { current: newStatus ? durMin : 0, target: durMin, unit: 'minutes', updatedAt: new Date().toISOString() };
     habitProgress[dateStr] = dayProg;
 
     store.updateActiveRoutine({ dailyLogs, habitProgress });
-    return {
-        success: true,
-        habitName: habit.name,
-        date: dateStr,
-        completed: newStatus,
-        message: `Habit '${habit.name}' marked ${newStatus ? 'completed' : 'incomplete'} on ${dateStr}.`
-    };
+    return { success: true, habitName: habit.name, date: dateStr, completed: newStatus, message: `Habit '${habit.name}' marked ${newStatus ? 'completed' : 'incomplete'} on ${dateStr}.` };
 };
 
-// 17. Create Template
+// ---------------------------------------------------------------------------
+// Templates & schedule
+// ---------------------------------------------------------------------------
+
+// 17. Create Template (idempotent by clientId or template name within the active routine)
 handlers['create_template'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Template name is required.");
-    const active = store.getActiveRoutine();
+    const name = pickName(inputs);
+    if (!name) throw new Error("Template name is required.");
+    const active = requireActive();
     const templates = [...(active.templates || [])];
-    const newTmpl = { id: crypto.randomUUID(), name: inputs.name, blocks: [] };
+    const existing = findExisting(templates as any[], inputs, t => normName(t.name), normName(name));
+    if (existing) return deduped('template', existing.name, existing);
+    const newTmpl = { id: newId(inputs), name, blocks: [] };
     templates.push(newTmpl);
     store.updateActiveRoutine({ templates });
-    return { success: true, template: newTmpl, message: `Created daily template '${inputs.name}'.` };
+    return { success: true, template: newTmpl, message: `Created daily template '${name}'.` };
 };
 
-// 18. Edit Template
+// 18. Edit Template. Tool schema: { templateId, name = NEW name }. Legacy: { templateId|name = lookup, newName }.
 handlers['edit_template'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const id = inputs.templateId;
-    const name = inputs.name?.toLowerCase().trim();
-
+    const active = requireActive();
     const templates = [...(active.templates || [])];
-    const tmpl = templates.find(t => t.id === id || (name && t.name?.toLowerCase().trim() === name));
-    if (!tmpl) throw new Error(`Template '${id || name}' not found.`);
-
-    if (inputs.newName) tmpl.name = inputs.newName;
+    const newName = inputs.newName ?? (inputs.templateId ? inputs.name : undefined);
+    const lookupName = inputs.newName ? inputs.name : undefined;
+    const tmpl = findByNameOrId(templates as any[], inputs.templateId, lookupName);
+    if (!tmpl) throw new Error(`Template '${inputs.templateId || lookupName}' not found.`);
+    if (!newName || !String(newName).trim()) throw new Error("A new template name is required (name with templateId, or newName).");
+    tmpl.name = String(newName).trim();
     store.updateActiveRoutine({ templates });
     return { success: true, template: tmpl, message: `Renamed template to '${tmpl.name}'.` };
 };
 
 // 19. Delete Template
 handlers['delete_template'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const id = inputs.templateId;
-    const name = inputs.name?.toLowerCase().trim();
-
+    const active = requireActive();
     const templates = [...(active.templates || [])];
     if (templates.length <= 1) throw new Error("Cannot delete the only template in routine.");
-
-    const idx = templates.findIndex(t => t.id === id || (name && t.name?.toLowerCase().trim() === name));
-    if (idx === -1) throw new Error(`Template '${id || name}' not found.`);
-
-    const removed = templates.splice(idx, 1)[0];
-    const fallbackId = templates[0].id;
-
-    const dayMapping = { ...(active.dayMapping || {}) };
+    const target = findByNameOrId(templates as any[], inputs.templateId, inputs.name);
+    if (!target) throw new Error(`Template '${inputs.templateId || inputs.name}' not found.`);
+    const remaining = templates.filter(t => t !== target);
+    const fallbackId = remaining[0]!.id;
+    const dayMapping = normalizeDayMapping(active.dayMapping as any);
     for (const d of DAYS_OF_WEEK) {
-        if (dayMapping[d] === removed.id) {
-            dayMapping[d] = fallbackId;
-        }
+        if (dayMapping[d] === target.id) dayMapping[d] = fallbackId;
     }
-    store.updateActiveRoutine({ templates, dayMapping });
-    return { success: true, message: `Deleted template '${removed.name}'.` };
+    const updates: Partial<Routine> = { templates: remaining, dayMapping };
+    if (active.activeTemplateId === target.id) updates.activeTemplateId = fallbackId;
+    store.updateActiveRoutine(updates);
+    return { success: true, message: `Deleted template '${target.name}'.` };
 };
 
-// 20. Map Template To Day
+// 20. Map Template To Day (day accepts 'Monday', 'mon' or 0-6 with 0=Sunday; always written as the full weekday name)
 handlers['map_template_to_day'] = async (inputs: any) => {
-    if (!inputs.day) throw new Error("day is required.");
+    if (inputs.day === undefined || inputs.day === null || inputs.day === '') throw new Error("day is required.");
     const normDay = normalizeDayName(inputs.day);
-    if (!normDay) throw new Error(`Invalid day '${inputs.day}'. Expected Monday - Sunday.`);
-
-    const active = store.getActiveRoutine();
-    const templates = active.templates || [];
-    const tId = inputs.templateId;
-    const tName = inputs.templateName?.toLowerCase().trim();
-
-    const targetTmpl = templates.find((t: any) => t.id === tId || (tName && t.name?.toLowerCase().trim() === tName));
-    if (!targetTmpl) throw new Error(`Template '${tId || tName}' not found.`);
-
-    const dayMapping = { ...(active.dayMapping || {}), [normDay]: targetTmpl.id };
+    if (!normDay) throw new Error(`Invalid day '${inputs.day}'. Expected Monday - Sunday (or 0-6, 0=Sunday).`);
+    const active = requireActive();
+    const targetTmpl = findByNameOrId((active.templates || []) as any[], inputs.templateId, inputs.templateName);
+    if (!targetTmpl) throw new Error(`Template '${inputs.templateId || inputs.templateName}' not found.`);
+    const dayMapping = { ...normalizeDayMapping(active.dayMapping as any), [normDay]: targetTmpl.id };
     store.updateActiveRoutine({ dayMapping });
     return { success: true, day: normDay, templateName: targetTmpl.name, message: `Mapped ${normDay} to template '${targetTmpl.name}'.` };
 };
 
-// 21. Schedule My Day Block
+/** Gives `day` its own template when it shares one with other days (same as the app), so edits touch only that day. */
+function uncoupleDay(templates: any[], dayMapping: Record<string, string>, day: string, tmpl: any): any {
+    const shared = DAYS_OF_WEEK.filter(d => dayMapping[d] === tmpl.id && d !== day);
+    if (shared.length === 0) return tmpl;
+    const cloned = { ...tmpl, id: crypto.randomUUID(), name: `${tmpl.name} (${day})`, blocks: (tmpl.blocks || []).map((b: any) => ({ ...b })) };
+    templates.push(cloned);
+    dayMapping[day] = cloned.id;
+    return cloned;
+}
+
+function blockStart(b: any): number {
+    return typeof b.startTime === 'number' ? b.startTime : parseTimeStringToMinutes(b.startTime);
+}
+
+function overlapNote(blocks: any[], start: number, dur: number, exceptId?: string): string {
+    const end = start + dur;
+    const hits = blocks.filter(b => b.id !== exceptId && Math.max(start, blockStart(b)) < Math.min(end, blockStart(b) + minutesOf(b.duration)));
+    return hits.length ? ` (Note: Overlaps with ${hits.map(b => `'${b.name}' at ${formatMinutesToTime(blockStart(b))}`).join(', ')}.)` : '';
+}
+
+function inheritedBlockColor(active: Routine, name: string): string | undefined {
+    const h = habitsOf(active).find((x: any) => normName(x.name) === normName(name));
+    if (!h) return undefined;
+    return h.color
+        || goalColor(active, 'routine', h.routineGoalId || h.routineGoalIds?.[0])
+        || goalColor(active, 'life', h.lifeGoalIds?.[0])
+        || goalColor(active, 'money', h.moneyGoalIds?.[0]);
+}
+
+// 21. Schedule My Day Block (idempotent: same name + start time + duration already on the target template is returned)
 handlers['schedule_myday_block'] = async (inputs: any) => {
-    if (!inputs.name || inputs.startTime === undefined || !inputs.duration) {
-        throw new Error("name, startTime, and duration are required.");
-    }
-    const active = store.getActiveRoutine();
-    let templates: any[] = [...(active.templates || [])];
-    let dayMapping: Record<string, string> = { ...(active.dayMapping || {}) };
-    const normalizedDay = inputs.day ? normalizeDayName(inputs.day) : null;
+    const name = pickName(inputs) || inputs.habitName;
+    const startIn = inputs.startTime ?? inputs.time ?? inputs.start;
+    if (!name || startIn === undefined || !inputs.duration) throw new Error("name, startTime, and duration are required.");
+    const active = requireActive();
+    const templates: any[] = [...(active.templates || [])];
+    const dayMapping = normalizeDayMapping(active.dayMapping as any);
+    const normalizedDay = inputs.day !== undefined ? normalizeDayName(inputs.day) : null;
+    if (inputs.day !== undefined && !normalizedDay) throw new Error(`Invalid day '${inputs.day}'.`);
 
     let targetTemplate: any = null;
     if (inputs.templateId) {
         targetTemplate = templates.find(t => t.id === inputs.templateId);
+        if (!targetTemplate) throw new Error(`Template '${inputs.templateId}' not found.`);
     } else if (normalizedDay) {
         const tId = dayMapping[normalizedDay];
-        if (tId) {
-            targetTemplate = templates.find(t => t.id === tId);
-            if (targetTemplate) {
-                const sharedDays = DAYS_OF_WEEK.filter(d => dayMapping[d] === targetTemplate.id && d !== normalizedDay);
-                if (sharedDays.length > 0) {
-                    const cloned = {
-                        ...targetTemplate,
-                        id: crypto.randomUUID(),
-                        name: `${targetTemplate.name} (${normalizedDay})`,
-                        blocks: [...(targetTemplate.blocks || []).map((b: any) => ({ ...b }))]
-                    };
-                    templates.push(cloned);
-                    dayMapping[normalizedDay] = cloned.id;
-                    targetTemplate = cloned;
-                }
-            }
-        }
+        targetTemplate = tId ? templates.find(t => t.id === tId) : null;
         if (!targetTemplate) {
             targetTemplate = { id: crypto.randomUUID(), name: `${normalizedDay} Schedule`, blocks: [] };
             templates.push(targetTemplate);
@@ -616,113 +770,152 @@ handlers['schedule_myday_block'] = async (inputs: any) => {
         }
     }
 
-    const startMinutes = parseTimeStringToMinutes(inputs.startTime);
+    const startMinutes = parseTimeStringToMinutes(startIn);
     const durationMinutes = parseDuration(inputs.duration);
-    const endMinutes = startMinutes + durationMinutes;
+    const already = (targetTemplate.blocks || []).find((b: any) => normName(b.name) === normName(name) && blockStart(b) === startMinutes && minutesOf(b.duration) === durationMinutes);
+    if (already && inputs.allowDuplicate !== true) return deduped('block', already.name, already);
 
+    if (normalizedDay && !inputs.templateId) targetTemplate = uncoupleDay(templates, dayMapping, normalizedDay, targetTemplate);
     const newBlock = {
-        id: crypto.randomUUID(),
-        name: inputs.name,
+        id: newId(inputs),
+        name,
         startTime: startMinutes,
         duration: durationMinutes,
-        color: inputs.color || '#3498db'
+        color: inputs.color || inheritedBlockColor(active, name) || '#3498db'
     };
-
-    targetTemplate.blocks = [...(targetTemplate.blocks || []), newBlock];
-    templates = templates.map(t => t.id === targetTemplate.id ? targetTemplate : t);
-    store.updateActiveRoutine({ templates, dayMapping });
+    const note = overlapNote(targetTemplate.blocks || [], startMinutes, durationMinutes);
+    const updatedTarget = { ...targetTemplate, blocks: [...(targetTemplate.blocks || []), newBlock] };
+    store.updateActiveRoutine({ templates: templates.map(t => t.id === updatedTarget.id ? updatedTarget : t), dayMapping });
 
     return {
         success: true,
         block: newBlock,
-        time: `${formatMinutesToTime(startMinutes)} - ${formatMinutesToTime(endMinutes)}`,
-        message: `Scheduled block '${inputs.name}' on ${normalizedDay || targetTemplate.name} at ${formatMinutesToTime(startMinutes)} (${durationMinutes} min).`
+        time: `${formatMinutesToTime(startMinutes)} - ${formatMinutesToTime(startMinutes + durationMinutes)}`,
+        message: `Scheduled block '${name}' on ${normalizedDay || updatedTarget.name} at ${formatMinutesToTime(startMinutes)} (${durationMinutes} min).${note}`
     };
 };
 
-// 22. Move Block
+// 22. Move Block (tool schema: habitName, toTime, toDay, fromDay, fromTime, fromTemplateId, toTemplateId, duration;
+//     legacy MCP names blockName/blockId/newStartTime/newDuration accepted). Ported from the app's handleMoveBlock.
 handlers['move_block'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const blockName = inputs.blockName?.toLowerCase().trim();
-    const blockId = inputs.blockId;
-    const fromDay = inputs.fromDay ? normalizeDayName(inputs.fromDay) : null;
-    const toDay = inputs.toDay ? normalizeDayName(inputs.toDay) : fromDay;
+    const query = inputs.habitName || inputs.name || inputs.blockName || inputs.blockId;
+    if (!query) throw new Error("habitName is required.");
+    const toTimeIn = inputs.toTime ?? inputs.toStartTime ?? inputs.targetTime ?? inputs.newStartTime;
+    const durationIn = inputs.duration ?? inputs.newDuration;
+    const fromStart = inputs.fromTime !== undefined ? parseTimeStringToMinutes(inputs.fromTime) : undefined;
+    const fromDay = inputs.fromDay !== undefined ? normalizeDayName(inputs.fromDay) : null;
+    const toDay = inputs.toDay !== undefined ? normalizeDayName(inputs.toDay) : fromDay;
 
+    const active = requireActive();
     let templates: any[] = [...(active.templates || [])];
-    const dayMapping: Record<string, string> = { ...(active.dayMapping || {}) };
+    const dayMapping = normalizeDayMapping(active.dayMapping as any);
+    const q = normName(query);
+    const timeOk = (b: any) => fromStart === undefined || Math.abs(blockStart(b) - fromStart) <= 15;
+    const exactM = (b: any) => (b.id === query || normName(b.name) === q) && timeOk(b);
+    const looseM = (b: any) => (b.id === query || normName(b.name).includes(q)) && timeOk(b);
+    const has = (t: any, m: (b: any) => boolean) => (t?.blocks || []).some(m);
 
-    let sourceTmpl: any = null;
-    if (fromDay && dayMapping[fromDay]) {
-        sourceTmpl = templates.find(t => t.id === dayMapping[fromDay]);
+    let source: any = null;
+    if (inputs.fromTemplateId) source = templates.find(t => t.id === inputs.fromTemplateId);
+    else if (fromDay && dayMapping[fromDay]) source = templates.find(t => t.id === dayMapping[fromDay]);
+    if (!has(source, looseM)) source = templates.find(t => has(t, exactM)) || templates.find(t => has(t, looseM)) || null;
+    if (source && fromDay && !inputs.fromTemplateId) source = uncoupleDay(templates, dayMapping, fromDay, source);
+
+    let extracted: any = null;
+    if (source) {
+        let idx = (source.blocks || []).findIndex(exactM);
+        if (idx === -1) idx = (source.blocks || []).findIndex(looseM);
+        if (idx !== -1) {
+            extracted = source.blocks[idx];
+            source = { ...source, blocks: source.blocks.filter((_: any, i: number) => i !== idx) };
+            templates = templates.map(t => t.id === source.id ? source : t);
+        }
     }
-    if (!sourceTmpl) {
-        sourceTmpl = templates.find(t => (t.blocks || []).some((b: any) => b.id === blockId || (blockName && b.name?.toLowerCase().trim() === blockName)));
+    const habit = habitsOf(active).find((h: any) => h.id === query || normName(h.name) === q) || habitsOf(active).find((h: any) => normName(h.name).includes(q));
+    if (!extracted && !habit) throw new Error(`Block or habit '${query}' not found.`);
+    if (toTimeIn === undefined && !extracted) throw new Error("toTime is required when the block is not already scheduled.");
+
+    const start = toTimeIn !== undefined ? parseTimeStringToMinutes(toTimeIn) : blockStart(extracted);
+    const duration = durationIn !== undefined ? parseDuration(durationIn) : (extracted ? minutesOf(extracted.duration) : (habit ? habitMinutes(habit) : 30));
+
+    let target: any = null;
+    if (inputs.toTemplateId) {
+        target = templates.find(t => t.id === inputs.toTemplateId);
+        if (!target) throw new Error(`Template '${inputs.toTemplateId}' not found.`);
+    } else if (inputs.toDay !== undefined && toDay) {
+        const tId = dayMapping[toDay];
+        target = tId ? templates.find(t => t.id === tId) : null;
+        if (target) target = uncoupleDay(templates, dayMapping, toDay, target);
+        else {
+            target = { id: crypto.randomUUID(), name: `${toDay} Schedule`, blocks: [] };
+            templates.push(target);
+            dayMapping[toDay] = target.id;
+        }
+    } else {
+        target = source || templates.find(t => t.id === active.activeTemplateId) || templates[0];
+        if (!target) {
+            target = { id: crypto.randomUUID(), name: 'Default Template', blocks: [] };
+            templates.push(target);
+        }
     }
-    if (!sourceTmpl) throw new Error(`Source block '${blockId || blockName}' not found in any template.`);
+    target = templates.find(t => t.id === target.id) || target;
 
-    const blockIdx = (sourceTmpl.blocks || []).findIndex((b: any) => b.id === blockId || (blockName && b.name?.toLowerCase().trim() === blockName));
-    if (blockIdx === -1) throw new Error(`Block '${blockId || blockName}' not found.`);
-    const block = { ...sourceTmpl.blocks[blockIdx] };
+    const goalId = extracted?.routineGoalId || habit?.routineGoalId || habit?.routineGoalIds?.[0];
+    const moved = {
+        ...(extracted || {}),
+        id: extracted?.id || crypto.randomUUID(),
+        name: extracted?.name || habit?.name || query,
+        startTime: start,
+        duration,
+        color: extracted?.color || inheritedBlockColor(active, habit?.name || '') || '#3498db',
+        ...(goalId ? { routineGoalId: goalId } : {})
+    };
+    const note = overlapNote(target.blocks || [], start, duration, moved.id);
+    const updatedTarget = { ...target, blocks: [...(target.blocks || []), moved] };
+    templates = templates.map(t => t.id === updatedTarget.id ? updatedTarget : t);
+    store.updateActiveRoutine({ templates, dayMapping });
 
-    // Remove from source template
-    sourceTmpl.blocks = sourceTmpl.blocks.filter((_: any, i: number) => i !== blockIdx);
-
-    // Apply updates
-    if (inputs.newStartTime !== undefined) block.startTime = parseTimeStringToMinutes(inputs.newStartTime);
-    if (inputs.newDuration !== undefined) block.duration = parseDuration(inputs.newDuration);
-
-    // Destination template
-    let destTmpl = sourceTmpl;
-    if (toDay && dayMapping[toDay]) {
-        destTmpl = templates.find(t => t.id === dayMapping[toDay]) || destTmpl;
-    }
-    destTmpl.blocks = [...(destTmpl.blocks || []), block];
-
-    templates = templates.map(t => {
-        if (t.id === sourceTmpl.id) return sourceTmpl;
-        if (t.id === destTmpl.id) return destTmpl;
-        return t;
-    });
-
-    store.updateActiveRoutine({ templates });
     return {
         success: true,
-        block,
-        message: `Moved block '${block.name}' to ${formatMinutesToTime(block.startTime)} (${block.duration} min).`
+        block: moved,
+        fromDay: fromDay || source?.name || 'Unassigned',
+        toDay: (inputs.toDay !== undefined && toDay) || updatedTarget.name,
+        message: `Moved block '${moved.name}' to ${formatMinutesToTime(start)} (${duration} min) on ${(inputs.toDay !== undefined && toDay) || updatedTarget.name}.${note}`
     };
 };
 
-// 23. Delete My Day Block
+// 23. Delete My Day Block (ported from the app: matches by id or name, uncouples a shared template when `day` is given)
 handlers['delete_myday_block'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const blockId = inputs.blockId;
-    const blockName = inputs.blockName?.toLowerCase().trim();
-    const normDay = inputs.day ? normalizeDayName(inputs.day) : null;
-
+    const query = inputs.blockName || inputs.name || inputs.habitName || inputs.blockId;
+    if (!query) throw new Error("blockName is required.");
+    const active = requireActive();
     let templates: any[] = [...(active.templates || [])];
-    const dayMapping: Record<string, string> = { ...(active.dayMapping || {}) };
+    const dayMapping = normalizeDayMapping(active.dayMapping as any);
+    const normDay = inputs.day !== undefined ? normalizeDayName(inputs.day) : null;
+    const q = normName(query);
+    const exact = (b: any) => b.id === query || normName(b.name) === q;
+    const loose = (b: any) => exact(b) || normName(b.name).includes(q);
 
-    let targetTmpl: any = null;
-    if (normDay && dayMapping[normDay]) {
-        targetTmpl = templates.find(t => t.id === dayMapping[normDay]);
-    } else if (inputs.templateId) {
-        targetTmpl = templates.find(t => t.id === inputs.templateId);
-    } else {
-        targetTmpl = templates.find(t => (t.blocks || []).some((b: any) => b.id === blockId || (blockName && b.name?.toLowerCase().trim() === blockName)));
-    }
+    let target: any = null;
+    if (inputs.templateId) target = templates.find(t => t.id === inputs.templateId);
+    else if (normDay && dayMapping[normDay]) target = templates.find(t => t.id === dayMapping[normDay]);
+    if (!target) target = templates.find(t => (t.blocks || []).some(exact)) || templates.find(t => (t.blocks || []).some(loose));
+    if (!target) throw new Error(`Block '${query}' not found in any template.`);
+    if (normDay && !inputs.templateId) target = uncoupleDay(templates, dayMapping, normDay, target);
 
-    if (!targetTmpl) throw new Error("Block not found.");
-    const beforeCount = (targetTmpl.blocks || []).length;
-    targetTmpl.blocks = (targetTmpl.blocks || []).filter((b: any) => b.id !== blockId && (!blockName || b.name?.toLowerCase().trim() !== blockName));
-
-    if (targetTmpl.blocks.length === beforeCount) throw new Error("Block not found in template.");
-    templates = templates.map(t => t.id === targetTmpl.id ? targetTmpl : t);
-    store.updateActiveRoutine({ templates });
-
-    return { success: true, message: `Deleted block '${blockName || blockId}'.` };
+    let idx = (target.blocks || []).findIndex(exact);
+    if (idx === -1) idx = (target.blocks || []).findIndex(loose);
+    if (idx === -1) throw new Error(`Block '${query}' not found in template '${target.name}'.`);
+    const removed = target.blocks[idx];
+    const updated = { ...target, blocks: target.blocks.filter((_: any, i: number) => i !== idx) };
+    templates = templates.map(t => t.id === updated.id ? updated : t);
+    store.updateActiveRoutine({ templates, dayMapping });
+    return { success: true, message: `Deleted block '${removed.name}' from ${normDay || updated.name}.` };
 };
 
-// 24. Quick Tasks
+// ---------------------------------------------------------------------------
+// 24. Quick Tasks (app shape: { id, name, completed, isPublic, createdAt ISO }, newest first)
+// ---------------------------------------------------------------------------
 handlers['read_quick_tasks'] = async () => {
     const tasks = store.getQuickTasks();
     const pending = tasks.filter((t: any) => !t.completed);
@@ -731,164 +924,170 @@ handlers['read_quick_tasks'] = async () => {
 };
 
 handlers['add_quick_task'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Task name is required.");
+    const name = pickName(inputs);
+    if (!name) throw new Error("Task name is required.");
     const tasks = store.getQuickTasks();
-    const newTask = {
-        id: `task-${Date.now()}`,
-        name: inputs.name,
-        completed: false,
-        isPublic: Boolean(inputs.isPublic)
-    };
-    tasks.push(newTask);
-    store.setQuickTasks(tasks);
-    return { success: true, task: newTask, message: `Added quick task '${inputs.name}'.` };
+    const existing = findExisting(tasks as any[], inputs, t => normName(t.name ?? t.text), normName(name), t => !t.completed);
+    if (existing) return deduped('task', existing.name ?? existing.text, existing);
+    const newTask = { id: newId(inputs), name, completed: false, isPublic: Boolean(inputs.isPublic), createdAt: new Date().toISOString() };
+    store.setQuickTasks([newTask, ...tasks]);
+    return { success: true, task: newTask, message: `Added quick task '${name}'.` };
 };
 
 handlers['toggle_quick_task'] = async (inputs: any) => {
     const tasks = store.getQuickTasks();
-    const id = inputs.taskId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const task = tasks.find((t: any) => t.id === id || (name && t.name?.toLowerCase().trim() === name));
-    if (!task) throw new Error(`Task '${id || name}' not found.`);
-
+    const task = findByNameOrId(tasks as any[], inputs.taskId, inputs.name ?? inputs.text);
+    if (!task) throw new Error(`Task '${inputs.taskId || inputs.name}' not found.`);
     task.completed = inputs.completed !== undefined ? Boolean(inputs.completed) : !task.completed;
+    if (task.completed) task.completedAt = task.completedAt || new Date().toISOString(); else delete task.completedAt;
     store.setQuickTasks(tasks);
     return { success: true, task, message: `Task '${task.name}' marked ${task.completed ? 'completed' : 'incomplete'}.` };
 };
 
 handlers['delete_quick_task'] = async (inputs: any) => {
     const tasks = store.getQuickTasks();
-    const id = inputs.taskId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const idx = tasks.findIndex((t: any) => t.id === id || (name && t.name?.toLowerCase().trim() === name));
-    if (idx === -1) throw new Error(`Task '${id || name}' not found.`);
-
-    const removed = tasks.splice(idx, 1)[0];
-    store.setQuickTasks(tasks);
-    return { success: true, message: `Deleted task '${removed.name}'.` };
+    const task = findByNameOrId(tasks as any[], inputs.taskId, inputs.name ?? inputs.text);
+    if (!task) throw new Error(`Task '${inputs.taskId || inputs.name}' not found.`);
+    store.setQuickTasks(tasks.filter(t => t !== task));
+    return { success: true, message: `Deleted task '${task.name}'.` };
 };
 
 handlers['clear_completed_tasks'] = async () => {
     const tasks = store.getQuickTasks();
     const pending = tasks.filter((t: any) => !t.completed);
     const clearedCount = tasks.length - pending.length;
-    store.setQuickTasks(pending);
+    if (clearedCount > 0) store.setQuickTasks(pending);
     return { success: true, clearedCount, message: `Cleared ${clearedCount} completed tasks.` };
 };
 
-// 25. Counters
+// ---------------------------------------------------------------------------
+// 25. Counters (app fields: targetCount, todayEvents, rollover by lastActiveDate)
+// ---------------------------------------------------------------------------
 handlers['read_counters'] = async () => {
-    const counters = store.getCounters();
+    const today = getTodayDateStr();
+    const counters = store.getCounters().map(c => rolloverCounterIfNeeded(c, today)); // display only; not written
     return {
         totalCounters: counters.length,
-        counters: counters.map((c: any) => ({
-            id: c.id,
-            name: c.name,
-            cadence: c.cadence || 'daily',
-            target: c.target || 0,
-            todayCount: c.todayCount || 0,
-            backlog: c.backlog || 0,
-            step: c.step || 1,
-            isMet: (c.todayCount || 0) >= (c.target || 0)
-        }))
+        counters: counters.map((c: any) => {
+            const target = getTargetForDate(c, today);
+            return { id: c.id, name: c.name, cadence: c.cadence || 'daily', targetCount: target, unit: c.unit, todayCount: c.todayCount || 0, backlog: c.backlog || 0, step: c.step || 1, isMet: (c.todayCount || 0) >= target };
+        })
     };
 };
 
+function locateCounter(inputs: any): CounterItem {
+    const c = findByNameOrId(store.getCounters() as any[], inputs.counterId, inputs.name);
+    if (!c) throw new Error(`Counter '${inputs.counterId || inputs.name}' not found.`);
+    return c as CounterItem;
+}
+
 handlers['update_counter'] = async (inputs: any) => {
+    if (inputs.delta === undefined) throw new Error("delta is required.");
+    const delta = Number(inputs.delta);
+    if (!Number.isFinite(delta)) throw new Error("delta must be a number.");
+    const target = locateCounter(inputs);
     const counters = store.getCounters();
-    const id = inputs.counterId;
-    const name = inputs.name?.toLowerCase().trim();
-    const delta = Number(inputs.delta) || 0;
-
-    const counter = counters.find((c: any) => c.id === id || (name && c.name?.toLowerCase().trim() === name));
-    if (!counter) throw new Error(`Counter '${id || name}' not found.`);
-
-    counter.todayCount = Math.max(0, (counter.todayCount || 0) + delta);
-    counter.backlog = Math.max(0, (counter.backlog || 0) - delta);
-    counter.lastActiveDate = getTodayDateStr();
-
+    const updated = recordCounterDelta(counters, target.id, delta, inputs.why ?? inputs.note);
     store.setCounters(counters);
-    return {
-        success: true,
-        counter,
-        message: `Updated counter '${counter.name}': todayCount is now ${counter.todayCount}/${counter.target}.`
-    };
+    return { success: true, counter: updated, message: `Updated counter '${updated.name}' by ${delta > 0 ? `+${delta}` : delta}: today ${updated.todayCount}/${getTargetForDate(updated, getTodayDateStr())} ${updated.unit || ''}`.trim() + '.' };
 };
 
 handlers['reset_counter'] = async (inputs: any) => {
+    const target = locateCounter(inputs);
     const counters = store.getCounters();
-    const id = inputs.counterId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const counter = counters.find((c: any) => c.id === id || (name && c.name?.toLowerCase().trim() === name));
-    if (!counter) throw new Error(`Counter '${id || name}' not found.`);
-
-    counter.todayCount = 0;
+    const idx = counters.findIndex(c => c.id === target.id);
+    const rolled = rolloverCounterIfNeeded(counters[idx]!, getTodayDateStr());
+    counters[idx] = { ...rolled, todayCount: 0, todayEvents: [{ ...counterEvent(-(rolled.todayCount || 0), 'Manual reset'), id: `ev-reset-${Date.now()}` }, ...(rolled.todayEvents || [])] };
     store.setCounters(counters);
-    return { success: true, counter, message: `Reset counter '${counter.name}' to 0.` };
+    return { success: true, counter: counters[idx], message: `Reset counter '${rolled.name}' to 0.` };
 };
 
 handlers['add_counter'] = async (inputs: any) => {
-    if (!inputs.name || inputs.target === undefined) throw new Error("name and target are required.");
+    const name = pickName(inputs);
+    if (!name) throw new Error("name is required.");
     const counters = store.getCounters();
-    const newCounter = {
-        id: `c-${Date.now()}`,
-        name: inputs.name,
-        target: Number(inputs.target) || 0,
-        cadence: inputs.cadence || 'daily',
+    const existing = findExisting(counters as any[], inputs, c => normName(c.name), normName(name));
+    if (existing) return deduped('counter', existing.name, existing);
+    const today = getTodayDateStr();
+    const newCounter: CounterItem = {
+        id: newId(inputs, () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+        name,
+        cadence: ['daily', 'weekly', 'total'].includes(inputs.cadence) ? inputs.cadence : 'daily',
+        targetCount: Number(inputs.targetCount ?? inputs.target) || 100,
+        unit: inputs.unit || 'reps',
         step: Number(inputs.step) || 1,
+        quickSteps: [1, 5, 10, 25],
+        color: inputs.color || '#00F5D4',
+        notes: inputs.notes || '',
+        createdAt: Date.now(),
         todayCount: 0,
         backlog: 0,
-        todayEvents: [],
-        lastActiveDate: getTodayDateStr()
+        lastActiveDate: today,
+        pastDaysCount: 0,
+        pastTotalDid: 0,
+        todayEvents: []
     };
     counters.push(newCounter);
     store.setCounters(counters);
-    return { success: true, counter: newCounter, message: `Added counter '${newCounter.name}' with target ${newCounter.target}.` };
+    return { success: true, counter: newCounter, message: `Added counter '${name}' with target ${newCounter.targetCount}.` };
 };
 
 handlers['delete_counter'] = async (inputs: any) => {
-    const counters = store.getCounters();
-    const id = inputs.counterId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const idx = counters.findIndex((c: any) => c.id === id || (name && c.name?.toLowerCase().trim() === name));
-    if (idx === -1) throw new Error(`Counter '${id || name}' not found.`);
-
-    const removed = counters.splice(idx, 1)[0];
-    store.setCounters(counters);
-    return { success: true, message: `Deleted counter '${removed.name}'.` };
+    const target = locateCounter(inputs);
+    store.setCounters(store.getCounters().filter(c => c.id !== target.id));
+    return { success: true, message: `Deleted counter '${target.name}'.` };
 };
 
-// 26. Milestones
+// ---------------------------------------------------------------------------
+// 26. Milestones (app format: one markdown string per date, blocks separated by a blank line)
+// ---------------------------------------------------------------------------
 handlers['read_milestones'] = async (inputs: any = {}) => {
     const milestones = store.getMilestones();
-    if (inputs.date) {
-        return { date: inputs.date, milestone: milestones[inputs.date] || null };
-    }
-    return { totalMilestones: Object.keys(milestones).length, milestones };
+    if (inputs.date) return { date: inputs.date, milestone: milestones[inputs.date] || null };
+    const q = normName(inputs.filter);
+    const entries = q ? Object.fromEntries(Object.entries(milestones).filter(([, v]) => normName(v).includes(q))) : milestones;
+    return { totalMilestones: Object.keys(entries).length, milestones: entries };
 };
 
 handlers['set_milestone'] = async (inputs: any) => {
-    if (!inputs.date || !inputs.text) throw new Error("date and text are required.");
-    const milestones = { ...store.getMilestones(), [inputs.date]: inputs.text };
+    const name = pickName(inputs);
+    if (!inputs.date || !name) throw new Error("date and name are required.");
+    let block = inputs.tag ? `**@${inputs.tag}** - **${name}**` : `**${name}**`;
+    if (inputs.desc) block += `\n${inputs.desc}`;
+    const milestones = { ...store.getMilestones() };
+    const existing = milestones[inputs.date];
+    if (existing && existing.split('\n\n').some(b => normName(b) === normName(block))) {
+        return { success: true, deduped: true, date: inputs.date, milestone: existing, message: `Milestone '${name}' already exists on ${inputs.date}; nothing added (idempotent).` };
+    }
+    milestones[inputs.date] = existing ? `${existing}\n\n${block}` : block;
     store.setMilestones(milestones);
-    return { success: true, date: inputs.date, text: inputs.text, message: `Set milestone on ${inputs.date}: '${inputs.text}'.` };
+    return { success: true, date: inputs.date, milestone: milestones[inputs.date], message: `Milestone added for ${inputs.date}: '${name}'.` };
 };
 
 handlers['delete_milestone'] = async (inputs: any) => {
     if (!inputs.date) throw new Error("date is required.");
     const milestones = { ...store.getMilestones() };
-    delete milestones[inputs.date];
+    const existing = milestones[inputs.date];
+    if (!existing) throw new Error(`No milestones found on ${inputs.date}.`);
+    const q = normName(inputs.name ?? inputs.text);
+    if (q) {
+        const blocks = existing.split('\n\n');
+        const remaining = blocks.filter(b => !normName(b).includes(q));
+        if (remaining.length === blocks.length) throw new Error(`Milestone '${inputs.name}' not found on ${inputs.date}.`);
+        if (remaining.length > 0) milestones[inputs.date] = remaining.join('\n\n');
+        else delete milestones[inputs.date];
+    } else {
+        delete milestones[inputs.date];
+    }
     store.setMilestones(milestones);
-    return { success: true, date: inputs.date, message: `Deleted milestone on ${inputs.date}.` };
+    return { success: true, date: inputs.date, message: `Milestone(s) deleted for ${inputs.date}.` };
 };
 
-// 27. Timelogs
+// ---------------------------------------------------------------------------
+// 27. Timelogs (app: startTime + endTime strings, duration derived)
+// ---------------------------------------------------------------------------
 handlers['read_timelogs'] = async (inputs: any = {}) => {
-    const active = store.getActiveRoutine();
+    const active = requireActive();
     const dateStr = inputs.date || getTodayDateStr();
     const logs = active.timeLogs?.[dateStr] || [];
     const totalMinutes = logs.reduce((sum: number, l: any) => sum + (Number(l.duration) || 0), 0);
@@ -896,69 +1095,94 @@ handlers['read_timelogs'] = async (inputs: any = {}) => {
 };
 
 handlers['add_timelog'] = async (inputs: any) => {
-    if (!inputs.startTime || !inputs.duration) throw new Error("startTime and duration are required.");
-    const active = store.getActiveRoutine();
+    if (!inputs.startTime || (!inputs.endTime && !inputs.duration)) throw new Error("startTime and endTime (or duration) are required.");
+    const active = requireActive();
     const dateStr = inputs.date || getTodayDateStr();
-    const durMin = parseDuration(inputs.duration);
+    const startMin = parseTimeStringToMinutes(inputs.startTime);
+    let endTime = inputs.endTime;
+    let durMin: number;
+    if (endTime) {
+        const endMin = parseTimeStringToMinutes(endTime);
+        durMin = endMin >= startMin ? endMin - startMin : (1440 - startMin + endMin);
+    } else {
+        durMin = parseDuration(inputs.duration);
+        endTime = formatMinutesToTime((startMin + durMin) % 1440);
+    }
+
+    let tagName: string | undefined = inputs.tagName || undefined;
+    let tagType: string | undefined;
+    let color: string | undefined = inputs.color || undefined;
+    if (inputs.tagGoalId) {
+        const all = [
+            ...store.getLifeGoals().map((g: any) => ({ ...g, category: 'Life' })),
+            ...(active.routineGoals || []).map((g: any) => ({ ...g, category: 'Routine' })),
+            ...store.getMoneyGoals().map((g: any) => ({ ...g, category: 'Money' }))
+        ];
+        const q = normName(inputs.tagGoalId);
+        const g = all.find(x => String(x.id) === String(inputs.tagGoalId)) || all.find(x => normName(x.name).includes(q));
+        if (g) { tagName = g.name; tagType = g.category; color = color || g.color; }
+    }
+
+    const timeLogs = { ...(active.timeLogs || {}) };
+    const dayLogs = [...(timeLogs[dateStr] || [])];
+    const existing = findExisting(dayLogs, inputs, l => `${parseTimeStringToMinutes(l.startTime)}|${parseTimeStringToMinutes(l.endTime)}|${normName(l.tagGoalId)}|${normName(l.desc)}`, `${startMin}|${parseTimeStringToMinutes(endTime)}|${normName(inputs.tagGoalId)}|${normName(inputs.desc)}`);
+    if (existing) return deduped('log', `${existing.startTime}-${existing.endTime}`, existing);
 
     const newLog = {
-        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newId(inputs, () => `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
         startTime: inputs.startTime,
-        endTime: inputs.endTime || inputs.startTime,
+        endTime,
         duration: durMin,
         desc: inputs.desc || '',
         tagGoalId: inputs.tagGoalId || '',
-        tagName: inputs.tagName || '',
-        color: inputs.color || '#3498db'
+        ...(tagName ? { tagName } : {}),
+        ...(tagType ? { tagType } : {}),
+        ...(color ? { color } : {})
     };
-
-    const timeLogs = { ...(active.timeLogs || {}) };
-    const dayLogs = [...(timeLogs[dateStr] || []), newLog];
+    dayLogs.push(newLog);
     timeLogs[dateStr] = dayLogs;
     store.updateActiveRoutine({ timeLogs });
-
-    return { success: true, log: newLog, message: `Added ${durMin} min timelog for ${newLog.tagName || 'activity'} on ${dateStr}.` };
+    return { success: true, log: newLog, message: `Logged time for ${dateStr}: ${newLog.startTime} - ${newLog.endTime} (${durMin} min).` };
 };
 
 handlers['delete_timelog'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
+    const active = requireActive();
     const dateStr = inputs.date || getTodayDateStr();
-    const id = inputs.id;
-
+    const logId = inputs.logId ?? inputs.id;
     const timeLogs = { ...(active.timeLogs || {}) };
-    const dayLogs = timeLogs[dateStr] || [];
-    const filtered = dayLogs.filter((l: any) => l.id !== id);
-    timeLogs[dateStr] = filtered;
+    const dayLogs = [...(timeLogs[dateStr] || [])];
+    const idx = dayLogs.findIndex((l: any) => (logId && l.id === logId) || (inputs.startTime && l.startTime === inputs.startTime));
+    if (idx === -1) throw new Error(`Timelog not found for ${dateStr}.`);
+    dayLogs.splice(idx, 1);
+    timeLogs[dateStr] = dayLogs;
     store.updateActiveRoutine({ timeLogs });
-
-    return { success: true, message: `Deleted timelog entry.` };
+    return { success: true, message: `Timelog deleted for ${dateStr}.` };
 };
 
-// 28. Habit Bundles
+// ---------------------------------------------------------------------------
+// 28. Habit Bundles (app shape: bundle.items[].habitId)
+// ---------------------------------------------------------------------------
 handlers['read_habit_bundles'] = async () => {
-    const active = store.getActiveRoutine();
+    const active = requireActive();
     const bundles = active.habitBundles || [];
     return { totalBundles: bundles.length, habitBundles: bundles };
 };
 
 handlers['toggle_habit_bundle'] = async (inputs: any) => {
-    const active = store.getActiveRoutine();
-    const id = inputs.bundleId;
-    const name = inputs.name?.toLowerCase().trim();
+    const active = requireActive();
     const dateStr = inputs.date || getTodayDateStr();
+    const bundles: any[] = Array.isArray(active.habitBundles) ? active.habitBundles : [];
+    const bundle = findByNameOrId(bundles, inputs.bundleId, inputs.name);
+    if (!bundle) throw new Error(`Habit bundle '${inputs.bundleId || inputs.name}' not found.`);
+    // App bundles hold items[].habitId; a legacy habitIds[] is read too.
+    const habitIds = idList((bundle.items || []).map((i: any) => i?.habitId), bundle.habitIds);
+    if (habitIds.length === 0) throw new Error(`Habit bundle '${bundle.name}' has no habits.`);
 
-    const bundles = active.habitBundles || [];
-    const bundle = bundles.find((b: any) => b.id === id || (name && b.name?.toLowerCase().trim() === name));
-    if (!bundle) throw new Error(`Bundle '${id || name}' not found.`);
-
-    const habitIds: string[] = bundle.habitIds || [];
     const dailyLogs = { ...(active.dailyLogs || {}) };
     const dayLog = { ...(dailyLogs[dateStr] || {}) };
-    const targetStatus = inputs.completed !== undefined ? Boolean(inputs.completed) : true;
-
-    for (const hId of habitIds) {
-        dayLog[hId] = targetStatus;
-    }
+    const isCurrentlyDone = habitIds.every(id => Boolean(dayLog[id]));
+    const targetDone = inputs.completed !== undefined ? Boolean(inputs.completed) : !isCurrentlyDone;
+    for (const id of habitIds) dayLog[id] = targetDone;
     dailyLogs[dateStr] = dayLog;
     store.updateActiveRoutine({ dailyLogs });
 
@@ -966,135 +1190,142 @@ handlers['toggle_habit_bundle'] = async (inputs: any) => {
         success: true,
         bundleName: bundle.name,
         habitsUpdated: habitIds.length,
-        status: targetStatus,
-        message: `Marked all habits in bundle '${bundle.name}' as ${targetStatus ? 'completed' : 'incomplete'} on ${dateStr}.`
+        completed: targetDone,
+        date: dateStr,
+        message: `Habit bundle '${bundle.name}' marked ${targetDone ? 'completed' : 'incomplete'} for ${dateStr} (${habitIds.length} habits).`
     };
 };
 
-// 29. Plans
+// ---------------------------------------------------------------------------
+// 29. Plans (routine plans in plans.byRoutine[routineId], life plans in plans.lifePlans; app fields id, name, content, folderId, createdAt, isLife)
+// ---------------------------------------------------------------------------
+function planScopes(inputs: any): Array<{ isLife: boolean; list: any[]; commit: () => void }> {
+    const state = store.getState();
+    const rId = inputs.routineId || state.activeRoutineId;
+    const routinePlans = { isLife: false, list: store.getPlans(rId), commit: () => store.setPlans(rId, routinePlans.list) };
+    const lifePlans = { isLife: true, list: state.plans.lifePlans, commit: () => { store.getState().plans.lifePlans = lifePlans.list; store.save(); } };
+    if (inputs.isLife === true) return [lifePlans];
+    if (inputs.isLife === false) return [routinePlans];
+    return [routinePlans, lifePlans];
+}
+
 handlers['read_plans'] = async (inputs: any = {}) => {
-    const plans = store.getPlans(inputs.routineId);
+    const plans = planScopes(inputs).flatMap(s => s.list.map((n: any) => ({ id: n.id, name: n.name || n.title || 'Untitled Plan', content: n.content || '', folderId: n.folderId ?? null, isLife: s.isLife })));
     return { totalPlans: plans.length, plans };
 };
 
 handlers['create_plan'] = async (inputs: any) => {
-    if (!inputs.name) throw new Error("Plan name is required.");
-    const rId = inputs.routineId || store.getState().activeRoutineId;
-    const plans = store.getPlans(rId);
-    const newPlan = {
-        id: `plan-${Date.now()}`,
-        name: inputs.name,
-        content: inputs.content || '',
-        folderId: inputs.folderId || null,
-        updatedAt: new Date().toISOString()
-    };
-    plans.push(newPlan);
-    store.setPlans(rId, plans);
-    return { success: true, plan: newPlan, message: `Created plan document '${inputs.name}'.` };
+    const name = pickName(inputs);
+    if (!name) throw new Error("Plan name is required.");
+    const isLife = Boolean(inputs.isLife);
+    const scope = planScopes({ ...inputs, isLife })[0]!;
+    const existing = findExisting(scope.list, inputs, p => normName(p.name ?? p.title), normName(name));
+    if (existing) return deduped('plan', existing.name ?? existing.title, existing);
+    const newPlan = { id: newId(inputs), name, content: inputs.content || '', folderId: inputs.folderId || null, createdAt: new Date().toISOString(), isLife };
+    scope.list.push(newPlan);
+    scope.commit();
+    return { success: true, plan: newPlan, message: `Created plan '${name}' in ${isLife ? 'Life Plans' : 'Routine Plans'}.` };
 };
 
+function locatePlan(inputs: any) {
+    for (const s of planScopes(inputs)) {
+        const plan = findByNameOrId(s.list, inputs.planId, inputs.name);
+        if (plan) return { scope: s, plan };
+    }
+    throw new Error(`Plan '${inputs.planId || inputs.name}' not found.`);
+}
+
 handlers['edit_plan'] = async (inputs: any) => {
-    const rId = inputs.routineId || store.getState().activeRoutineId;
-    const plans = store.getPlans(rId);
-    const id = inputs.planId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const plan = plans.find((p: any) => p.id === id || (name && p.name?.toLowerCase().trim() === name));
-    if (!plan) throw new Error(`Plan '${id || name}' not found.`);
-
-    if (inputs.newName) plan.name = inputs.newName;
+    const { scope, plan } = locatePlan(inputs);
+    if (inputs.newName) plan.name = String(inputs.newName).trim();
     if (inputs.content !== undefined) plan.content = inputs.content;
     plan.updatedAt = new Date().toISOString();
-
-    store.setPlans(rId, plans);
-    return { success: true, plan, message: `Updated plan '${plan.name}'.` };
+    scope.commit();
+    return { success: true, plan, message: `Updated plan '${plan.name}' in ${scope.isLife ? 'Life Plans' : 'Routine Plans'}.` };
 };
 
 handlers['delete_plan'] = async (inputs: any) => {
-    const rId = inputs.routineId || store.getState().activeRoutineId;
-    const plans = store.getPlans(rId);
-    const id = inputs.planId;
-    const name = inputs.name?.toLowerCase().trim();
-
-    const idx = plans.findIndex((p: any) => p.id === id || (name && p.name?.toLowerCase().trim() === name));
-    if (idx === -1) throw new Error(`Plan '${id || name}' not found.`);
-
-    const removed = plans.splice(idx, 1)[0];
-    store.setPlans(rId, plans);
-    return { success: true, message: `Deleted plan '${removed.name}'.` };
+    const { scope, plan } = locatePlan(inputs);
+    scope.list.splice(scope.list.indexOf(plan), 1);
+    scope.commit();
+    return { success: true, message: `Deleted plan '${plan.name}' from ${scope.isLife ? 'Life Plans' : 'Routine Plans'}.` };
 };
 
-// 30. Quotes
+// ---------------------------------------------------------------------------
+// 30. Quotes (app shape: { id, text })
+// ---------------------------------------------------------------------------
 handlers['read_quotes'] = async () => {
     const quotes = store.getQuotes();
-    return {
-        totalQuotes: quotes.length,
-        quotes: quotes.map((q: any) => ({
-            id: q.id,
-            text: q.text || q.quote || '',
-            author: q.author || 'Anonymous'
-        }))
-    };
+    return { totalQuotes: quotes.length, quotes: quotes.map((q: any) => ({ id: q.id, text: q.text || q.quote || '', author: q.author || undefined })) };
 };
 
 handlers['add_quote'] = async (inputs: any) => {
-    const text = inputs.quote || inputs.text;
-    if (!text) throw new Error("quote or text is required.");
+    const text = String(inputs.text ?? inputs.quote ?? '').trim();
+    if (!text) throw new Error("text is required.");
     const quotes = store.getQuotes();
-    const newQuote = { id: `q-${Date.now()}`, text, author: inputs.author || 'Anonymous' };
+    const existing = findExisting(quotes as any[], inputs, q => normName(q.text ?? q.quote), normName(text));
+    if (existing) return deduped('quote', existing.text, existing);
+    const newQuote = { id: newId(inputs, () => Date.now().toString()), text, ...(inputs.author ? { author: inputs.author } : {}) };
     quotes.push(newQuote);
     store.setQuotes(quotes);
-    return { success: true, quote: newQuote, message: `Added quote: "${newQuote.text}"` };
+    return { success: true, quote: newQuote, message: `Added quote: "${text}"` };
 };
 
 handlers['delete_quote'] = async (inputs: any) => {
     const quotes = store.getQuotes();
-    const id = inputs.quoteId;
-    const text = (inputs.quote || inputs.text || '').toLowerCase().trim();
-
-    const idx = quotes.findIndex((q: any) => q.id === id || (text && (q.text || q.quote || '').toLowerCase().includes(text)));
+    const q = normName(inputs.text ?? inputs.quote);
+    const idx = quotes.findIndex((x: any) => (inputs.quoteId && x.id === inputs.quoteId) || (q && normName(x.text || x.quote).includes(q)));
     if (idx === -1) throw new Error(`Quote not found.`);
-
     quotes.splice(idx, 1);
     store.setQuotes(quotes);
     return { success: true, message: `Deleted quote.` };
 };
 
-// 31. Coins & Targets
+// ---------------------------------------------------------------------------
+// 31. Coins (app entry shape: { id, year, month, amount, source, notes })
+// ---------------------------------------------------------------------------
 handlers['read_coins'] = async (inputs: any = {}) => {
     const { entries, targets } = store.getCoins();
-    return {
-        totalEntries: entries.length,
-        totalTargets: Object.keys(targets).length,
-        coinsTargets: targets,
-        coinsEntries: inputs.includeEntries ? entries : undefined
-    };
+    return { totalEntries: entries.length, totalTargets: Object.keys(targets).length, coinsTargets: targets, coinsEntries: inputs.includeEntries ? entries : undefined };
 };
 
 handlers['add_coins_entry'] = async (inputs: any) => {
     if (inputs.amount === undefined) throw new Error("amount is required.");
+    const now = new Date();
+    const fromDate = typeof inputs.date === 'string' ? inputs.date.match(/^(\d{4})-(\d{1,2})/) : null;
+    const year = Number(inputs.year ?? fromDate?.[1] ?? now.getFullYear());
+    const month = Number(inputs.month ?? fromDate?.[2] ?? now.getMonth() + 1);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) throw new Error("year and month (1-12) must be valid.");
+    const amount = Number(inputs.amount) || 0;
+    const source = String(inputs.source || '').trim();
+    const notes = inputs.notes || '';
     const { entries } = store.getCoins();
-    const newEntry = {
-        id: `coin-${Date.now()}`,
-        date: inputs.date || getTodayDateStr(),
-        amount: Number(inputs.amount) || 0,
-        source: inputs.source || '',
-        notes: inputs.notes || ''
-    };
+    // Same year + month + source + amount + notes is treated as the same entry (pass allowDuplicate: true for a genuine second one).
+    const existing = findExisting(entries as any[], inputs, e => `${e.year}|${e.month}|${normName(e.source)}|${Number(e.amount)}|${normName(e.notes)}`, `${year}|${month}|${normName(source)}|${amount}|${normName(notes)}`);
+    if (existing) return deduped('entry', `${existing.year}-${existing.month} ${existing.source}`, existing);
+    const newEntry = { id: newId(inputs, () => Date.now().toString(36)), year, month, amount, source, ...(notes ? { notes } : {}) };
     entries.push(newEntry);
     store.setCoinsEntries(entries);
-    return { success: true, entry: newEntry, message: `Added coins entry of ${newEntry.amount}.` };
+    return { success: true, entry: newEntry, message: `Added coins entry of ${amount} for ${year}-${month}.` };
 };
 
 handlers['delete_coins_entry'] = async (inputs: any) => {
     const { entries } = store.getCoins();
-    const id = inputs.entryId;
-    const idx = entries.findIndex((e: any) => e.id === id);
-    if (idx === -1) throw new Error(`Coins entry '${id}' not found.`);
-
-    entries.splice(idx, 1);
+    const year = inputs.year ? Number(inputs.year) : undefined;
+    const month = inputs.month ? Number(inputs.month) : undefined;
+    const sourceQ = normName(inputs.source);
+    if (!inputs.entryId && year === undefined && month === undefined && !sourceQ) throw new Error("entryId (or year/month/source) is required.");
+    const idx = entries.findIndex((e: any) => {
+        if (inputs.entryId) return e.id === inputs.entryId;
+        if (year !== undefined && Number(e.year) !== year) return false;
+        if (month !== undefined && Number(e.month) !== month) return false;
+        if (sourceQ && !normName(e.source).includes(sourceQ)) return false;
+        return true;
+    });
+    if (idx === -1) throw new Error(`Coins entry not found.`);
+    const [removed] = entries.splice(idx, 1);
     store.setCoinsEntries(entries);
-    return { success: true, message: `Deleted coins entry.` };
+    return { success: true, message: `Deleted coins entry ${removed?.year}-${removed?.month} (${removed?.source}: ${removed?.amount}).` };
 };
 
 handlers['set_coins_target'] = async (inputs: any) => {
@@ -1105,64 +1336,69 @@ handlers['set_coins_target'] = async (inputs: any) => {
     return { success: true, year: inputs.year, target: inputs.target, message: `Set annual coins target for ${inputs.year} to ${inputs.target}.` };
 };
 
-// 32. Content Dispatch & Currency
-handlers['read_dispatch'] = async () => {
-    const dispatch = store.getDispatch();
-    return { dispatch: dispatch || { personas: [], platforms: [] } };
+// ---------------------------------------------------------------------------
+// 32. Content Dispatch (app shape: { personas, days: { [date]: { completedSlotIds, adHocSlots } } }) & Currency
+// ---------------------------------------------------------------------------
+function dispatchData(): any {
+    const d = store.getDispatch();
+    const data = d && typeof d === 'object' ? d : {};
+    if (!Array.isArray(data.personas)) data.personas = [];
+    if (!data.days || typeof data.days !== 'object') data.days = {};
+    return data;
+}
+
+handlers['read_dispatch'] = async (inputs: any = {}) => {
+    const dispatch = dispatchData();
+    if (inputs.date) return { date: inputs.date, personas: dispatch.personas, day: dispatch.days[inputs.date] || { completedSlotIds: [], adHocSlots: [] } };
+    return { dispatch };
 };
 
 handlers['toggle_dispatch_slot'] = async (inputs: any) => {
-    const dispatch = store.getDispatch() || {};
+    if (!inputs.slotId) throw new Error("slotId is required.");
+    const data = dispatchData();
     const dateStr = inputs.date || getTodayDateStr();
-    const slotId = inputs.slotId;
-
-    const completions = { ...(dispatch.completions || {}) };
-    const dayComp = { ...(completions[dateStr] || {}) };
-    dayComp[slotId] = inputs.completed !== undefined ? Boolean(inputs.completed) : !dayComp[slotId];
-    completions[dateStr] = dayComp;
-    dispatch.completions = completions;
-
-    store.setDispatch(dispatch);
-    return { success: true, slotId, completed: dayComp[slotId], message: `Toggled dispatch slot status.` };
+    const day = data.days[dateStr] || { completedSlotIds: [], adHocSlots: [] };
+    const done = new Set<string>(day.completedSlotIds || []);
+    const target = inputs.completed !== undefined ? Boolean(inputs.completed) : !done.has(inputs.slotId);
+    if (target) done.add(inputs.slotId); else done.delete(inputs.slotId);
+    data.days = { ...data.days, [dateStr]: { ...day, completedSlotIds: [...done] } };
+    store.setDispatch(data);
+    return { success: true, slotId: inputs.slotId, date: dateStr, completed: target, message: `Dispatch slot '${inputs.slotId}' marked ${target ? 'done' : 'not done'} for ${dateStr}.` };
 };
 
 handlers['add_dispatch_slot'] = async (inputs: any) => {
-    if (!inputs.platform || !inputs.time) throw new Error("platform and time are required.");
-    const dispatch = store.getDispatch() || { adHocSlots: {} };
+    const platformId = inputs.platformId || inputs.platform;
+    const title = String(inputs.title ?? inputs.topic ?? '').trim();
+    if (!platformId || !title) throw new Error("platformId and title are required.");
+    const data = dispatchData();
     const dateStr = inputs.date || getTodayDateStr();
-    const adHoc = { ...(dispatch.adHocSlots || {}) };
-    const daySlots = [...(adHoc[dateStr] || [])];
-
-    const newSlot = {
-        id: `slot-${Date.now()}`,
-        platform: inputs.platform,
-        time: inputs.time,
-        topic: inputs.topic || ''
-    };
-    daySlots.push(newSlot);
-    adHoc[dateStr] = daySlots;
-    dispatch.adHocSlots = adHoc;
-
-    store.setDispatch(dispatch);
-    return { success: true, slot: newSlot, message: `Added dispatch slot on ${inputs.platform} at ${inputs.time}.` };
+    const day = data.days[dateStr] || { completedSlotIds: [], adHocSlots: [] };
+    const slots: any[] = day.adHocSlots || [];
+    const existing = findExisting(slots, inputs, s => `${String(s.id).split('_adhoc_')[0]}|${normName(s.title)}`, `${platformId}|${normName(title)}`);
+    if (existing) return deduped('slot', existing.title, existing);
+    const newSlot = { id: newId(inputs, () => `${platformId}_adhoc_${Date.now()}`), title, completed: false, isAdHoc: true, ...(inputs.notes ? { notes: inputs.notes } : {}) };
+    data.days = { ...data.days, [dateStr]: { ...day, adHocSlots: [...slots, newSlot] } };
+    store.setDispatch(data);
+    return { success: true, slot: newSlot, message: `Ad-hoc dispatch post '${title}' scheduled for ${dateStr}.` };
 };
 
 handlers['set_currency'] = async (inputs: any) => {
     if (!inputs.currency) throw new Error("currency is required.");
-    const code = inputs.currency.toUpperCase().trim();
+    const code = String(inputs.currency).toUpperCase().trim();
     store.setCurrency(code);
     return { success: true, currency: code, message: `Set currency to ${code}.` };
 };
 
-// 33. Navigation (UI State Tracker)
+// 33. Navigation (UI only; nothing to do server-side)
 handlers['navigate_app'] = async (inputs: any) => {
     return {
         success: true,
         centerTab: inputs.centerTab || 'tasks',
         leftTab: inputs.leftTab || 'routine',
-        message: `Navigated UI to ${inputs.centerTab || 'tasks'} (center) and ${inputs.leftTab || 'routine'} (sidebar).`
+        message: `navigate_app only changes the open app's view; the MCP server has no UI, so nothing changed.`
     };
 };
+
 
 // 34. Habit Engine: read_lagging
 handlers['read_lagging'] = async (inputs: any = {}) => {
@@ -1176,9 +1412,7 @@ handlers['read_lagging'] = async (inputs: any = {}) => {
 
     const startStr = targetRoutine.start || getTodayDateStr();
     const todayStr = getTodayDateStr();
-    const currentHabits = Array.isArray(targetRoutine.habits)
-        ? targetRoutine.habits
-        : [...(targetRoutine?.habits?.daily || []), ...(targetRoutine?.habits?.weekly || [])];
+    const currentHabits = habitsOf(targetRoutine);
 
     const filteredHabits = queryHabit
         ? currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit))
@@ -1272,16 +1506,14 @@ handlers['auto_fill_habit'] = async (inputs: any) => {
 
     const targetRoutines = inputs.routineId
         ? routines.filter((r: any) => r.id === inputs.routineId || r.name?.toLowerCase().includes(inputs.routineId.toLowerCase()))
-        : [active, ...routines.filter((r: any) => r.id !== active?.id)].filter(Boolean);
+        : [active, ...routines.filter((r: any) => r.id !== active?.id)].filter((r): r is Routine => Boolean(r));
 
     let remainingMinutes = durationMinutes;
     const filledSummary: any[] = [];
     const updatedRoutines = [...routines];
 
     for (const routine of targetRoutines) {
-        const currentHabits = Array.isArray(routine.habits)
-            ? routine.habits
-            : [...(routine?.habits?.daily || []), ...(routine?.habits?.weekly || [])];
+        const currentHabits = habitsOf(routine);
 
         const matchedHabits = currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit));
         if (matchedHabits.length === 0) continue;
@@ -1386,9 +1618,7 @@ handlers['log_partial_progress'] = async (inputs: any) => {
     const dateStr = inputs.date || getTodayDateStr();
 
     const active = store.getActiveRoutine();
-    const currentHabits = Array.isArray(active?.habits)
-        ? active.habits
-        : [...(active?.habits?.daily || []), ...(active?.habits?.weekly || [])];
+    const currentHabits = habitsOf(active);
 
     const habit = currentHabits.find((h: any) => h.id === inputs.habitId || (queryHabit && h.name && h.name.toLowerCase().includes(queryHabit)));
     if (!habit) throw new Error(`Habit '${inputs.habitName || inputs.habitId}' not found.`);
@@ -1434,14 +1664,16 @@ handlers['log_partial_progress'] = async (inputs: any) => {
         timeLogs: currentTimeLogs
     });
 
-    // Also advance matching counters if any
+    // Also advance matching counters (same rollover + audit event as update_counter), only for today's progress
     const counters = store.getCounters();
     let counterUpdated = false;
-    for (const c of counters) {
-        if (c.name && habit.name && (c.name.toLowerCase().includes(queryHabit) || habit.name.toLowerCase().includes(c.name.toLowerCase()))) {
-            c.todayCount = (c.todayCount || 0) + progressAmount;
-            c.backlog = Math.max(0, (c.backlog || 0) - progressAmount);
-            counterUpdated = true;
+    if (dateStr === getTodayDateStr() && queryHabit) {
+        for (const c of [...counters]) {
+            const cn = normName(c.name);
+            if (cn && (cn.includes(queryHabit) || normName(habit.name).includes(cn))) {
+                recordCounterDelta(counters, c.id, progressAmount, `Logged via habit '${habit.name}'`);
+                counterUpdated = true;
+            }
         }
     }
     if (counterUpdated) {
@@ -1471,9 +1703,7 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
     const counters = store.getCounters();
     const quotes = store.getQuotes();
 
-    const rawHabits = Array.isArray(active?.habits)
-        ? active.habits
-        : [...(active?.habits?.daily || []), ...(active?.habits?.weekly || [])];
+    const rawHabits = habitsOf(active);
 
     const dayLog = active?.dailyLogs?.[dateStr] || {};
     const dayProg = active?.habitProgress?.[dateStr] || {};
@@ -1492,17 +1722,16 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
         }
     }
 
-    const pendingTasks = tasks.filter((t: any) => !t.completed).map((t: any) => t.name);
-    const counterStatus = counters.map((c: any) => ({
-        name: c.name,
-        todayCount: c.todayCount || 0,
-        target: c.target || 0,
-        met: (c.todayCount || 0) >= (c.target || 0)
-    }));
+    const pendingTasks = tasks.filter((t: any) => !t.completed).map((t: any) => t.name ?? t.text);
+    const today = getTodayDateStr();
+    const counterStatus = counters.map(c => rolloverCounterIfNeeded(c, today)).map((c: any) => {
+        const target = getTargetForDate(c, today);
+        return { name: c.name, todayCount: c.todayCount || 0, targetCount: target, met: (c.todayCount || 0) >= target };
+    });
 
     // Random quote
     const quote = quotes.length > 0 ? quotes[Math.floor(Math.random() * quotes.length)] : null;
-    const quoteText = quote ? (quote.text || quote.quote) : null;
+    const quoteText = quote ? (quote.text || (quote as any).quote) : null;
 
     const completionRate = rawHabits.length > 0
         ? Math.round((completedHabits.length / rawHabits.length) * 100)
@@ -1524,6 +1753,6 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
             tasks: pendingTasks.slice(0, 10)
         },
         counters: counterStatus,
-        quote: quoteText ? `"${quoteText}" - ${quote.author || 'Anonymous'}` : undefined
+        quote: quoteText ? `"${quoteText}" - ${quote?.author || 'Anonymous'}` : undefined
     };
 };

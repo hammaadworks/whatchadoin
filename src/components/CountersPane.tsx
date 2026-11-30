@@ -1,3 +1,4 @@
+import {colorName} from '../utils/colors';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     Plus,
@@ -32,7 +33,7 @@ import {
 } from '../utils/counterStore';
 
 const COLOR_PALETTE = [
-    '#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926',
+    '#FF595E', 'var(--due)', '#FFCA3A', '#8AC926',
     '#00F5D4', '#1982C4', '#4361EE', '#6A4C93',
     '#F15BB5', '#E07A5F'
 ];
@@ -476,25 +477,9 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
     }, [counters, selectedDate]);
 
     return (
-        <div style={{
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            overflow: 'hidden',
-            background: 'var(--panel-bg)',
-            borderRadius: '16px',
-            border: '1px solid var(--panel-border)'
-        }}>
+        <div className="counters-pane">
             {/* Top Toolbar: SearchSortBar + Summary + Add Button */}
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 18px',
-                borderBottom: '1px solid var(--panel-border)',
-                flexWrap: 'wrap',
-                gap: '12px'
-            }}>
+            <div className="counters-toolbar">
                 {/* Left: Search & Alphabetical Sort Bar */}
                 <div style={{ flex: 1, minWidth: '220px', maxWidth: '460px' }}>
                     <SearchSortBar
@@ -508,7 +493,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                 </div>
 
                 {/* Right: Summary pill + Add Counter */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginLeft: 'auto', minWidth: 0, maxWidth: '100%' }}>
                     {counters.length > 0 && (
                         <div style={{
                             fontSize: '12px',
@@ -516,10 +501,10 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             padding: '6px 12px',
                             borderRadius: '20px',
                             background: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
-                                ? 'rgba(16, 185, 129, 0.15)'
-                                : 'rgba(255, 255, 255, 0.05)',
+                                ? 'color-mix(in srgb, var(--accent) 15%, transparent)'
+                                : 'color-mix(in srgb, var(--ink) 5%, transparent)',
                             color: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
-                                ? '#10B981'
+                                ? 'var(--accent)'
                                 : 'var(--text-secondary)',
                             border: '1px solid var(--panel-border)',
                             display: 'flex',
@@ -533,7 +518,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                     )}
 
                     <button
-                        className="primary"
+                        className="primary counters-add-btn"
                         onClick={handleOpenAddCounter}
                         style={{
                             display: 'flex',
@@ -553,14 +538,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             </div>
 
             {/* Main Content Area */}
-            <div style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: '20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '16px'
-            }}>
+            <div className="counters-body">
                 {counters.length === 0 ? (
                     <div style={{
                         textAlign: 'center',
@@ -572,7 +550,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         gap: '12px'
                     }}>
                         <Hash size={42} color="var(--accent)" style={{ opacity: 0.6 }} />
-                        <h3 style={{ margin: 0, color: '#fff' }}>No Counters Yet</h3>
+                        <h3 style={{ margin: 0, color: 'var(--text-strong)' }}>No Counters Yet</h3>
                         <p style={{ maxWidth: '400px', fontSize: '13px', lineHeight: 1.5 }}>
                             Track daily/weekly routines with backlog pacing, or plain counters that count up to a target without dates or backlog.
                         </p>
@@ -598,7 +576,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             return (
                                 <div
                                     key={counter.id}
-                                    className={`counter-card ${stats.isMet ? 'is-met' : ''}`}
+                                    className={`counter-card ${stats.isMet ? 'is-met' : ''} ${isExpanded ? 'is-expanded' : ''}`}
                                 >
                                     {/* Card Header with OrderControls */}
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
@@ -624,7 +602,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         margin: 0,
                                                         fontSize: '16px',
                                                         fontWeight: '700',
-                                                        color: '#fff',
+                                                        color: 'var(--text-strong)',
                                                         whiteSpace: 'nowrap',
                                                         overflow: 'hidden',
                                                         textOverflow: 'ellipsis'
@@ -641,7 +619,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         textTransform: 'uppercase',
                                                         padding: '2px 7px',
                                                         borderRadius: '5px',
-                                                        background: counter.cadence === 'total' ? 'rgba(0, 245, 212, 0.12)' : 'rgba(255, 255, 255, 0.07)',
+                                                        background: counter.cadence === 'total' ? 'var(--accent-soft)' : 'color-mix(in srgb, var(--ink) 7%, transparent)',
                                                         color: counter.cadence === 'total' ? 'var(--accent)' : 'var(--text-secondary)'
                                                     }}>
                                                         {counter.cadence === 'total' ? 'Plain Counter' : counter.cadence}
@@ -654,8 +632,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                             letterSpacing: '0.4px',
                                                             padding: '2px 7px',
                                                             borderRadius: '5px',
-                                                            background: 'rgba(239, 68, 68, 0.15)',
-                                                            color: '#EF4444'
+                                                            background: 'color-mix(in srgb, var(--danger) 15%, transparent)',
+                                                            color: 'var(--danger)'
                                                         }}>
                                                             Distraction / Limit
                                                         </span>
@@ -678,40 +656,40 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         </div>
 
                                         {/* Actions: Focus, Duplicate, Edit, Delete */}
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                                        <div className="counter-actions">
                                             <button
                                                 type="button"
-                                                className="icon-btn"
+                                                className="icon-btn tap-target"
+                                                aria-label="Focus fullscreen clicker"
                                                 onClick={() => setFocusClickerCounter(counter)}
                                                 title="Focus Fullscreen Clicker"
-                                                style={{ padding: '6px', color: 'var(--accent)' }}
                                             >
                                                 <Maximize2 size={15} />
                                             </button>
                                             <button
                                                 type="button"
-                                                className="icon-btn"
+                                                className="icon-btn tap-target counter-action-more"
+                                                aria-label="Duplicate counter"
                                                 onClick={() => handleDuplicateCounter(counter)}
                                                 title="Duplicate Counter"
-                                                style={{ padding: '6px', color: 'var(--text-secondary)' }}
                                             >
                                                 <Copy size={15} />
                                             </button>
                                             <button
                                                 type="button"
-                                                className="icon-btn"
+                                                className="icon-btn tap-target"
+                                                aria-label="Edit counter"
                                                 onClick={() => handleOpenEditCounter(counter)}
                                                 title="Edit Counter"
-                                                style={{ padding: '6px', color: 'var(--text-secondary)' }}
                                             >
                                                 <Pencil size={15} />
                                             </button>
                                             <button
                                                 type="button"
-                                                className="icon-btn"
+                                                className="icon-btn tap-target counter-action-more"
+                                                aria-label="Delete counter"
                                                 onClick={() => handleDeleteCounter(counter.id)}
                                                 title="Delete Counter"
-                                                style={{ padding: '6px', color: '#EF4444' }}
                                             >
                                                 <Trash2 size={15} />
                                             </button>
@@ -719,11 +697,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     </div>
 
                                     {/* Prominent Unified Count & Pacing Card */}
-                                    <div style={{
-                                        background: 'rgba(0, 0, 0, 0.25)',
-                                        borderRadius: '12px',
-                                        padding: '12px 14px',
-                                        border: '1px solid var(--panel-border)',
+                                    <div className="counter-summary" style={{
                                         display: 'flex',
                                         flexDirection: 'column',
                                         gap: '10px'
@@ -735,7 +709,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                     <span style={{
                                                         fontSize: '32px',
                                                         fontWeight: '800',
-                                                        color: stats.isMet ? '#10B981' : hexColor,
+                                                        color: stats.isMet ? 'var(--accent)' : 'var(--text-strong)',
                                                         lineHeight: 1,
                                                         fontVariantNumeric: 'tabular-nums'
                                                     }}>
@@ -762,8 +736,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         gap: '5px',
                                                         padding: '3px 9px',
                                                         borderRadius: '20px',
-                                                        background: 'rgba(16, 185, 129, 0.15)',
-                                                        color: '#10B981',
+                                                        background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
+                                                        color: 'var(--accent)',
                                                         fontSize: '11px',
                                                         fontWeight: '700'
                                                     }}>
@@ -777,11 +751,11 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         gap: '4px',
                                                         padding: '3px 9px',
                                                         borderRadius: '20px',
-                                                        background: 'rgba(255, 255, 255, 0.06)',
+                                                        background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
                                                         fontSize: '11px',
                                                         fontWeight: '600'
                                                     }}>
-                                                        <span style={{ color: '#fff', fontWeight: '700' }}>
+                                                        <span style={{ color: 'var(--text-strong)', fontWeight: '700' }}>
                                                             {stats.remainingToday}
                                                         </span>
                                                         <span style={{ color: 'var(--text-secondary)' }}>to go ({stats.percentage}%)</span>
@@ -795,13 +769,13 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             width: '100%',
                                             height: '6px',
                                             borderRadius: '999px',
-                                            background: 'rgba(255, 255, 255, 0.08)',
+                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                             overflow: 'hidden'
                                         }}>
                                             <div style={{
                                                 width: `${Math.min(100, stats.percentage)}%`,
                                                 height: '100%',
-                                                background: stats.isMet ? '#10B981' : hexColor,
+                                                background: 'var(--accent)',
                                                 borderRadius: '999px',
                                                 transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
                                             }} />
@@ -815,14 +789,14 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             gap: '8px',
                                             fontSize: '11px',
                                             paddingTop: '6px',
-                                            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                                            borderTop: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)',
                                             color: 'var(--text-secondary)',
                                             whiteSpace: 'nowrap'
                                         }}>
                                             {counter.cadence === 'total' ? (
                                                 <>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span>Target: <strong style={{ color: '#fff' }}>{counter.targetCount}</strong> <span style={{ opacity: 0.7 }}>{counter.unit || 'reps'}</span></span>
+                                                        <span>Target: <strong style={{ color: 'var(--text-strong)' }}>{counter.targetCount}</strong> <span style={{ opacity: 0.7 }}>{counter.unit || 'reps'}</span></span>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleOpenChangeTarget(counter)}
@@ -840,7 +814,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                             Edit
                                                         </button>
                                                     </div>
-                                                    <div style={{ color: stats.isMet ? '#10B981' : 'var(--text-secondary)', fontWeight: '600' }}>
+                                                    <div style={{ color: stats.isMet ? 'var(--accent)' : 'var(--text-secondary)', fontWeight: '600' }}>
                                                         {stats.isMet ? 'Target reached! 🎯' : `${stats.percentage}% done`}
                                                     </div>
                                                 </>
@@ -849,7 +823,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                                         <span>
                                                             {counter.cadence === 'weekly' ? 'Week Target' : 'Target'}:{' '}
-                                                            <strong style={{ color: '#fff' }}>{stats.todayTarget}</strong>{' '}
+                                                            <strong style={{ color: 'var(--text-strong)' }}>{stats.todayTarget}</strong>{' '}
                                                             <span style={{ opacity: 0.7 }}>{counter.unit || 'reps'}</span>
                                                             {counter.cadence === 'weekly' && stats.dailyPace ? (
                                                                 <span style={{ opacity: 0.6, fontSize: '10px', marginLeft: '3px' }}>
@@ -880,7 +854,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         <span>
                                                             Backlog:{' '}
                                                             <strong style={{
-                                                                color: stats.backlog > 0 ? '#FF9F1C' : (stats.backlog === 0 ? '#10B981' : '#00F5D4')
+                                                                color: stats.backlog > 0 ? 'var(--due)' : (stats.backlog === 0 ? 'var(--accent)' : '#00F5D4')
                                                             }}>
                                                                 {stats.backlog > 0 ? `+${stats.backlog}` : stats.backlog}
                                                             </strong>
@@ -960,7 +934,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                 width: '38px',
                                                 height: '38px',
                                                 borderRadius: '8px',
-                                                color: counter.isNegative ? '#EF4444' : 'var(--accent)',
+                                                color: counter.isNegative ? 'var(--danger)' : 'var(--accent)',
                                                 cursor: 'pointer',
                                                 flexShrink: 0
                                             }}
@@ -1020,7 +994,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     {/* Expanded History List */}
                                     {isExpanded && (
                                         <div style={{
-                                            background: 'rgba(0, 0, 0, 0.3)',
+                                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                             borderRadius: '8px',
                                             padding: '8px 10px',
                                             maxHeight: '140px',
@@ -1048,7 +1022,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                             <span style={{ color: 'var(--text-secondary)' }}>{ev.timeStr}</span>
                                                             <span style={{
                                                                 fontWeight: '700',
-                                                                color: ev.amount >= 0 ? '#10B981' : '#EF4444'
+                                                                color: ev.amount >= 0 ? 'var(--accent)' : 'var(--danger)'
                                                             }}>
                                                                 {ev.amount >= 0 ? `+${ev.amount}` : ev.amount}
                                                             </span>
@@ -1186,13 +1160,15 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     <button
                                         key={c}
                                         type="button"
+                                        aria-label={`Colour ${colorName(c)}`}
+                                        aria-pressed={counterForm.color === c}
                                         onClick={() => setCounterForm(prev => ({ ...prev, color: c }))}
                                         style={{
                                             width: '28px',
                                             height: '28px',
                                             borderRadius: '50%',
                                             background: c,
-                                            border: counterForm.color === c ? '3px solid #fff' : '2px solid transparent',
+                                            border: counterForm.color === c ? '3px solid var(--text-strong)' : '2px solid transparent',
                                             cursor: 'pointer'
                                         }}
                                     />
@@ -1215,7 +1191,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
 
                         {counterForm.cadence === 'total' ? (
                             <div style={{
-                                background: 'rgba(255, 255, 255, 0.03)',
+                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 padding: '12px',
                                 borderRadius: '10px',
                                 border: '1px solid var(--panel-border)'
@@ -1255,7 +1231,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             </div>
                         ) : editingCounter && (
                             <div style={{
-                                background: 'rgba(255, 255, 255, 0.03)',
+                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 padding: '12px',
                                 borderRadius: '10px',
                                 border: '1px solid var(--panel-border)'
@@ -1294,13 +1270,14 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             </div>
                         )}
 
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: '#fff' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-strong)' }}>
                             <input
                                 type="checkbox"
+                                className="checkbox-square"
                                 checked={counterForm.isNegative}
                                 onChange={e => setCounterForm(prev => ({ ...prev, isNegative: e.target.checked }))}
                             />
-                            <span>Track as Vice/Distraction (e.g. doomscrolling, smoking)</span>
+                            <span>Track something I want to do less of (e.g. scrolling, smoking)</span>
                         </label>
                     </div>
 
@@ -1345,7 +1322,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         <div className="modal-form-content">
                             {/* 1. Show Previous Target */}
                             <div style={{
-                                background: 'rgba(255, 255, 255, 0.04)',
+                                background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                 borderRadius: '10px',
                                 padding: '12px 14px',
                                 border: '1px solid var(--panel-border)',
@@ -1361,7 +1338,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         {targetChangeModal.counter.cadence === 'total' ? 'Current Goal' : `Active for ${formatDisplayDate(selectedDate)}`}
                                     </div>
                                 </div>
-                                <div style={{ fontSize: '18px', fontWeight: '800', color: '#fff' }}>
+                                <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-strong)' }}>
                                     {targetChangeModal.prevTarget} <span style={{ fontSize: '12px', fontWeight: '500', color: 'var(--text-secondary)' }}>{targetChangeModal.counter.unit || 'reps'}</span>
                                 </div>
                             </div>
@@ -1384,7 +1361,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         borderRadius: '8px',
                                         fontSize: '18px',
                                         fontWeight: '800',
-                                        background: 'rgba(0, 0, 0, 0.3)',
+                                        background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                         border: '1px solid var(--panel-border)',
                                         color: 'var(--accent)'
                                     }}
@@ -1402,7 +1379,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     color: 'var(--text-secondary)',
                                     lineHeight: 1.4
                                 }}>
-                                    <strong style={{ color: '#fff', display: 'block', marginBottom: '2px' }}>Plain Counter (No date bound)</strong>
+                                    <strong style={{ color: 'var(--text-strong)', display: 'block', marginBottom: '2px' }}>Plain Counter (No date bound)</strong>
                                     This counter has no backlog or historical dates. Applying will directly update the target to {targetChangeModal.newTarget} {targetChangeModal.counter.unit || 'reps'}.
                                 </div>
                             ) : (
@@ -1418,7 +1395,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             gap: '10px',
                                             padding: '12px',
                                             borderRadius: '10px',
-                                            background: targetChangeModal.scope === 'from_today' ? 'rgba(0, 245, 212, 0.1)' : 'rgba(255, 255, 255, 0.03)',
+                                            background: targetChangeModal.scope === 'from_today' ? 'rgba(0, 245, 212, 0.1)' : 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                             border: `1px solid ${targetChangeModal.scope === 'from_today' ? 'var(--accent)' : 'var(--panel-border)'}`,
                                             cursor: 'pointer'
                                         }}>
@@ -1430,7 +1407,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                 style={{ marginTop: '3px' }}
                                             />
                                             <div>
-                                                <div style={{ fontWeight: '700', fontSize: '13px', color: '#fff' }}>
+                                                <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--text-strong)' }}>
                                                     Set this target from today (Default) ⭐
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
@@ -1446,7 +1423,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             gap: '10px',
                                             padding: '12px',
                                             borderRadius: '10px',
-                                            background: targetChangeModal.scope === 'all' ? 'rgba(0, 245, 212, 0.1)' : 'rgba(255, 255, 255, 0.03)',
+                                            background: targetChangeModal.scope === 'all' ? 'rgba(0, 245, 212, 0.1)' : 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                             border: `1px solid ${targetChangeModal.scope === 'all' ? 'var(--accent)' : 'var(--panel-border)'}`,
                                             cursor: 'pointer'
                                         }}>
@@ -1458,7 +1435,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                 style={{ marginTop: '3px' }}
                                             />
                                             <div>
-                                                <div style={{ fontWeight: '700', fontSize: '13px', color: '#fff' }}>
+                                                <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--text-strong)' }}>
                                                     Change for all dates
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
@@ -1501,7 +1478,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         <div className="modal-form-content">
                             {/* Current Live Backlog Display */}
                             <div style={{
-                                background: 'rgba(255, 255, 255, 0.04)',
+                                background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                 borderRadius: '10px',
                                 padding: '12px 14px',
                                 border: '1px solid var(--panel-border)',
@@ -1514,13 +1491,13 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         Current Live Backlog
                                     </span>
                                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                                        {backlogEditModal.currentBacklog > 0 ? 'Behind target' : (backlogEditModal.currentBacklog === 0 ? 'On track' : 'Ahead of target')}
+                                        {backlogEditModal.currentBacklog > 0 ? 'Catching up' : (backlogEditModal.currentBacklog === 0 ? 'On track' : 'Ahead of target')}
                                     </div>
                                 </div>
                                 <div style={{
                                     fontSize: '18px',
                                     fontWeight: '800',
-                                    color: backlogEditModal.currentBacklog > 0 ? '#FF9F1C' : (backlogEditModal.currentBacklog === 0 ? '#10B981' : '#00F5D4')
+                                    color: backlogEditModal.currentBacklog > 0 ? 'var(--due)' : (backlogEditModal.currentBacklog === 0 ? 'var(--accent)' : '#00F5D4')
                                 }}>
                                     {backlogEditModal.currentBacklog > 0 ? `+${backlogEditModal.currentBacklog}` : backlogEditModal.currentBacklog} <span style={{ fontSize: '12px', fontWeight: '500', color: 'var(--text-secondary)' }}>{backlogEditModal.counter.unit || 'reps'}</span>
                                 </div>
@@ -1559,9 +1536,9 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         borderRadius: '8px',
                                         fontSize: '18px',
                                         fontWeight: '800',
-                                        background: 'rgba(0, 0, 0, 0.3)',
+                                        background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                         border: '1px solid var(--panel-border)',
-                                        color: '#fff'
+                                        color: 'var(--text-strong)'
                                     }}
                                 />
                                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px', lineHeight: 1.4 }}>
@@ -1586,7 +1563,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                 borderRadius: '6px',
                                                 fontSize: '12px',
                                                 fontWeight: '600',
-                                                background: 'rgba(255, 255, 255, 0.05)'
+                                                background: 'color-mix(in srgb, var(--ink) 5%, transparent)'
                                             }}
                                             title={`Logged ${step} previously`}
                                         >
@@ -1662,7 +1639,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                             padding: '4px 8px',
                                             fontSize: '11px',
                                             borderRadius: '6px',
-                                            background: 'rgba(255, 255, 255, 0.06)',
+                                            background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
                                             border: '1px solid var(--panel-border)',
                                             color: 'var(--text-secondary)',
                                             cursor: 'pointer'
@@ -1697,7 +1674,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         onClick={() => setFocusClickerCounter(null)}
                         style={{
                             zIndex: 1200,
-                            background: 'rgba(0, 0, 0, 0.85)',
+                            background: 'color-mix(in srgb, var(--ink) 34%, transparent)',
                             backdropFilter: 'blur(8px)',
                             display: 'flex',
                             alignItems: 'center',
@@ -1738,7 +1715,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             </div>
 
                             <div>
-                                <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: '#fff' }}>
+                                <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: 'var(--text-strong)' }}>
                                     {focusClickerCounter.name}
                                 </h2>
                                 <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
@@ -1754,16 +1731,16 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     height: '200px',
                                     borderRadius: '50%',
                                     background: stats.isMet
-                                        ? 'radial-gradient(circle, #10B981 0%, #059669 100%)'
+                                        ? 'radial-gradient(circle, var(--accent) 0%, #059669 100%)'
                                         : `radial-gradient(circle, ${hexColor} 0%, rgba(0,0,0,0.6) 100%)`,
-                                    border: '4px solid rgba(255, 255, 255, 0.2)',
+                                    border: '4px solid color-mix(in srgb, var(--ink) 20%, transparent)',
                                     display: 'flex',
                                     flexDirection: 'column',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    color: '#000',
+                                    color: 'var(--on-accent)',
                                     cursor: 'pointer',
-                                    boxShadow: `0 0 30px ${stats.isMet ? 'rgba(16, 185, 129, 0.4)' : hexColor + '55'}`,
+                                    boxShadow: `0 0 30px ${stats.isMet ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : hexColor + '55'}`,
                                     transition: 'transform 0.1s ease',
                                     userSelect: 'none',
                                     WebkitUserSelect: 'none',
@@ -1785,7 +1762,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             {/* Sub Status */}
                             <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                                 {stats.isMet ? (
-                                    <span style={{ color: '#10B981', fontWeight: '700' }}>
+                                    <span style={{ color: 'var(--accent)', fontWeight: '700' }}>
                                         🎉 Target Met! ({stats.todayCount} / {stats.todayTarget})
                                     </span>
                                 ) : (

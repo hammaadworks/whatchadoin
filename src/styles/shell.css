@@ -1,0 +1,1741 @@
+/*
+ * App shell: layout driven by the width of the app's own container (`app`),
+ * never the window, and never position:fixed, so it works in a narrow
+ * Obsidian pane as well as a phone or a desktop window.
+ *   narrow  : container < 1180px  -> one pane at a time, bottom tab bar
+ *   wide    : container >= 1180px -> three panes side by side
+ */
+
+/* ---------- root ---------- */
+.layout {
+    container: app / inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 1800px;
+    height: 100%;
+    margin: 0 auto;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+.main-app-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+}
+
+/* ---------- focus and browser surfaces ---------- */
+:where(button, a, [role="button"], [tabindex], summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+:where(input, select, textarea):focus-visible {
+    outline: none;
+}
+
+input[type="checkbox"], input[type="radio"], input[type="range"] {
+    accent-color: var(--accent);
+}
+
+input, textarea {
+    caret-color: var(--accent);
+}
+
+::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+}
+
+/* ---------- header ---------- */
+.header {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex-shrink: 0;
+    min-height: var(--header-h);
+    padding: 0 var(--s-3);
+    background: var(--bg);
+    border-bottom: 1px solid var(--hairline);
+}
+
+.header-left-group {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    flex-shrink: 0;
+}
+
+.header-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--tap);
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    color: var(--text-strong);
+    border-radius: var(--radius-sm);
+}
+
+.header-logo:hover {
+    background: transparent;
+}
+
+.header-logo-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.header-wordmark {
+    font-family: var(--font-serif);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-strong);
+    white-space: nowrap;
+}
+
+/* sync chip: only shown when something needs attention or is in flight */
+.sync-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 10px 0 8px;
+    border-radius: 12px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--surface-2);
+}
+
+.sync-chip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--due);
+}
+
+.sync-chip-busy .sync-chip-dot {
+    animation: chipPulse 1.4s ease-in-out infinite;
+}
+
+.sync-chip-error {
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.sync-chip-error .sync-chip-dot {
+    background: var(--danger);
+}
+
+@keyframes chipPulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* routine selector */
+.header-center-wrapper {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+}
+
+.routine-selector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s-3);
+    min-width: 0;
+    max-width: 100%;
+}
+
+.routine-date {
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.routine-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--tap);
+    max-width: 100%;
+    padding: 0 var(--s-2);
+    background: transparent;
+    color: var(--text-strong);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-md);
+    font-weight: 600;
+}
+
+.routine-pill:hover {
+    background: var(--surface-2);
+}
+
+.routine-pill svg {
+    flex-shrink: 0;
+    color: var(--text-2);
+}
+
+.routine-pill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* actions: inline on wide, a popover menu on narrow */
+.header-menu-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    border-radius: var(--radius);
+}
+
+.header-menu-btn:hover {
+    background: var(--surface-2);
+}
+
+.header-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    flex-shrink: 0;
+}
+
+.header-action,
+.header-controls .header-mic-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 36px;
+    padding: 0 var(--s-3);
+    background: transparent;
+    color: var(--text);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.header-action:hover,
+.header-controls .header-mic-btn:hover {
+    background: var(--surface-2);
+    color: var(--text-strong);
+}
+
+.header-action svg {
+    color: var(--text-2);
+    flex-shrink: 0;
+}
+
+.header-action.active,
+.header-action.active svg {
+    color: var(--accent);
+}
+
+.header-action-value {
+    color: var(--text-2);
+    font-weight: 500;
+}
+
+.header-action-hint,
+.header-wallet-amount-compact {
+    display: none;
+}
+
+.header-mic-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+}
+
+.theme-switch-label {
+    display: none;
+}
+
+.theme-switch-options {
+    display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    background: var(--surface-2);
+    border-radius: 8px;
+}
+
+.theme-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
+    height: 28px;
+    padding: 0 var(--s-2);
+    background: transparent;
+    color: var(--text-2);
+    border-radius: 6px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+}
+
+.theme-opt:hover {
+    background: transparent;
+    color: var(--text-strong);
+}
+
+.theme-opt.active {
+    background: var(--surface);
+    color: var(--text-strong);
+    box-shadow: 0 0 0 1px var(--hairline);
+}
+
+.theme-opt-text {
+    display: none;
+}
+
+.pc-pane-toggle-btn:hover, .icon-btn:hover {
+    color: var(--text-strong);
+}
+
+/* ---------- utilities that used to live in window media queries ---------- */
+.mobile-tab-bar,
+.tab-btn-fab,
+.more-scrim,
+.more-sheet,
+.mobile-drawer-overlay {
+    display: none;
+}
+
+@container app (min-width: 1180px) {
+    .main-app-wrapper {
+        padding: var(--s-4) var(--s-5) var(--s-3);
+        gap: var(--s-3);
+    }
+
+    .header {
+        padding: 0;
+        border-bottom: 0;
+        background: transparent;
+    }
+
+    .header-center-wrapper {
+        align-items: center;
+    }
+
+    .hide-on-desktop {
+        display: none;
+    }
+
+    .app-footer {
+        display: flex;
+        justify-content: center;
+        gap: var(--s-4);
+        padding: 0;
+        font-size: var(--fs-xs);
+        color: var(--text-3);
+    }
+
+    .app-footer .quotes-widget {
+        max-width: 60ch;
+    }
+}
+
+@container app (max-width: 1179px) {
+    .hide-on-mobile,
+    .mobile-hidden,
+    .desktop-only-btn,
+    .app-footer {
+        display: none !important;
+    }
+
+    .main-app-wrapper {
+        gap: 0;
+    }
+
+    .header {
+        height: var(--header-h);
+        padding: 0 var(--s-2) 0 var(--s-3);
+    }
+
+    .header-menu-btn {
+        display: inline-flex;
+    }
+
+    .header-controls {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        right: var(--s-2);
+        z-index: 40;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        width: min(340px, calc(100% - var(--s-4)));
+        padding: var(--s-2);
+        background: var(--surface);
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        box-shadow: var(--sheet-shadow);
+        transform-origin: top right;
+    }
+
+    .header-controls.open {
+        display: flex;
+        animation: popIn var(--dur-med) var(--ease-out) both;
+    }
+
+    .header-action,
+    .header-controls .header-mic-btn {
+        width: 100%;
+        min-height: var(--tap);
+        justify-content: flex-start;
+        gap: var(--s-3);
+        font-size: var(--fs-md);
+    }
+
+    .header-mic-wrap {
+        display: flex;
+        width: 100%;
+    }
+
+    .header-action-value {
+        margin-left: auto;
+    }
+
+    .header-action-hint {
+        display: inline;
+        font-size: var(--fs-sm);
+    }
+
+    .header-wallet-amount-full {
+        display: inline;
+    }
+
+    .theme-switch {
+        justify-content: space-between;
+        padding: var(--s-2) var(--s-3) var(--s-1);
+        border-top: 1px solid var(--hairline);
+        margin-top: var(--s-1);
+    }
+
+    .theme-switch-label {
+        display: inline;
+        color: var(--text-2);
+        font-size: var(--fs-md);
+    }
+
+    .theme-opt {
+        height: 36px;
+        min-width: 44px;
+    }
+
+    /* single pane at a time */
+    .main-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        gap: 0;
+    }
+
+    .main-content > .panel,
+    .main-content > .myday-area {
+        flex: 1;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    /* inline display:flex on these elements in App.tsx needs the override */
+    .main-content.mobile-tab-goals > .myday-area,
+    .main-content:not(.mobile-tab-goals) > .left-pane {
+        display: none !important;
+    }
+
+    .myday-area > .tabs,
+    .left-pane > .panel-header,
+    .accordion-icon {
+        display: none;
+    }
+
+    .goals-pane-content {
+        padding: var(--s-3) var(--s-4) 96px;
+    }
+
+    /* tab bar, bottom, thumb reach */
+    .mobile-tab-bar {
+        display: flex;
+        flex-shrink: 0;
+        height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+        padding: 0 var(--s-1) env(safe-area-inset-bottom, 0px);
+        background: var(--bg);
+        border-top: 1px solid var(--hairline);
+        z-index: 52; /* above the More scrim so More stays the way out */
+        position: relative;
+    }
+
+    .mobile-tab-bar .tab-btn {
+        flex: 1;
+        min-width: 0;
+        min-height: var(--tap);
+        height: var(--tabbar-h);
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        padding: 0;
+        background: transparent;
+        color: var(--text-2);
+        border-radius: 0;
+        font-size: var(--fs-xs);
+        font-weight: 500;
+        letter-spacing: 0.005em;
+    }
+
+    .mobile-tab-bar .tab-btn:hover {
+        background: transparent;
+    }
+
+    .mobile-tab-bar .tab-btn span {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-tab-bar .tab-btn.active {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    .mobile-tab-bar .tab-btn svg {
+        transition: transform var(--dur-fast) var(--ease-out);
+    }
+
+    .mobile-tab-bar .tab-btn:active svg {
+        transform: scale(0.9);
+    }
+
+    /* the one add button */
+    .tab-btn-fab {
+        position: absolute;
+        right: var(--s-4);
+        bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s-4));
+        z-index: 35;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        padding: 0;
+        border-radius: 28px;
+        background: var(--accent);
+        color: var(--on-accent);
+        box-shadow: 0 6px 18px light-dark(rgb(20 20 19 / 0.22), rgb(0 0 0 / 0.5));
+    }
+
+    .tab-btn-fab:hover {
+        background: var(--accent-hover);
+    }
+
+    .tab-btn-fab .fab-icon {
+        width: 26px;
+        height: 26px;
+        stroke: currentColor;
+    }
+
+    /* more sheet */
+    .more-scrim {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 50;
+        background: var(--scrim);
+        animation: fadeIn var(--dur-med) ease both;
+    }
+
+    .more-sheet {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+        z-index: 51;
+        padding: var(--s-2);
+        background: var(--surface);
+        border-radius: 16px 16px 0 0;
+        box-shadow: var(--sheet-shadow);
+        animation: sheetUp var(--dur-med) var(--ease-out) both;
+    }
+
+    .more-sheet::before {
+        content: '';
+        align-self: center;
+        width: 36px;
+        height: 4px;
+        margin: var(--s-1) 0 var(--s-2);
+        border-radius: 2px;
+        background: var(--hairline-strong);
+    }
+
+    .more-item {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: var(--s-4);
+        min-height: 56px;
+        padding: 0 var(--s-3);
+        background: transparent;
+        color: var(--text);
+        border-radius: var(--radius);
+        text-align: left;
+    }
+
+    .more-item:hover {
+        background: var(--surface-2);
+    }
+
+    .more-item.active {
+        color: var(--accent);
+    }
+
+    .more-item-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .more-item-title {
+        font-size: var(--fs-md);
+        font-weight: 600;
+    }
+
+    .more-item-hint {
+        font-size: var(--fs-xs);
+        font-weight: 400;
+        color: var(--text-2);
+    }
+
+    /* habits: slide-over inside the app root, not the window */
+    .pane.right-pane {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        z-index: 60;
+        width: min(92%, 440px);
+        height: auto;
+        padding-top: var(--s-3);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: var(--bg);
+        border: 0;
+        border-left: 1px solid var(--hairline);
+        border-radius: 0;
+        box-shadow: var(--sheet-shadow);
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        transform: translateX(100%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform var(--dur-med) var(--ease-out), visibility 0s linear var(--dur-med);
+        animation: none;
+    }
+
+    .pane.right-pane.drawer-open {
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+        transition: transform var(--dur-med) var(--ease-out), visibility 0s;
+    }
+
+    .mobile-drawer-overlay {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 59;
+        background: var(--scrim);
+        touch-action: none;
+        animation: fadeIn var(--dur-med) ease both;
+    }
+
+    .mobile-only-flex {
+        display: flex;
+    }
+
+    .ai-dock-container {
+        order: 4;
+        width: 100%;
+        height: 400px;
+        border-left: 0;
+        border-top: 1px solid var(--hairline);
+    }
+
+    /* calendar tab: the month on top, the day's habits beneath, flush and hairline-separated */
+    .main-content.mobile-tab-calendar > .myday-area,
+    .main-content.mobile-tab-calendar > .right-pane {
+        position: static;
+        transform: none;
+        visibility: visible;
+        pointer-events: auto;
+        width: 100%;
+        max-width: none;
+        padding: 0;
+        box-shadow: none;
+        border: 0;
+        background: transparent;
+        z-index: auto;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-collapsed {
+        flex: 0 0 auto;
+    }
+
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-collapsed .mid-pane-content {
+        display: none;
+    }
+
+    .main-content.mobile-tab-calendar > .right-pane {
+        border-top: 1px solid var(--hairline);
+    }
+
+    .main-content.mobile-tab-calendar > .right-pane:not(.mobile-collapsed) {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    .main-content.mobile-tab-calendar > .right-pane.mobile-collapsed {
+        flex: 0 0 auto;
+    }
+
+    .main-content.mobile-tab-calendar > .right-pane.mobile-collapsed > *:not(.panel-header) {
+        display: none;
+    }
+
+    .main-content.mobile-tab-calendar > .right-pane > .panel-header {
+        display: flex;
+        padding: var(--s-3) var(--s-4);
+        cursor: pointer;
+        user-select: none;
+        flex-shrink: 0;
+    }
+
+    .main-content.mobile-tab-calendar .accordion-icon,
+    .main-content.mobile-tab-calendar .mobile-accordion-toggle-btn {
+        display: flex;
+    }
+
+    .mobile-calendar-accordion-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        min-height: var(--tap);
+        padding: var(--s-2) var(--s-4);
+        cursor: pointer;
+        user-select: none;
+        flex-shrink: 0;
+    }
+
+    .mobile-calendar-date-badge {
+        display: inline-flex;
+        align-items: center;
+        margin-left: var(--s-2);
+        font-size: var(--fs-xs);
+        font-weight: 600;
+        color: var(--accent);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 180px;
+    }
+}
+
+@container app (max-width: 480px) {
+    .header-wordmark,
+    .routine-date {
+        display: none;
+    }
+
+    .header-left-group {
+        gap: 0;
+    }
+
+    .sync-chip-text {
+        display: none;
+    }
+
+    .sync-chip {
+        padding: 0 8px;
+    }
+
+    input, select, textarea {
+        font-size: var(--fs-md);
+    }
+}
+
+.mobile-calendar-accordion-header {
+    display: none;
+}
+
+/* ---------- loading skeleton ---------- */
+.skeleton-pane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-3) var(--s-4);
+}
+
+.skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    height: var(--row-h);
+}
+
+.skeleton-dot {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--surface-2);
+}
+
+.skeleton-lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.skeleton-bar {
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(90deg, var(--surface-2) 0%, var(--hairline) 50%, var(--surface-2) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-bar-sm {
+    height: 8px;
+}
+
+/* ---------- empty state (shared) ---------- */
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-6) var(--s-5);
+    text-align: center;
+    color: var(--text-2);
+}
+
+.empty-state-title {
+    font-family: var(--font-serif);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+
+.empty-state-body {
+    max-width: 34ch;
+    font-size: var(--fs-sm);
+}
+
+/* ---------- motion ---------- */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes popIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sheetUp {
+    from {
+        transform: translateY(24px);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+@keyframes shimmer {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: -100% 0;
+    }
+}
+
+/* panes settle in once: short, from a visible default */
+.pane {
+    animation: fadeIn var(--dur-med) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ---------- shared list-row parts ---------- */
+.clamp-1, .clamp-2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.clamp-1 {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+}
+
+.clamp-2 {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.item-sub {
+    margin-top: 2px;
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.item-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    flex-shrink: 0;
+    margin-left: var(--s-2);
+}
+
+.meta-text {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.meta-link {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+}
+
+.meta-link:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.tap-target {
+    position: relative;
+    min-width: var(--tap);
+    min-height: var(--tap);
+}
+
+/* 44px hit area for 22px checkboxes without growing the row */
+.checkbox-square::before {
+    content: '';
+    position: absolute;
+    inset: -11px;
+}
+
+.checkbox-square {
+    flex-shrink: 0;
+}
+
+/* reorder arrows: always on a wide pane, opt-in ("Reorder lists" in the menu) on a narrow one */
+.order-controls .order-btn {
+    min-width: 28px;
+    min-height: 24px;
+}
+
+@container app (max-width: 1179px) {
+    .order-controls {
+        display: none !important;
+    }
+
+    .layout[data-reorder] .order-controls {
+        display: inline-flex !important;
+    }
+
+    .layout[data-reorder] .order-controls .order-btn {
+        min-width: var(--tap);
+        min-height: 24px;
+    }
+}
+
+@container app (min-width: 1180px) {
+    .header-reorder-btn {
+        display: none;
+    }
+}
+
+/* ---------- tasks ---------- */
+.tasks-pane-container {
+    min-width: 0;
+    width: 100%;
+    padding: var(--s-4) var(--s-4) 0;
+}
+
+.tasks-content-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+}
+
+.tasks-lists {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    flex: 1;
+}
+
+.task-composer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding-bottom: var(--s-3);
+    background: var(--bg);
+}
+
+.task-input-wrap {
+    position: relative;
+}
+
+.task-input {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 48px 0 var(--s-4);
+    font-size: var(--fs-md);
+    background: var(--surface);
+    border: 1px solid var(--hairline-strong);
+    border-radius: 22px;
+}
+
+.task-input-clear {
+    position: absolute;
+    right: 2px;
+    top: 0;
+    bottom: 0;
+    margin: auto;
+}
+
+.task-visibility {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    align-self: flex-start;
+    min-height: 32px;
+    padding-left: var(--s-2);
+    cursor: pointer;
+    font-size: var(--fs-xs);
+}
+
+.task-vis-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--text-3);
+}
+
+.task-vis-opt.on {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.task-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    min-height: var(--row-h);
+    min-width: 0;
+}
+
+.task-title {
+    flex: 1;
+    min-width: 0;
+    white-space: pre-wrap;
+}
+
+.scratched .task-title,
+.item-card.scratched .item-title {
+    color: var(--text-3);
+}
+
+.task-delete {
+    color: var(--text-2);
+}
+
+.task-delete:hover {
+    color: var(--danger);
+}
+
+@container app (max-width: 1179px) {
+    .task-composer {
+        order: 2;
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        padding-top: var(--s-2);
+        border-top: 1px solid var(--hairline);
+        margin: 0 calc(var(--s-4) * -1);
+        padding-left: var(--s-4);
+        padding-right: var(--s-4);
+    }
+
+    .tasks-lists {
+        order: 1;
+    }
+
+    .tasks-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+}
+
+@container app (min-width: 1180px) {
+    .task-composer {
+        margin-bottom: var(--s-3);
+    }
+}
+
+/* ---------- pane footers (Free time, Life goals count, ...) ---------- */
+.pane-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    min-height: 36px;
+    padding: 0 var(--s-4);
+    border-top: 1px solid var(--hairline);
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+/* ---------- MyDay ---------- */
+.myday-maker-sticky {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 40px;
+    padding: 0 var(--s-4);
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+    background: var(--bg);
+}
+
+.myday-maker-badge {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+}
+
+.myday-maker-badge span {
+    color: var(--text-2);
+}
+
+.myday-maker-badge .myday-maker-top-row span:nth-child(2) {
+    color: var(--text-strong);
+}
+
+.myday-maker-divider {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-3);
+}
+
+.now-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--bg);
+}
+
+.now-card-main {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.now-card-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.now-card-title {
+    font-family: var(--font-serif);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.now-card-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.timeline-scroll {
+    background: var(--bg);
+    overscroll-behavior: contain;
+}
+
+.time-slot {
+    border-bottom: 1px solid var(--hairline);
+}
+
+.time-label {
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.time-block {
+    border-radius: 6px;
+}
+
+/* ---------- search + filter row ---------- */
+.search-input {
+    width: 100%;
+    min-height: var(--tap);
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--hairline-strong);
+    font-size: var(--fs-md);
+}
+
+.search-filter-btn {
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: var(--radius);
+}
+
+/* ---------- goals pane (Life / Routine / Money) ---------- */
+.goals-pane-content {
+    min-height: 0;
+}
+
+.tabs {
+    display: flex;
+    gap: var(--s-1);
+    border-bottom: 1px solid var(--hairline);
+}
+
+.tab {
+    flex: 1;
+    min-height: var(--tap);
+    padding: 0 var(--s-3);
+    background: transparent;
+    color: var(--text-2);
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+}
+
+.tab:hover {
+    background: transparent;
+    color: var(--text-strong);
+}
+
+.tab.active {
+    color: var(--text-strong);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+/* inline display on the pane header needs the override */
+@container app (max-width: 1179px) {
+    .left-pane > .panel-header {
+        display: none !important;
+    }
+}
+
+/* ---------- counters ---------- */
+.counters-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.counters-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-3) var(--s-4) 0;
+}
+
+.counters-toolbar > div:first-child {
+    flex: 1;
+    min-width: 200px;
+    max-width: 460px;
+}
+
+.counters-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 var(--s-4) 96px;
+    display: flex;
+    flex-direction: column;
+}
+
+@container app (max-width: 1179px) {
+    .counters-add-btn {
+        display: none;
+    }
+
+    .counters-toolbar > div:first-child {
+        min-width: 0;
+        max-width: none;
+        flex-basis: 100%;
+    }
+
+    .counters-toolbar > div:last-child {
+        margin-left: 0;
+    }
+}
+
+/* ---------- coins: summary first, entry behind the add button ---------- */
+@container app (max-width: 1179px) {
+    .coins-explainer,
+    .coins-wallet-banner {
+        display: none !important;
+    }
+
+    .coins-pane #coins-entry-form {
+        order: 5;
+    }
+}
+
+/* ---------- calendar ---------- */
+.calendar-month-card {
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    border-bottom: 1px solid var(--hairline);
+}
+
+@container app (max-width: 1179px) {
+    .calendar-scroll-container {
+        padding: 0;
+        gap: 0;
+    }
+}
+
+@container app (max-width: 1179px) {
+    /* keep footer content clear of the add button */
+    .pane-footer {
+        padding-right: 84px;
+    }
+}
+
+/* ---------- 44px touch targets on a narrow pane ---------- */
+@container app (max-width: 1179px) {
+    :is(.left-pane, .mid-pane-content) :is(.icon-btn, button.secondary, button.primary, .counter-btn-row button, .toolbar-btns button, .search-filter-btn):not(.timeline-grid *) {
+        min-height: var(--tap);
+    }
+
+    :is(.left-pane, .mid-pane-content) .icon-btn:not(.timeline-grid *) {
+        min-width: var(--tap);
+    }
+
+    .counter-btn-row {
+        gap: var(--s-2);
+    }
+
+    .counter-btn-row button.secondary {
+        height: var(--tap);
+    }
+
+    .header-logo {
+        min-width: var(--tap);
+    }
+
+    .myday-maker-sticky {
+        min-height: var(--tap);
+    }
+}
+
+/* ---------- plans ---------- */
+@container app (max-width: 1179px) {
+    /* the add button already offers Life or Routine */
+    .plans-new-buttons {
+        display: none !important;
+    }
+
+    .plans-filter-pills button {
+        min-height: var(--tap);
+    }
+
+    .plans-sidebar .tree-item-actions .icon-btn {
+        min-width: var(--tap);
+        min-height: var(--tap);
+    }
+}
+
+/* =====================================================================
+   Phase 3: responsive + WCAG 2.2 AA layer (2026-11-29)
+   ===================================================================== */
+
+/* 2.5.8 floor: no control smaller than 24x24 CSS px, anywhere */
+:where(button, [role="button"], [role="tab"], [role="menuitem"], summary, select) {
+    min-height: 24px;
+}
+
+:where(button:not(.checkbox-square), [role="button"], [role="tab"], [role="menuitem"]) {
+    min-width: 24px;
+}
+
+.checkbox-square {
+    width: 24px;
+    height: 24px;
+}
+
+.checkbox-square::before {
+    inset: -10px;
+}
+
+.checkbox-square:checked::after {
+    top: 4px;
+    left: 8px;
+}
+
+/* touch: icon buttons reach 44px wherever they sit */
+@media (pointer: coarse) {
+    button.icon-btn {
+        min-width: var(--tap);
+        min-height: var(--tap);
+    }
+}
+
+/* My Day: short blocks show only the title; the time controls appear on focus or tap */
+.time-block:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.time-block[data-compact] .time-block-meta,
+.time-block[data-compact] > div > button,
+.time-block[data-compact] > button {
+    display: none !important;
+}
+
+.time-block[data-compact]:is(:focus-within, :hover) {
+    height: auto !important;
+    min-height: 64px !important;
+    overflow: visible;
+    z-index: 40 !important;
+    background-color: var(--surface) !important;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25) !important;
+}
+
+.time-block[data-compact]:is(:focus-within, :hover) .time-block-meta,
+.time-block[data-compact]:is(:focus-within, :hover) > div > button,
+.time-block[data-compact]:is(:focus-within, :hover) > button {
+    display: inline-flex !important;
+}
+
+.time-block[data-compact]:is(:focus-within, :hover) > div {
+    flex-wrap: wrap !important;
+}
+
+.time-block-range {
+    display: none;
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.time-block[data-compact] .time-block-range {
+    display: inline;
+}
+
+.time-block[data-compact]:is(:focus-within, :hover) .time-block-range {
+    display: none;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.modal-body a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+}
+
+.modal-close-btn {
+    min-width: var(--tap);
+    min-height: var(--tap);
+}
+
+/* the add button floats over the end of a list: leave room so the last row stays reachable */
+@container app (max-width: 1179px) {
+    .pane-scroll,
+    .coins-pane,
+    .tasks-pane-container .tasks-lists,
+    .milestones-list-scroll-container {
+        padding-bottom: calc(var(--tap) + var(--s-6) + var(--s-4)) !important;
+    }
+}
+
+/* a row's trailing meta (age, edit) keeps one width so the pencils line up */
+@container app (max-width: 1179px) {
+    .item-meta {
+        min-width: 88px;
+        justify-content: flex-end;
+    }
+}
+
+/* ---------- toast (calm confirmations, Undo) ---------- */
+.toast-region {
+    position: absolute;
+    left: var(--s-4);
+    right: var(--s-4);
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s-4));
+    z-index: 70;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    max-width: 480px;
+    padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4);
+    background: var(--text-strong);
+    color: var(--bg);
+    border-radius: var(--radius);
+    box-shadow: var(--sheet-shadow);
+    font-size: var(--fs-sm);
+    animation: sheetUp var(--dur-med) var(--ease-out) both;
+}
+
+.toast-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.toast .toast-undo,
+.toast .toast-close {
+    min-width: var(--tap);
+    min-height: var(--tap);
+    background: transparent;
+    color: inherit;
+    padding: 0 var(--s-2);
+}
+
+.toast .toast-undo {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+@container app (min-width: 1180px) {
+    .toast-region {
+        bottom: var(--s-5);
+    }
+}
+
+/* keep a focused control clear of the add button and the tab bar (WCAG 2.4.11) */
+.pane-scroll, .coins-pane, .counters-body, .tasks-pane-container, .milestones-list-scroll-container, .timeline-scroll, .calendar-scroll-container {
+    scroll-padding-block: var(--s-6) calc(var(--tap) + var(--s-6) + var(--s-4));
+}
+
+/* switches: the real input fills the switch (so it is the touch target), the slider shows focus, and "off" is neutral, not alarming */
+.ios-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.ios-switch input:focus-visible + .ios-slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.ios-switch input:not(:checked) + .ios-slider {
+    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+    border-color: var(--hairline-strong);
+}
+
+.ios-switch input:not(:checked) + .ios-slider:before {
+    background-color: var(--text-3);
+}
+
+.ios-switch input:checked + .ios-slider {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.ios-switch input:checked + .ios-slider:before {
+    background-color: var(--accent);
+}
+
+/* ---------- short landscape phones: give the content the height ---------- */
+@media (max-height: 480px) {
+    :root {
+        --tabbar-h: 44px;
+        --header-h: 40px;
+    }
+
+    .mobile-tab-bar .tab-btn {
+        flex-direction: row;
+        gap: var(--s-2);
+    }
+
+    .tab-btn-fab {
+        width: 48px;
+        height: 48px;
+    }
+
+    .pane-footer {
+        display: none;
+    }
+}
+
+/* custom dropdown trigger: its inline style removes the outline, so the ring is restored here */
+.dd-trigger:focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px;
+}
+
+/* any focusable region we made scrollable shows where focus is */
+[role="region"][tabindex="0"]:focus-visible,
+.time-block:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+/* a clear 2px ring on every text field, even where a component set outline:none inline */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 1px;
+}
+
+/* many overlapping blocks make slivers: show just a coloured bar and the title, widen the one you focus or hover */
+.time-block[data-crowded] .time-block-range {
+    display: none;
+}
+
+.time-block[data-crowded] .time-block-title {
+    font-size: 11px !important;
+}
+
+.time-block[data-crowded]:is(:focus-within, :hover) {
+    left: 10px !important;
+    width: min(320px, calc(100% - 20px)) !important;
+}
+
+.time-block[data-crowded]:is(:focus-within, :hover) .time-block-range {
+    display: none;
+}
+
+@media (max-height: 480px) {
+    /* a sticky composer would hide half of a short screen: it goes on top and scrolls with the list */
+    .task-composer {
+        order: 0 !important;
+        position: static !important;
+        border-top: 0 !important;
+    }
+}

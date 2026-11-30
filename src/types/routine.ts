@@ -89,8 +89,9 @@ export interface HabitExperience {
     recordedAt?: string; // ISO 8601 string
 }
 
+/** Full weekday name ('Sunday' … 'Saturday') → templateId. The app, MCP and data file all use names. */
 export interface DayMapping {
-    [dayOfWeek: number]: string; // 0=Sun, 1=Mon, ..., 6=Sat -> templateId
+    [dayName: string]: string;
 }
 
 export interface Routine {
@@ -114,7 +115,7 @@ export interface Routine {
 
 export interface QuickTask {
     id: string;
-    text: string;
+    name: string;
     completed: boolean;
     createdAt?: number;
     isPublic?: boolean;

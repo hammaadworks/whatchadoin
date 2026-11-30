@@ -1,3 +1,4 @@
+import {getAppRoot, getContainerWidth} from '../hooks/useContainerWidth';
 import * as React from 'react';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -20,11 +21,12 @@ export default function BaseModal({
     const [dragY, setDragY] = useState(0);
     const touchStartRef = useRef<number | null>(null);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+    const titleId = React.useId();
 
     const isDrawerActive = () => {
         if (drawerMode === 'none') return false;
-        if (drawerMode === 'tablet') return window.innerWidth < 1400;
-        return window.innerWidth <= 768;
+        if (drawerMode === 'tablet') return getContainerWidth() < 1180;
+        return getContainerWidth() <= 768;
     };
 
     useEffect(() => {
@@ -79,6 +81,32 @@ export default function BaseModal({
         };
     }, [isOpen, onClose]);
 
+    // Dialog semantics: move focus in, keep Tab inside, give focus back to whatever opened it.
+    useEffect(() => {
+        if (!isOpen) return;
+        const opener = document.activeElement as HTMLElement | null;
+        const root = contentRef.current;
+        const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>(
+            'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+        ) ?? []).filter((el) => el.offsetParent !== null);
+        const first = focusables().find((el) => !el.classList.contains('modal-close-btn')) ?? focusables()[0];
+        (first ?? root)?.focus({preventScroll: true});
+        const onTab = (e: KeyboardEvent) => {
+            if (e.key !== 'Tab' || !root) return;
+            const list = focusables();
+            if (list.length === 0) { e.preventDefault(); return; }
+            const a = list[0]!, z = list[list.length - 1]!;
+            if (!root.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+            else if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+            else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+        };
+        document.addEventListener('keydown', onTab);
+        return () => {
+            document.removeEventListener('keydown', onTab);
+            if (opener && document.contains(opener)) opener.focus({preventScroll: true});
+        };
+    }, [isOpen]);
+
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
         if (isDrawerActive() && e.touches[0]) {
             touchStartRef.current = e.touches[0].clientY;
@@ -128,6 +156,11 @@ export default function BaseModal({
         <div
             ref={contentRef}
             className={`modal-content drawer-mode-${drawerMode} ${isKeyboardOpen && isDrawerActive() ? 'keyboard-active-mobile' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
+            aria-label={title ? undefined : 'Dialog'}
+            tabIndex={-1}
             onClick={e => e.stopPropagation()}
             style={{
                 maxWidth, touchAction: 'auto', transform: dragY > 0 ? `translateY(${dragY}px)` : undefined
@@ -151,9 +184,9 @@ export default function BaseModal({
             </div>
             {(title || onClose) && (
                 <div className="modal-header" style={{paddingTop: isDrawerActive() ? '4px' : '16px'}}>
-                    <h2 className="modal-title">{title}</h2>
+                    <h2 className="modal-title" id={titleId}>{title}</h2>
                     {onClose && (
-                        <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close modal">
+                        <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
                             <X size={24}/>
                         </button>)}
                 </div>)}
@@ -161,5 +194,5 @@ export default function BaseModal({
                 {children}
             </div>
         </div>
-    </div>, document.body);
+    </div>, getAppRoot() ?? document.body);
 }

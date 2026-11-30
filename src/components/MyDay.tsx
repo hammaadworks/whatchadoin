@@ -1,5 +1,5 @@
 import * as React from 'react';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Clock, Target, X, ZoomIn, ZoomOut, Package, ChevronDown, ChevronUp, Check} from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
@@ -7,6 +7,8 @@ import MyDayMaker from './MyDayMaker';
 import type {TemplateBlock} from '../types/routine';
 
 import {getGoalColor, parseDuration} from '../utils';
+
+const cleanBlockName = (name?: string) => (name || '').replace(/^\[(.*)\]$/, '$1').trim() || 'Untitled';
 
 const formatTime = (minutes: number) => {
     const h = Math.floor(minutes / 60);
@@ -175,8 +177,8 @@ const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, hex, onUpdate})
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         style={{
-            color: `rgba(${hexToRgb(hex)}, 0.95)`,
-            fontSize: '11px',
+            color: 'var(--text)',
+            fontSize: '12px',
             display: 'flex',
             alignItems: 'center',
             gap: '3px',
@@ -258,14 +260,14 @@ const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, hex, onUpdate})
                 }
             }}
             style={{
-                background: 'rgba(0, 0, 0, 0.3)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
                 borderRadius: '4px',
                 color: 'inherit',
-                fontSize: '10.5px',
+                fontSize: '12px',
                 fontFamily: 'inherit',
-                letterSpacing: '-0.2px',
-                padding: '1px 2px',
+                padding: '2px 2px',
+                minHeight: '24px',
                 outline: 'none',
                 cursor: 'text',
                 width: '70px',
@@ -275,23 +277,22 @@ const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, hex, onUpdate})
             }}
             title="Edit start time (e.g. 11pm, 10:30am, 23:00). Arrow keys adjust hour."
         />
-        <span style={{opacity: 0.6}}>-</span>
+        <span aria-hidden="true" style={{color: 'var(--text-2)'}}>-</span>
         {block.isBundle ? (
             <span
                 style={{
-                    background: 'rgba(0, 0, 0, 0.3)',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
                     borderRadius: '4px',
                     color: 'inherit',
-                    fontSize: '10.5px',
+                    fontSize: '12px',
                     fontFamily: 'inherit',
-                    letterSpacing: '-0.2px',
-                    padding: '1px 4px',
+                    padding: '2px 4px',
+                    minHeight: '24px',
                     width: '70px',
                     textAlign: 'center',
                     boxSizing: 'border-box',
                     flexShrink: 0,
-                    opacity: 0.85,
                     cursor: 'default'
                 }}
                 title={`Bundle duration is strictly set to ${actualDuration}m by its habits`}
@@ -349,8 +350,8 @@ const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, hex, onUpdate})
                 }
             }}
             style={{
-                background: 'rgba(0, 0, 0, 0.3)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
                 borderRadius: '4px',
                 color: 'inherit',
                 fontSize: '10.5px',
@@ -579,6 +580,17 @@ export default function MyDay({
         return () => clearInterval(interval);
     }, []);
 
+    // Open on what matters now: bring the current time about a third of the way down the pane.
+    const timelineScrollRef = useRef<HTMLDivElement>(null);
+    const hasAutoScrolled = useRef(false);
+    useEffect(() => {
+        const el = timelineScrollRef.current;
+        if (!el || hasAutoScrolled.current) return;
+        hasAutoScrolled.current = true;
+        const target = currentTimeMins * zoomLevel + 12 - el.clientHeight / 3;
+        el.scrollTop = Math.max(0, target);
+    }, [currentTimeMins, zoomLevel]);
+
     const handleZoomIn = () => {
         setZoomLevel(prev => Math.min(prev + 0.25, 3));
     };
@@ -589,6 +601,17 @@ export default function MyDay({
 
     const activeTemplate = templates.find((t: Template) => t.id === activeTemplateId);
     const laidOutBlocks = activeTemplate ? getLayout(activeTemplate.blocks) : [];
+    const todayName = new Date().toLocaleDateString('en-US', {weekday: 'long'});
+    const nowNext = (() => {
+        if (!activeTemplate || dayMapping?.[todayName] !== activeTemplateId) return null;
+        const blocks = [...(activeTemplate.blocks || [])]
+            .filter((b: any) => (b.duration || 0) > 0)
+            .sort((a: any, b: any) => (a.startTime ?? 0) - (b.startTime ?? 0));
+        const current = blocks.find((b: any) => (b.startTime ?? 0) <= currentTimeMins && currentTimeMins < (b.startTime ?? 0) + b.duration);
+        const next = blocks.find((b: any) => (b.startTime ?? 0) > currentTimeMins);
+        if (!current && !next && blocks.length === 0) return null;
+        return {current, next};
+    })();
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
     const createAndSetTemplate = (newTemplate: Template) => {
@@ -650,7 +673,7 @@ export default function MyDay({
                             name: habit.name,
                             startTime: startMinutes,
                             duration: duration,
-                            color: habit.color || '#eab308',
+                            color: habit.color || 'var(--accent)',
                             routineGoalId: habit.id || ''
                         });
                         return {...t, blocks: newBlocks};
@@ -872,7 +895,7 @@ export default function MyDay({
                                 name: bundleData.name,
                                 startTime: startMinutes,
                                 duration: totalDuration,
-                                color: bundleData.color || subBlocks[0]?.color || '#eab308',
+                                color: bundleData.color || subBlocks[0]?.color || 'var(--accent)',
                                 isBundle: true,
                                 bundleId: bundleData.id,
                                 subBlocks: subBlocks,
@@ -968,8 +991,25 @@ export default function MyDay({
             deleteTemplate={deleteTemplate}
         />
 
+        {nowNext && (
+            <div className="now-card" aria-live="polite">
+                <div className="now-card-main">
+                    <span className="now-card-label">{nowNext.current ? 'Now' : 'Free now'}</span>
+                    <span className="now-card-title">{nowNext.current ? cleanBlockName(nowNext.current.name) : (nowNext.next ? 'Nothing scheduled' : 'Day complete')}</span>
+                </div>
+                <div className="now-card-sub">
+                    {nowNext.current && <span>until {formatTime(nowNext.current.startTime + nowNext.current.duration)}</span>}
+                    {nowNext.next && <span>Next: {cleanBlockName(nowNext.next.name)} at {formatTime(nowNext.next.startTime)}</span>}
+                </div>
+            </div>
+        )}
+
         <div
+            ref={timelineScrollRef}
             className="timeline-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Day timeline"
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
@@ -1000,10 +1040,10 @@ export default function MyDay({
                             left: 0,
                             right: 0,
                             height: '1px',
-                            backgroundImage: 'linear-gradient(to right, var(--danger, #ef4444) 30%, transparent 30%)',
+                            backgroundImage: 'linear-gradient(to right, var(--danger, var(--danger)) 30%, transparent 30%)',
                             backgroundSize: '15px 1px',
                             backgroundRepeat: 'repeat-x',
-                            boxShadow: '0 0 10px rgba(239, 68, 68, 0.5)',
+                            boxShadow: '0 0 10px color-mix(in srgb, var(--danger) 50%, transparent)',
                             zIndex: 1
                         }}/>)}
                         {(i === 4 || i === 20) && (<div style={{
@@ -1036,7 +1076,7 @@ export default function MyDay({
                             top: `${30 * zoomLevel}px`,
                             left: 0,
                             right: 0,
-                            borderBottom: '1px dotted rgba(255,255,255,0.03)'
+                            borderBottom: '1px dotted color-mix(in srgb, var(--ink) 3%, transparent)'
                         }}/>
                     </div>);
                 })}
@@ -1049,7 +1089,7 @@ export default function MyDay({
                         left: '-60px',
                         right: 0,
                         borderBottom: '2px solid var(--accent)',
-                        boxShadow: '0 0 10px rgba(234, 179, 8, 0.5)',
+                        boxShadow: '0 0 10px color-mix(in srgb, var(--accent) 50%, transparent)',
                         zIndex: 15,
                         pointerEvents: 'none'
                     }}
@@ -1062,7 +1102,7 @@ export default function MyDay({
                         height: '8px',
                         borderRadius: '50%',
                         background: 'var(--accent)',
-                        boxShadow: '0 0 10px rgba(234, 179, 8, 0.8)'
+                        boxShadow: '0 0 10px color-mix(in srgb, var(--accent) 80%, transparent)'
                     }}/>
                     <div style={{
                         position: 'absolute',
@@ -1070,7 +1110,7 @@ export default function MyDay({
                         top: '-8px',
                         fontSize: '10px',
                         fontWeight: 'bold',
-                        color: '#000',
+                        color: 'var(--on-accent)',
                         background: 'var(--accent)',
                         padding: '1px 4px',
                         borderRadius: '4px',
@@ -1089,7 +1129,7 @@ export default function MyDay({
                         left: '10px',
                         right: '20px',
                         height: `${30 * zoomLevel}px`,
-                        background: 'rgba(234, 179, 8, 0.1)',
+                        background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
                         border: '2px dashed var(--accent)',
                         borderRadius: '6px',
                         zIndex: 20,
@@ -1106,7 +1146,7 @@ export default function MyDay({
 
                 {/* Overlapping GCal-style Blocks */}
                 {laidOutBlocks.map(block => {
-                    const hex = block.color || '#ffffff';
+                    const hex = block.color || 'var(--text-strong)';
                     const isBundleBlock = !!block.isBundle;
                     const subBlocks = block.subBlocks || [];
                     const isExpanded = isBundleBlock && !!expandedBundleIds[block.originalId || block.id];
@@ -1130,7 +1170,7 @@ export default function MyDay({
                         let accum = 0;
                         const stops: string[] = [];
                         subBlocks.forEach((sub: any) => {
-                            const subColor = sub.color || '#eab308';
+                            const subColor = sub.color || 'var(--accent)';
                             const startPct = ((accum / totalDur) * 100).toFixed(1);
                             accum += (sub.duration || 0);
                             const endPct = ((accum / totalDur) * 100).toFixed(1);
@@ -1139,11 +1179,16 @@ export default function MyDay({
                         borderImage = `linear-gradient(to bottom, ${stops.join(', ')}) 1 100%`;
                     }
 
-                    const minH = isExpanded ? Math.max(block.duration * zoomLevel, 60 + subBlocks.length * 24) : (block.duration * zoomLevel);
+                    const minH = isExpanded ? Math.max(block.duration * zoomLevel, 60 + subBlocks.length * 24) : Math.max(block.duration * zoomLevel, 24);
 
                     return (<div
                         key={block.id}
                         className={`time-block ${isBundleBlock ? 'bundle-container-block' : ''}`}
+                        tabIndex={0}
+                        role="group"
+                        aria-label={isMasked ? 'Private block' : `${block.name}, ${formatTime(block.startTime)}`}
+                        data-compact={!isExpanded && (block.duration * zoomLevel < 70 || (block.width ?? 100) < 45) ? 'true' : undefined}
+                        data-crowded={!isExpanded && (block.width ?? 100) < 45 ? 'true' : undefined}
                         draggable={!isMasked}
                         onDragStart={isMasked ? undefined : (e) => {
                             e.dataTransfer.setData('source', 'timeline');
@@ -1152,7 +1197,7 @@ export default function MyDay({
                         }}
                         style={{
                             top: `${(block.startTime) * zoomLevel}px`,
-                            height: isExpanded ? 'auto' : `${block.duration * zoomLevel}px`,
+                            height: isExpanded ? 'auto' : `${Math.max(block.duration * zoomLevel, 24)}px`,
                             minHeight: `${minH}px`,
                             left: `calc(10px + ${block.left}%)`,
                             width: `calc(${block.width}% - 14px)`,
@@ -1163,7 +1208,7 @@ export default function MyDay({
                             borderImage: borderImage,
                             boxShadow: isExpanded ? '0 10px 28px rgba(0,0,0,0.45)' : '0 4px 12px rgba(0,0,0,0.1)',
                             position: 'absolute',
-                            padding: (block.duration <= 30 && !isExpanded) ? '2px 26px 2px 6px' : '6px 22px 6px 8px',
+                            padding: (block.duration <= 30 && !isExpanded) ? '2px 30px 2px 6px' : '6px 30px 6px 8px',
                             borderRadius: '4px',
                             display: 'flex',
                             flexDirection: 'column',
@@ -1185,7 +1230,7 @@ export default function MyDay({
                                 minWidth: 0
                             }}>
                                 <div className="time-block-title" style={{
-                                    color: hex,
+                                    color: 'var(--text-strong)',
                                     fontWeight: '600',
                                     fontSize: '13px',
                                     marginBottom: '0',
@@ -1202,6 +1247,10 @@ export default function MyDay({
                                     {isBundleBlock && <Package size={13} style={{ color: hex, flexShrink: 0 }} />}
                                     <span>{isBundleBlock ? `[${block.name}]` : block.name}</span>
                                 </div>
+
+                                <span className="time-block-range">
+                                    {formatTime(block.startTime)} - {formatTime((block.startTime + block.duration) % 1440)}
+                                </span>
 
                                 {/* Accordion toggle for bundle */}
                                 {isBundleBlock && subBlocks.length > 0 && (
@@ -1224,11 +1273,12 @@ export default function MyDay({
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             gap: '3px',
-                                            background: isExpanded ? 'rgba(234, 179, 8, 0.25)' : 'rgba(255, 255, 255, 0.08)',
-                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                            borderRadius: '10px',
-                                            padding: '1px 6px',
-                                            fontSize: '10px',
+                                            background: isExpanded ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : 'color-mix(in srgb, var(--ink) 8%, transparent)',
+                                            border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
+                                            borderRadius: '12px',
+                                            padding: '2px 8px',
+                                            minHeight: '24px',
+                                            fontSize: '12px',
                                             color: isExpanded ? 'var(--accent)' : 'inherit',
                                             cursor: 'pointer',
                                             fontWeight: 600,
@@ -1255,7 +1305,7 @@ export default function MyDay({
                                     style={{
                                         marginTop: '4px',
                                         paddingTop: '6px',
-                                        borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+                                        borderTop: '1px solid color-mix(in srgb, var(--ink) 12%, transparent)',
                                         display: 'flex',
                                         flexDirection: 'column',
                                         gap: '4px',
@@ -1336,19 +1386,21 @@ export default function MyDay({
                                 }}
                                 style={{
                                     position: 'absolute',
-                                    top: '4px',
-                                    right: '4px',
+                                    top: '2px',
+                                    right: '2px',
                                     background: 'transparent',
                                     border: 'none',
-                                    color: hex,
+                                    color: 'var(--text-2)',
                                     cursor: 'pointer',
-                                    opacity: 0.6,
-                                    padding: '2px'
+                                    width: '24px',
+                                    height: '24px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    padding: 0
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
-                                onMouseLeave={(e) => e.currentTarget.style.opacity = '0.6'}
                             >
-                                <X size={14}/>
+                                <X size={16}/>
                             </button>
                         </>)}
                     </div>);
@@ -1358,16 +1410,7 @@ export default function MyDay({
 
 
         {/* Footer */}
-        <div style={{
-            flex: 'none',
-            background: 'rgba(0,0,0,0.3)',
-            borderTop: '1px solid var(--panel-border)',
-            padding: '0 16px',
-            minHeight: '44px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-        }}>
+        <div className="pane-footer">
             <div style={{
                 display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
             }}>
@@ -1423,7 +1466,7 @@ export default function MyDay({
                     }}
                     onMouseEnter={e => {
                         e.currentTarget.style.color = 'var(--accent)';
-                        e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+                        e.currentTarget.style.background = 'color-mix(in srgb, var(--ink) 5%, transparent)';
                     }}
                     onMouseLeave={e => {
                         e.currentTarget.style.color = 'var(--text-secondary)';
@@ -1462,7 +1505,7 @@ export default function MyDay({
                     }}
                     onMouseEnter={e => {
                         e.currentTarget.style.color = 'var(--accent)';
-                        e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+                        e.currentTarget.style.background = 'color-mix(in srgb, var(--ink) 5%, transparent)';
                     }}
                     onMouseLeave={e => {
                         e.currentTarget.style.color = 'var(--text-secondary)';
@@ -1516,7 +1559,7 @@ export default function MyDay({
                     {/* Habit Bundles */}
                     {(activeRoutine?.habitBundles || []).map((bundle: any) => {
                         const totalDur = (bundle.items || []).reduce((acc: number, item: any) => acc + (Number(item.duration) || 0), 0);
-                        const bundleColor = bundle.color || (bundle.items && bundle.items[0]?.color) || '#eab308';
+                        const bundleColor = bundle.color || (bundle.items && bundle.items[0]?.color) || 'var(--accent)';
                         return (
                             <div
                                 key={bundle.id}
@@ -1575,7 +1618,7 @@ export default function MyDay({
                                     setShowMobileGoals(false);
                                 }}
                                 style={{
-                                    background: 'rgba(234, 179, 8, 0.08)',
+                                    background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
                                     padding: '8px 12px',
                                     borderRadius: '8px',
                                     borderLeft: `4px solid ${bundleColor}`,
@@ -1608,7 +1651,7 @@ export default function MyDay({
                     }}>
                         No goals/habits found.
                     </div>) : (sortedMobileGoals.map(habit => {
-                        const habitColor = getGoalColor(habit, routineGoals, lifeGoals)[0] || '#eab308';
+                        const habitColor = getGoalColor(habit, routineGoals, lifeGoals)[0] || 'var(--accent)';
                         return (<div
                             key={habit.id}
                             draggable
@@ -1654,7 +1697,7 @@ export default function MyDay({
                                 setShowMobileGoals(false);
                             }}
                             style={{
-                                background: 'rgba(255,255,255,0.05)',
+                                background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                 padding: '8px 12px',
                                 borderRadius: '8px',
                                 borderLeft: `4px solid ${habitColor}`,
@@ -1691,7 +1734,7 @@ export default function MyDay({
                        style={{width: '100%', marginBottom: '16px'}}
                        autoFocus/>
                 <div style={{display: 'flex', gap: '8px'}}>
-                    <button type="submit" style={{flex: 1, color: '#000'}}>Save</button>
+                    <button type="submit" style={{flex: 1, color: 'var(--on-accent)'}}>Save</button>
                     <button type="button" className="secondary" onClick={() => setIsEditingTemplateName(false)}
                             style={{flex: 1}}>Cancel
                     </button>
@@ -1715,7 +1758,7 @@ export default function MyDay({
                        style={{width: '100%', marginBottom: '16px'}}
                        autoFocus/>
                 <div style={{display: 'flex', gap: '8px'}}>
-                    <button type="submit" style={{flex: 1, color: '#000'}} disabled={!newTemplateName.trim()}>Create
+                    <button type="submit" style={{flex: 1, color: 'var(--on-accent)'}} disabled={!newTemplateName.trim()}>Create
                     </button>
                     <button type="button" className="secondary" onClick={() => setShowNewTemplateModal(false)}
                             style={{flex: 1}}>Cancel

@@ -1,8 +1,21 @@
 import readline from 'node:readline';
 import { AI_TOOL_DEFINITIONS } from '../src/features/ai/toolDefinitions.ts';
 import { handlers } from './handlers.ts';
-import { store } from './store.ts';
+import { store, STATE_FILE_PATH, STATE_PATH_SOURCE } from './store.ts';
 import { pullFromGistOnStartup, scheduleGistPush, flushOnShutdown } from './sync.ts';
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    process.stderr.write([
+        'whatchadoin MCP server (stdio JSON-RPC)',
+        'Usage: node --experimental-strip-types mcp-server/index.ts [--vault <vaultRoot> | --state <routine.json>] [--no-sync]',
+        '  --vault <root>   use <root>/data/whatchadoin/routine.json',
+        '  --state <file>   use this state file (wins over --vault)',
+        '  --no-sync        never pull from / push to a GitHub Gist (also WHATCHADOIN_SYNC=off)',
+        'Precedence: --state > --vault > WHATCHADOIN_STATE_PATH > <repo>/data/routine.json',
+        ''
+    ].join('\n'));
+    process.exit(0);
+}
 
 // Connect store mutations to 2-minute batch Gist sync
 store.onSave(() => {
@@ -12,12 +25,54 @@ store.onSave(() => {
 // Run startup pull if online & configured
 pullFromGistOnStartup().catch(() => {});
 
-// 1. Transform AI_TOOL_DEFINITIONS to MCP Tool format (Direct Code Reuse!)
-const mcpTools = AI_TOOL_DEFINITIONS.map(def => ({
-    name: def.function.name,
-    description: def.function.description,
-    inputSchema: def.function.parameters
-}));
+// 1. Transform AI_TOOL_DEFINITIONS (shared with the app) to MCP Tool format, then overlay MCP-only additions.
+//    The app's definitions stay untouched; the overlay documents idempotency and the input aliases the handlers accept.
+const IDEMPOTENT_TOOLS = new Set([
+    'create_routine', 'add_life_goal', 'add_routine_goal', 'add_money_goal', 'add_habit', 'create_template',
+    'schedule_myday_block', 'add_quick_task', 'add_counter', 'set_milestone', 'add_timelog', 'create_plan',
+    'add_quote', 'add_coins_entry', 'add_dispatch_slot'
+]);
+const IDEMPOTENCY_NOTE = ' Idempotent: pass a stable `clientId` to make retries safe (it becomes the item id; a second call with the same clientId returns the existing item). Without clientId, an existing item with the same normalized name (trimmed, case-insensitive; open items only for goals and tasks) in the same scope is returned instead of a duplicate. The result has `deduped: true` when nothing was added. Set `allowDuplicate: true` to force a new item.';
+const IDEMPOTENCY_PROPS = {
+    clientId: { type: 'string', description: 'Optional stable id chosen by the caller (max 128 chars). Retrying with the same clientId never creates a duplicate.' },
+    allowDuplicate: { type: 'boolean', description: 'Create a new item even if one with the same name already exists (default false). Ignored when clientId is given.' }
+};
+const EXTRA_PROPS: Record<string, Record<string, unknown>> = {
+    add_habit: {
+        routineGoalIds: { type: 'array', items: { type: 'string' }, description: 'Routine goal ids to link (app field). linkedRoutineGoalId is the single-id form.' },
+        lifeGoalIds: { type: 'array', items: { type: 'string' }, description: 'Life goal ids to link (app field).' },
+        moneyGoalIds: { type: 'array', items: { type: 'string' }, description: 'Money goal ids to link (app field).' }
+    },
+    add_timelog: { duration: { type: 'string', description: 'Alternative to endTime (e.g. 45, "45m", "1h").' } },
+    toggle_habit_log: { habitName: { type: 'string', description: 'Alias of name.' } },
+    edit_template: { newName: { type: 'string', description: 'New name (then `name` may be used to find the template instead of templateId).' } },
+    add_coins_entry: { date: { type: 'string', description: 'Alternative to year/month: YYYY-MM or YYYY-MM-DD.' } },
+    toggle_dispatch_slot: { completed: { type: 'boolean', description: 'Explicit status; toggles if omitted.' } },
+    map_template_to_day: { templateName: { type: 'string', description: 'Template name, if templateId is not known.' } }
+};
+const RELAXED_REQUIRED: Record<string, string[]> = {
+    add_timelog: ['startTime'],               // endTime OR duration
+    add_coins_entry: ['amount'],              // year/month default to now or come from `date`
+    edit_template: [],                        // templateId+name, or name+newName
+    map_template_to_day: ['day']              // templateId or templateName
+};
+
+const mcpTools: Array<{ name: string; description: string; inputSchema: any }> = AI_TOOL_DEFINITIONS.map(def => {
+    const name = def.function.name;
+    const params = def.function.parameters;
+    const properties: Record<string, unknown> = { ...params.properties, ...(EXTRA_PROPS[name] || {}) };
+    if (IDEMPOTENT_TOOLS.has(name)) Object.assign(properties, IDEMPOTENCY_PROPS);
+    const inputSchema: any = { ...params, properties };
+    if (RELAXED_REQUIRED[name]) inputSchema.required = RELAXED_REQUIRED[name];
+    if (name === 'map_template_to_day' && (properties.day as any)?.enum) {
+        properties.day = { type: 'string', description: 'Day of the week: Monday..Sunday, a 3-letter short name, or 0-6 (0=Sunday). Stored as the full weekday name.' };
+    }
+    return {
+        name,
+        description: def.function.description + (IDEMPOTENT_TOOLS.has(name) ? IDEMPOTENCY_NOTE : ''),
+        inputSchema
+    };
+});
 
 // 2. Add Superpower CLI Tools
 mcpTools.push({
@@ -50,7 +105,7 @@ function sendError(id: any, code: number, message: string) {
     });
 }
 
-process.stderr.write(`[whatchadoin-mcp] Starting MCP server with ${mcpTools.length} tools registered...\n`);
+process.stderr.write(`[whatchadoin-mcp] Starting MCP server with ${mcpTools.length} tools registered; state file (${STATE_PATH_SOURCE}): ${STATE_FILE_PATH}\n`);
 
 rl.on('line', async (line: string) => {
     const trimmed = line.trim();

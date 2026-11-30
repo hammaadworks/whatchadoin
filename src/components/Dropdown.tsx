@@ -292,6 +292,7 @@ export default function Dropdown({
         onClick={toggleOpen}
         onKeyDown={handleTriggerKeyDown}
         tabIndex={0}
+        className="dd-trigger"
         role="button"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
@@ -299,7 +300,7 @@ export default function Dropdown({
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           padding: '10px 12px', background: 'var(--panel-bg)', 
           border: '1px solid var(--panel-border)', borderRadius: '8px',
-          cursor: 'pointer', color: selectedOption ? '#fff' : 'var(--text-secondary)',
+          cursor: 'pointer', color: selectedOption ? 'var(--text-strong)' : 'var(--text-secondary)',
           fontSize: '13px', minHeight: '40px', width: '100%', boxSizing: 'border-box',
           outline: 'none',
           userSelect: 'none'
@@ -356,7 +357,7 @@ export default function Dropdown({
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '6px 12px',
-              background: 'rgba(234, 179, 8, 0.08)',
+              background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
               borderBottom: '1px solid var(--panel-border)',
               fontSize: '11px',
               color: 'var(--accent)',
@@ -404,11 +405,11 @@ export default function Dropdown({
                       padding: '10px 12px',
                       cursor: 'pointer',
                       fontSize: '13px',
-                      color: isSelected ? 'var(--accent)' : '#fff',
+                      color: isSelected ? 'var(--accent)' : 'var(--text-strong)',
                       background: isSelected
-                        ? 'rgba(234, 179, 8, 0.18)'
+                        ? 'color-mix(in srgb, var(--accent) 18%, transparent)'
                         : isHighlighted
-                        ? 'rgba(255, 255, 255, 0.08)'
+                        ? 'color-mix(in srgb, var(--ink) 8%, transparent)'
                         : 'transparent',
                       transition: 'background 0.1s'
                     }}

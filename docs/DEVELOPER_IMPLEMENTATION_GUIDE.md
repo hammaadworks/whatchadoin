@@ -1,5 +1,7 @@
 # whatchadoin: Unified Storage, Sync Engine & Architecture Reference
 
+> **Status 2026-11-29 (final review):** historical. Since the file-first redesign the single source of truth is the planner state file (`data/routine.json`, guarded by `revision` + `lineage`; see `PLAN_file-first-planner.md` and `src/services/storageManager.ts`). `localStorage` is only an offline cache and conflict-backup store; Gist sync is a legacy second path (keep/remove is an open decision). Statements below about localStorage as the database, `sync.js`, or Gist as the only sync are out of date.
+
 > **Audience:** Core Engineering Team  
 > **Status:** Production Ready & Fully Verified (Ponytail Senior Sign-Off)  
 > **Target Systems:** Web / PWA (Mobile Safari, Mobile Chrome), Desktop (macOS / Chrome / Safari), Antigravity CLI / Claude Code (MCP Stdio Server)  

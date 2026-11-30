@@ -9,9 +9,14 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "mcp": "node --experimental-strip-types ./mcp-server/index.ts",
-    "test:sync": "tsx scripts/verify-sync-and-schema.ts"
+    "test:sync": "tsx scripts/verify-sync-and-schema.ts",
+    "test:safety": "tsx scripts/verify-data-safety.ts",
+    "test:ai": "tsx scripts/verify-ai-bridge.ts",
+    "test:mcp": "tsx scripts/verify-mcp.ts",
+    "verify:layout": "node scripts/verify-layout.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "lucide-react": "^1.27.0",
     "mobile-drag-drop": "3.0.0-rc.0",
     "react": "^19.2.7",
@@ -20,8 +25,7 @@
     "recharts": "^3.10.1",
     "remark-gfm": "^4.0.1",
     "textarea-caret": "^3.1.0",
-    "use-webmcp-tool": "^0.3.0",
-    "webmcp-polyfill": "^0.0.2"
+    "use-webmcp-tool": "^0.3.0"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

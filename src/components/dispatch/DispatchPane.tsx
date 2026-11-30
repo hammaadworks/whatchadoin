@@ -221,7 +221,7 @@ export default function DispatchPane() {
                         style={{
                             padding: '6px 12px',
                             borderRadius: '8px',
-                            background: 'rgba(255, 255, 255, 0.04)',
+                            background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                             border: '1px solid var(--panel-border)',
                             color: 'var(--text-primary)',
                             fontSize: '12.5px',
@@ -241,10 +241,10 @@ export default function DispatchPane() {
             {/* TOP SCOREBOARD & 14-DAY DATE NAVIGATOR */}
             <div style={{
                 background: dailyMetrics.isAllComplete && dailyMetrics.total > 0
-                    ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(16, 185, 129, 0.05))'
+                    ? 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 15%, transparent), color-mix(in srgb, var(--accent) 5%, transparent))'
                     : 'rgba(0, 0, 0, 0.25)',
                 border: dailyMetrics.isAllComplete && dailyMetrics.total > 0
-                    ? '1px solid rgba(16, 185, 129, 0.4)'
+                    ? '1px solid color-mix(in srgb, var(--accent) 40%, transparent)'
                     : '1px solid var(--panel-border)',
                 borderRadius: '12px',
                 padding: '16px',
@@ -261,7 +261,7 @@ export default function DispatchPane() {
                             className="icon-btn"
                             style={{
                                 padding: '6px 9px',
-                                background: isAtMinPastLimit ? 'rgba(255, 255, 255, 0.01)' : 'rgba(255, 255, 255, 0.04)',
+                                background: isAtMinPastLimit ? 'color-mix(in srgb, var(--ink) 1%, transparent)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
                                 color: isAtMinPastLimit ? 'var(--text-secondary)' : 'var(--text-primary)',
@@ -286,7 +286,7 @@ export default function DispatchPane() {
                             className="icon-btn"
                             style={{
                                 padding: '6px 9px',
-                                background: 'rgba(255, 255, 255, 0.04)',
+                                background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
                                 color: 'var(--text-primary)',
@@ -321,9 +321,9 @@ export default function DispatchPane() {
                                 fontSize: '11px',
                                 color: 'var(--text-secondary)',
                                 padding: '2px 7px',
-                                background: 'rgba(255, 255, 255, 0.03)',
+                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 borderRadius: '4px',
-                                border: '1px solid rgba(255, 255, 255, 0.06)'
+                                border: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)'
                             }}>
                                 14-day history limit
                             </span>
@@ -342,9 +342,9 @@ export default function DispatchPane() {
                         <span style={{
                             padding: '4px 11px',
                             borderRadius: '12px',
-                            background: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'rgba(16, 185, 129, 0.2)' : 'var(--block-bg)',
-                            color: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? '#10B981' : 'var(--accent)',
-                            border: `1px solid ${dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'rgba(16, 185, 129, 0.4)' : 'var(--accent)'}`,
+                            background: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'var(--block-bg)',
+                            color: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'var(--accent)' : 'var(--accent)',
+                            border: `1px solid ${dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'var(--accent)'}`,
                             display: 'flex',
                             alignItems: 'center',
                             gap: '5px'
@@ -360,14 +360,14 @@ export default function DispatchPane() {
                     <div style={{
                         width: '100%',
                         height: '7px',
-                        background: 'rgba(255, 255, 255, 0.08)',
+                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                         borderRadius: '4px',
                         overflow: 'hidden'
                     }}>
                         <div style={{
                             width: `${dailyMetrics.percentage}%`,
                             height: '100%',
-                            background: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? '#10B981' : 'var(--accent)',
+                            background: dailyMetrics.isAllComplete && dailyMetrics.total > 0 ? 'var(--accent)' : 'var(--accent)',
                             transition: 'width 0.3s ease'
                         }} />
                     </div>
@@ -390,7 +390,7 @@ export default function DispatchPane() {
                         padding: '6px 14px',
                         borderRadius: '8px',
                         border: selectedPersonaId === 'all' ? '1px solid var(--accent)' : '1px solid var(--panel-border)',
-                        background: selectedPersonaId === 'all' ? 'var(--block-bg)' : 'rgba(255, 255, 255, 0.02)',
+                        background: selectedPersonaId === 'all' ? 'var(--block-bg)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                         color: selectedPersonaId === 'all' ? 'var(--accent)' : 'var(--text-secondary)',
                         fontSize: '12.5px',
                         fontWeight: '600',
@@ -410,7 +410,7 @@ export default function DispatchPane() {
                                 padding: '6px 14px',
                                 borderRadius: '8px',
                                 border: isSelected ? `1px solid ${persona.color || 'var(--accent)'}` : '1px solid var(--panel-border)',
-                                background: isSelected ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                                background: isSelected ? 'color-mix(in srgb, var(--ink) 8%, transparent)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                 color: isSelected ? (persona.color || 'var(--accent)') : 'var(--text-secondary)',
                                 fontSize: '12.5px',
                                 fontWeight: '600',
@@ -439,7 +439,7 @@ export default function DispatchPane() {
                     <div style={{
                         padding: '40px 20px',
                         textAlign: 'center',
-                        background: 'rgba(255, 255, 255, 0.02)',
+                        background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                         borderRadius: '12px',
                         border: '1px dashed var(--panel-border)',
                         color: 'var(--text-secondary)'
@@ -466,7 +466,7 @@ export default function DispatchPane() {
                         <div
                             key={persona.id}
                             style={{
-                                background: 'rgba(255, 255, 255, 0.02)',
+                                background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                 borderRadius: '12px',
                                 border: '1px solid var(--panel-border)',
                                 padding: '16px',
@@ -480,7 +480,7 @@ export default function DispatchPane() {
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
-                                borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                                borderBottom: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)',
                                 paddingBottom: '10px',
                                 flexWrap: 'wrap',
                                 gap: '8px'
@@ -517,7 +517,7 @@ export default function DispatchPane() {
                                         color: 'var(--text-secondary)',
                                         padding: '4px 10px',
                                         borderRadius: '6px',
-                                        background: 'rgba(0, 0, 0, 0.3)',
+                                        background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                         border: '1px solid var(--panel-border)',
                                         fontFamily: 'var(--font-mono)'
                                     }}>
@@ -531,7 +531,7 @@ export default function DispatchPane() {
                                         style={{
                                             padding: '5px 8px',
                                             borderRadius: '6px',
-                                            background: 'rgba(255, 255, 255, 0.03)',
+                                            background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                             border: '1px solid var(--panel-border)',
                                             color: 'var(--text-secondary)',
                                             cursor: 'pointer',
@@ -583,7 +583,7 @@ export default function DispatchPane() {
                                         color: 'var(--text-secondary)',
                                         fontSize: '13px',
                                         fontStyle: 'italic',
-                                        background: 'rgba(0, 0, 0, 0.2)',
+                                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                         borderRadius: '8px',
                                         border: '1px dashed var(--panel-border)'
                                     }}>
@@ -602,9 +602,9 @@ export default function DispatchPane() {
                                             <div
                                                 key={platform.id}
                                                 style={{
-                                                    background: 'rgba(0, 0, 0, 0.2)',
+                                                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                                     borderRadius: '10px',
-                                                    border: isDone ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(255, 255, 255, 0.05)',
+                                                    border: isDone ? '1px solid color-mix(in srgb, var(--accent) 30%, transparent)' : '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                                                     padding: '14px',
                                                     display: 'flex',
                                                     flexDirection: 'column',
@@ -629,9 +629,9 @@ export default function DispatchPane() {
                                                             fontWeight: 'bold',
                                                             padding: '2px 7px',
                                                             borderRadius: '10px',
-                                                            background: isDone ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                                                            color: isDone ? '#10B981' : 'var(--text-secondary)',
-                                                            border: `1px solid ${isDone ? 'rgba(16, 185, 129, 0.4)' : 'transparent'}`
+                                                            background: isDone ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                                            color: isDone ? 'var(--accent)' : 'var(--text-secondary)',
+                                                            border: `1px solid ${isDone ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'transparent'}`
                                                         }}>
                                                             {completedCount} / {totalCount}
                                                         </span>
@@ -645,7 +645,7 @@ export default function DispatchPane() {
                                                             style={{
                                                                 padding: '5px 8px',
                                                                 borderRadius: '6px',
-                                                                background: 'rgba(255, 255, 255, 0.03)',
+                                                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                                                 border: '1px solid var(--panel-border)',
                                                                 color: 'var(--text-secondary)',
                                                                 cursor: 'pointer',
@@ -671,7 +671,7 @@ export default function DispatchPane() {
                                                             style={{
                                                                 padding: '5px 8px',
                                                                 borderRadius: '6px',
-                                                                background: 'rgba(255, 255, 255, 0.03)',
+                                                                background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                                                 border: '1px solid var(--panel-border)',
                                                                 color: 'var(--text-secondary)',
                                                                 cursor: 'pointer',
@@ -734,8 +734,8 @@ export default function DispatchPane() {
                                                                     justifyContent: 'space-between',
                                                                     padding: '7px 10px',
                                                                     borderRadius: '6px',
-                                                                    background: slot.completed ? 'rgba(16, 185, 129, 0.05)' : 'rgba(255, 255, 255, 0.02)',
-                                                                    border: slot.completed ? '1px solid rgba(16, 185, 129, 0.2)' : '1px solid rgba(255, 255, 255, 0.04)',
+                                                                    background: slot.completed ? 'color-mix(in srgb, var(--accent) 5%, transparent)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
+                                                                    border: slot.completed ? '1px solid color-mix(in srgb, var(--accent) 20%, transparent)' : '1px solid color-mix(in srgb, var(--ink) 4%, transparent)',
                                                                     transition: 'background 0.2s ease'
                                                                 }}
                                                             >
@@ -753,7 +753,7 @@ export default function DispatchPane() {
                                                                         style={{
                                                                             width: '15px',
                                                                             height: '15px',
-                                                                            accentColor: '#10B981',
+                                                                            accentColor: 'var(--accent)',
                                                                             cursor: 'pointer'
                                                                         }}
                                                                     />
@@ -770,7 +770,7 @@ export default function DispatchPane() {
                                                                             fontSize: '10px',
                                                                             padding: '1px 5px',
                                                                             borderRadius: '4px',
-                                                                            background: 'rgba(201, 162, 39, 0.2)',
+                                                                            background: 'color-mix(in srgb, var(--accent) 20%, transparent)',
                                                                             color: 'var(--accent)',
                                                                             fontWeight: '600'
                                                                         }}>
@@ -819,7 +819,7 @@ export default function DispatchPane() {
                                                             padding: '6px 10px',
                                                             borderRadius: '6px',
                                                             border: '1px solid var(--panel-border)',
-                                                            background: 'rgba(0, 0, 0, 0.3)',
+                                                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                                             color: 'var(--text-primary)',
                                                             fontSize: '12.5px',
                                                             outline: 'none'
@@ -832,7 +832,7 @@ export default function DispatchPane() {
                                                             padding: '6px 10px',
                                                             borderRadius: '6px',
                                                             border: '1px solid var(--panel-border)',
-                                                            background: inputVal.trim() ? 'var(--block-bg)' : 'rgba(255, 255, 255, 0.02)',
+                                                            background: inputVal.trim() ? 'var(--block-bg)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                                             color: inputVal.trim() ? 'var(--accent)' : 'var(--text-secondary)',
                                                             fontSize: '12px',
                                                             fontWeight: '600',

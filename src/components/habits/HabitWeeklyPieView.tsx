@@ -402,7 +402,7 @@ export default function HabitWeeklyPieView({
                     borderRadius: '8px',
                     padding: '8px 12px',
                     boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
-                    color: '#EDE7D9',
+                    color: 'var(--text-primary)',
                     fontSize: '12px',
                     minWidth: '185px',
                     pointerEvents: 'none',
@@ -436,7 +436,7 @@ export default function HabitWeeklyPieView({
                     {data.dayCount < 7 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
                             <span>Active Day Avg:</span>
-                            <span style={{ color: '#fff', fontWeight: 500 }}>
+                            <span style={{ color: 'var(--text-strong)', fontWeight: 500 }}>
                                 {formatDuration(data.avgMinsPerActiveDay)}/session ({data.dayCount}d)
                             </span>
                         </div>
@@ -444,7 +444,7 @@ export default function HabitWeeklyPieView({
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
                         <span>Share of Routine:</span>
-                        <span style={{ color: '#fff', fontWeight: 500 }}>{percent}%</span>
+                        <span style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{percent}%</span>
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
@@ -457,7 +457,7 @@ export default function HabitWeeklyPieView({
                         <span>{data.dayCount} / 7 days</span>
                     </div>
 
-                    <div style={{ marginTop: '6px', fontSize: '10px', color: 'var(--accent)', textAlign: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '4px' }}>
+                    <div style={{ marginTop: '6px', fontSize: '10px', color: 'var(--accent)', textAlign: 'center', borderTop: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)', paddingTop: '4px' }}>
                         Click to view day breakdown
                     </div>
                 </div>
@@ -529,14 +529,14 @@ export default function HabitWeeklyPieView({
                                         <Cell
                                             key={`pie-cell-${entry.id}`}
                                             fill={entry.color}
-                                            stroke={isSelected || isHovered ? '#FFFFFF' : 'rgba(0,0,0,0.6)'}
+                                            stroke={isSelected || isHovered ? 'var(--text-strong)' : 'rgba(0,0,0,0.6)'}
                                             strokeWidth={isSelected ? 3 : isHovered ? 2 : 1}
                                             style={{
                                                 outline: 'none',
                                                 filter: isSelected
-                                                    ? 'drop-shadow(0 0 8px rgba(255,255,255,0.5))'
+                                                    ? 'drop-shadow(0 0 8px color-mix(in srgb, var(--ink) 50%, transparent))'
                                                     : isHovered
-                                                        ? 'drop-shadow(0 0 5px rgba(255,255,255,0.3))'
+                                                        ? 'drop-shadow(0 0 5px color-mix(in srgb, var(--ink) 30%, transparent))'
                                                         : 'none',
                                                 cursor: 'pointer',
                                                 transition: 'all 0.2s ease'
@@ -580,7 +580,7 @@ export default function HabitWeeklyPieView({
                                 <div style={{
                                     fontSize: compact ? '13px' : '15px',
                                     fontWeight: 700,
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     marginTop: '1px',
                                     lineHeight: 1.1
                                 }}>
@@ -634,7 +634,7 @@ export default function HabitWeeklyPieView({
                                 </div>
                                 <div style={{
                                     fontSize: '8px',
-                                    color: 'rgba(255,255,255,0.4)',
+                                    color: 'color-mix(in srgb, var(--ink) 40%, transparent)',
                                     marginTop: '1px'
                                 }}>
                                     {allocatedHabits.length} habits
@@ -652,7 +652,7 @@ export default function HabitWeeklyPieView({
                     justifyContent: 'space-between',
                     marginTop: '2px',
                     paddingTop: '6px',
-                    borderTop: '1px solid rgba(255,255,255,0.06)',
+                    borderTop: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)',
                     fontSize: '10.5px',
                     color: 'var(--text-secondary)'
                 }}>
@@ -690,9 +690,9 @@ export default function HabitWeeklyPieView({
     const renderDayPillBar = () => {
         return (
             <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
+                background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                 borderRadius: '8px',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
+                border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                 padding: '6px 8px'
             }}>
                 <div style={{
@@ -711,7 +711,7 @@ export default function HabitWeeklyPieView({
                             type="button"
                             onClick={() => setSelectedDayFilter(null)}
                             style={{
-                                background: 'rgba(201, 162, 39, 0.15)',
+                                background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
                                 border: '1px solid var(--accent)',
                                 borderRadius: '4px',
                                 color: 'var(--accent)',
@@ -727,7 +727,7 @@ export default function HabitWeeklyPieView({
                             <X size={10} />
                         </button>
                     ) : (
-                        <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.4)' }}>
+                        <span style={{ fontSize: '10px', color: 'color-mix(in srgb, var(--ink) 40%, transparent)' }}>
                             Click day to filter
                         </span>
                     )}
@@ -758,16 +758,16 @@ export default function HabitWeeklyPieView({
                                     padding: '3px 2px',
                                     borderRadius: '5px',
                                     background: isDayFilterActive
-                                        ? 'rgba(201, 162, 39, 0.25)'
+                                        ? 'color-mix(in srgb, var(--accent) 25%, transparent)'
                                         : isDayActiveForSelectedHabit
-                                            ? 'rgba(201, 162, 39, 0.15)'
-                                            : 'rgba(255,255,255,0.03)',
+                                            ? 'color-mix(in srgb, var(--accent) 15%, transparent)'
+                                            : 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                     border: `1px solid ${
                                         isDayFilterActive
                                             ? 'var(--accent)'
                                             : isDayActiveForSelectedHabit
                                                 ? (selectedAllocation?.color || 'var(--accent)')
-                                                : 'rgba(255,255,255,0.06)'
+                                                : 'color-mix(in srgb, var(--ink) 6%, transparent)'
                                     }`,
                                     cursor: 'pointer',
                                     transition: 'all 0.15s ease',
@@ -788,10 +788,10 @@ export default function HabitWeeklyPieView({
                                 <span style={{
                                     fontSize: '8.5px',
                                     color: isDayActiveForSelectedHabit
-                                        ? '#fff'
+                                        ? 'var(--text-strong)'
                                         : isDayFilterActive
                                             ? 'var(--accent)'
-                                            : 'rgba(255,255,255,0.4)',
+                                            : 'color-mix(in srgb, var(--ink) 40%, transparent)',
                                     marginTop: '1px',
                                     fontWeight: isDayActiveForSelectedHabit ? 600 : 400
                                 }}>
@@ -837,9 +837,9 @@ export default function HabitWeeklyPieView({
                         textAlign: 'center',
                         fontSize: '12px',
                         color: 'var(--text-secondary)',
-                        background: 'rgba(255,255,255,0.02)',
+                        background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                         borderRadius: '8px',
-                        border: '1px solid rgba(255,255,255,0.04)'
+                        border: '1px solid color-mix(in srgb, var(--ink) 4%, transparent)'
                     }}>
                         {selectedDayFilter
                             ? `No habits scheduled on ${selectedDayFilter}`
@@ -864,8 +864,8 @@ export default function HabitWeeklyPieView({
                                 style={{
                                     borderRadius: '8px',
                                     background: isSelected
-                                        ? 'rgba(201, 162, 39, 0.12)'
-                                        : 'rgba(255, 255, 255, 0.03)',
+                                        ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
+                                        : 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                     border: `1px solid ${isSelected ? (h.color || 'var(--accent)') : 'var(--panel-border)'}`,
                                     transition: 'all 0.15s ease',
                                     overflow: 'hidden',
@@ -913,7 +913,7 @@ export default function HabitWeeklyPieView({
                                             <div style={{
                                                 fontWeight: 600,
                                                 fontSize: '12.5px',
-                                                color: '#fff',
+                                                color: 'var(--text-strong)',
                                                 overflow: 'hidden',
                                                 textOverflow: 'ellipsis',
                                                 whiteSpace: 'nowrap'
@@ -930,7 +930,7 @@ export default function HabitWeeklyPieView({
                                                 flexWrap: 'wrap'
                                             }}>
                                                 <span style={{
-                                                    background: 'rgba(255,255,255,0.06)',
+                                                    background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
                                                     padding: '1px 5px',
                                                     borderRadius: '4px',
                                                     fontSize: '9.5px',
@@ -947,13 +947,13 @@ export default function HabitWeeklyPieView({
                                                 </span>
                                                 {h.dayCount < 7 && (
                                                     <>
-                                                        <span style={{ color: 'rgba(255,255,255,0.2)' }}>•</span>
+                                                        <span style={{ color: 'color-mix(in srgb, var(--ink) 20%, transparent)' }}>•</span>
                                                         <span style={{ color: 'var(--text-secondary)', fontSize: '10px' }} title="Average duration on active days">
                                                             {formatDuration(h.avgMinsPerActiveDay)}/act day
                                                         </span>
                                                     </>
                                                 )}
-                                                <span style={{ color: 'rgba(255,255,255,0.2)' }}>•</span>
+                                                <span style={{ color: 'color-mix(in srgb, var(--ink) 20%, transparent)' }}>•</span>
                                                 <span style={{ color: isSelected ? 'var(--accent)' : 'inherit', fontSize: '10px' }}>
                                                     {percent}%
                                                 </span>
@@ -995,8 +995,8 @@ export default function HabitWeeklyPieView({
                                 {/* Accordion: Inline Schedule Breakdown when Selected */}
                                 {isSelected && (
                                     <div style={{
-                                        borderTop: '1px solid rgba(255,255,255,0.08)',
-                                        background: 'rgba(0,0,0,0.3)',
+                                        borderTop: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
+                                        background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                                         padding: '8px 10px 10px',
                                         display: 'flex',
                                         flexDirection: 'column',
@@ -1009,8 +1009,8 @@ export default function HabitWeeklyPieView({
                                             display: 'grid',
                                             gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                                             gap: '4px',
-                                            background: 'rgba(255,255,255,0.03)',
-                                            border: '1px solid rgba(255,255,255,0.05)',
+                                            background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
+                                            border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                                             borderRadius: '6px',
                                             padding: '5px 8px',
                                             fontSize: '10px',
@@ -1022,9 +1022,9 @@ export default function HabitWeeklyPieView({
                                                     ~{formatDuration(h.avgMinsPerDay)}/day
                                                 </div>
                                             </div>
-                                            <div style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,0.06)', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
+                                            <div style={{ textAlign: 'center', borderLeft: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)', borderRight: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)' }}>
                                                 <div style={{ color: 'var(--text-secondary)', fontSize: '9px' }}>ACTIVE SESSIONS</div>
-                                                <div style={{ color: '#fff', fontWeight: 600, marginTop: '1px' }}>
+                                                <div style={{ color: 'var(--text-strong)', fontWeight: 600, marginTop: '1px' }}>
                                                     {formatDuration(h.avgMinsPerActiveDay)}/session ({h.dayCount}d)
                                                 </div>
                                             </div>
@@ -1056,7 +1056,7 @@ export default function HabitWeeklyPieView({
                                                         onCardClick(h.habit);
                                                     }}
                                                     style={{
-                                                        background: 'rgba(255,255,255,0.06)',
+                                                        background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
                                                         border: '1px solid var(--panel-border)',
                                                         borderRadius: '4px',
                                                         color: 'var(--text-secondary)',
@@ -1087,8 +1087,8 @@ export default function HabitWeeklyPieView({
                                                         display: 'flex',
                                                         alignItems: 'center',
                                                         justifyContent: 'space-between',
-                                                        background: 'rgba(255,255,255,0.03)',
-                                                        border: '1px solid rgba(255,255,255,0.05)',
+                                                        background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
+                                                        border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                                                         borderRadius: '6px',
                                                         padding: '5px 8px',
                                                         fontSize: '11px'
@@ -1100,7 +1100,7 @@ export default function HabitWeeklyPieView({
                                                             fontWeight: 700,
                                                             padding: '1px 5px',
                                                             borderRadius: '3px',
-                                                            background: 'rgba(201, 162, 39, 0.15)',
+                                                            background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
                                                             color: 'var(--accent)',
                                                             flexShrink: 0
                                                         }}>
@@ -1130,7 +1130,7 @@ export default function HabitWeeklyPieView({
                                                         alignItems: 'center',
                                                         gap: '3px',
                                                         fontWeight: 600,
-                                                        color: '#fff',
+                                                        color: 'var(--text-strong)',
                                                         fontSize: '11px',
                                                         flexShrink: 0
                                                     }}>
@@ -1177,8 +1177,8 @@ export default function HabitWeeklyPieView({
                                         justifyContent: 'space-between',
                                         padding: '7px 10px',
                                         borderRadius: '7px',
-                                        background: 'rgba(255, 255, 255, 0.015)',
-                                        border: '1px solid rgba(255, 255, 255, 0.04)',
+                                        background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
+                                        border: '1px solid color-mix(in srgb, var(--ink) 4%, transparent)',
                                         opacity: 0.75,
                                         transition: 'all 0.15s ease'
                                     }}
@@ -1206,7 +1206,7 @@ export default function HabitWeeklyPieView({
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span style={{
                                             fontSize: '10px',
-                                            background: 'rgba(255,255,255,0.05)',
+                                            background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
                                             padding: '1px 6px',
                                             borderRadius: '4px',
                                             color: 'var(--text-secondary)'
@@ -1238,7 +1238,7 @@ export default function HabitWeeklyPieView({
                                 textAlign: 'center',
                                 fontSize: '11px',
                                 color: 'var(--text-secondary)',
-                                background: 'rgba(255,255,255,0.01)',
+                                background: 'color-mix(in srgb, var(--ink) 1%, transparent)',
                                 borderRadius: '6px'
                             }}>
                                 {searchQuery ? 'No matching unallocated habits' : 'All habits are allocated this week! 🎉'}
@@ -1279,7 +1279,7 @@ export default function HabitWeeklyPieView({
                         <div
                             key={dayItem.dayName}
                             style={{
-                                background: isDaySelected ? 'rgba(201, 162, 39, 0.08)' : 'rgba(255, 255, 255, 0.025)',
+                                background: isDaySelected ? 'color-mix(in srgb, var(--accent) 8%, transparent)' : 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                 border: `1px solid ${isDaySelected ? 'var(--accent)' : 'var(--panel-border)'}`,
                                 borderRadius: '8px',
                                 overflow: 'hidden',
@@ -1295,7 +1295,7 @@ export default function HabitWeeklyPieView({
                                     justifyContent: 'space-between',
                                     padding: '8px 10px',
                                     cursor: 'pointer',
-                                    background: 'rgba(0,0,0,0.2)'
+                                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)'
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1304,13 +1304,13 @@ export default function HabitWeeklyPieView({
                                         fontWeight: 700,
                                         padding: '2px 6px',
                                         borderRadius: '4px',
-                                        background: isDaySelected ? 'var(--accent)' : 'rgba(255,255,255,0.06)',
-                                        color: isDaySelected ? '#000' : 'var(--text-primary)'
+                                        background: isDaySelected ? 'var(--accent)' : 'color-mix(in srgb, var(--ink) 6%, transparent)',
+                                        color: isDaySelected ? 'var(--on-accent)' : 'var(--text-primary)'
                                     }}>
                                         {dayItem.dayShort}
                                     </span>
                                     <div>
-                                        <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#fff' }}>
+                                        <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)' }}>
                                             {dayItem.dayName}
                                         </div>
                                         <div style={{ fontSize: '10.5px', color: 'var(--accent)' }}>
@@ -1320,7 +1320,7 @@ export default function HabitWeeklyPieView({
                                 </div>
 
                                 <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#fff' }}>
+                                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-strong)' }}>
                                         {formatHoursFriendly(dayItem.totalTemplateMins)}
                                     </div>
                                     <div style={{ fontSize: '9.5px', color: 'var(--text-secondary)' }}>
@@ -1335,7 +1335,7 @@ export default function HabitWeeklyPieView({
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: '4px',
-                                borderTop: '1px solid rgba(255,255,255,0.04)'
+                                borderTop: '1px solid color-mix(in srgb, var(--ink) 4%, transparent)'
                             }}>
                                 {dayItem.habits.length > 0 ? (
                                     dayItem.habits.map((dh) => {
@@ -1353,7 +1353,7 @@ export default function HabitWeeklyPieView({
                                                     justifyContent: 'space-between',
                                                     padding: '4px 6px',
                                                     borderRadius: '4px',
-                                                    background: 'rgba(255,255,255,0.02)',
+                                                    background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                                                     fontSize: '11px'
                                                 }}
                                             >
@@ -1417,7 +1417,7 @@ export default function HabitWeeklyPieView({
                 flexShrink: 0,
                 padding: '10px 12px 6px',
                 borderBottom: '1px solid var(--panel-border)',
-                background: 'rgba(0,0,0,0.2)'
+                background: 'color-mix(in srgb, var(--ink) 8%, transparent)'
             }}>
                 {/* Header Row: Title, View Switcher, Sort, Wide Mode */}
                 <div style={{
@@ -1429,7 +1429,7 @@ export default function HabitWeeklyPieView({
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                         <div style={{
-                            background: 'rgba(201, 162, 39, 0.15)',
+                            background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
                             padding: '5px',
                             borderRadius: '6px',
                             display: 'flex',
@@ -1461,7 +1461,7 @@ export default function HabitWeeklyPieView({
                         {/* View Switcher: Habit vs Day */}
                         <div style={{
                             display: 'flex',
-                            background: 'rgba(255,255,255,0.04)',
+                            background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                             borderRadius: '6px',
                             padding: '2px',
                             border: '1px solid var(--panel-border)'
@@ -1473,7 +1473,7 @@ export default function HabitWeeklyPieView({
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '3px',
-                                    background: viewMode === 'habit' ? 'rgba(201, 162, 39, 0.2)' : 'transparent',
+                                    background: viewMode === 'habit' ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'transparent',
                                     border: 'none',
                                     color: viewMode === 'habit' ? 'var(--accent)' : 'var(--text-secondary)',
                                     padding: '3px 6px',
@@ -1494,7 +1494,7 @@ export default function HabitWeeklyPieView({
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '3px',
-                                    background: viewMode === 'day' ? 'rgba(201, 162, 39, 0.2)' : 'transparent',
+                                    background: viewMode === 'day' ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'transparent',
                                     border: 'none',
                                     color: viewMode === 'day' ? 'var(--accent)' : 'var(--text-secondary)',
                                     padding: '3px 6px',
@@ -1517,7 +1517,7 @@ export default function HabitWeeklyPieView({
                             style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                background: 'rgba(255,255,255,0.04)',
+                                background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                 border: '1px solid var(--panel-border)',
                                 color: 'var(--text-secondary)',
                                 padding: '4px 6px',
@@ -1538,7 +1538,7 @@ export default function HabitWeeklyPieView({
                                 style={{
                                     display: 'flex',
                                     alignItems: 'center',
-                                    background: isPcExpanded ? 'rgba(201, 162, 39, 0.2)' : 'rgba(255,255,255,0.04)',
+                                    background: isPcExpanded ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
                                     border: `1px solid ${isPcExpanded ? 'var(--accent)' : 'var(--panel-border)'}`,
                                     color: isPcExpanded ? 'var(--accent)' : 'var(--text-secondary)',
                                     padding: '4px 6px',
@@ -1584,7 +1584,7 @@ export default function HabitWeeklyPieView({
                             fontSize: '11.5px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0,0,0,0.25)',
+                            background: 'color-mix(in srgb, var(--ink) 10%, transparent)',
                             color: 'var(--text-primary)',
                             outline: 'none',
                             boxSizing: 'border-box'
@@ -1631,15 +1631,15 @@ export default function HabitWeeklyPieView({
                         flexDirection: 'column',
                         gap: '10px',
                         overflowY: 'auto',
-                        background: 'rgba(0,0,0,0.1)'
+                        background: 'color-mix(in srgb, var(--ink) 4%, transparent)'
                     }}>
                         {renderPieChartCard(false)}
                         {renderDayPillBar()}
 
                         {/* Quick Stats Summary Card */}
                         <div style={{
-                            background: 'rgba(255,255,255,0.02)',
-                            border: '1px solid rgba(255,255,255,0.05)',
+                            background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
+                            border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
                             borderRadius: '8px',
                             padding: '8px 10px',
                             display: 'flex',
@@ -1667,7 +1667,7 @@ export default function HabitWeeklyPieView({
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
                                 <span>Active Templates:</span>
-                                <span style={{ color: '#fff' }}>
+                                <span style={{ color: 'var(--text-strong)' }}>
                                     {uniqueTemplates.length}
                                 </span>
                             </div>

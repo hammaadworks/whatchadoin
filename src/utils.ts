@@ -429,35 +429,21 @@ export function sortHabits<T extends {
     });
 }
 
-export function getCardBgStyle(hexColors: string[] | string | null | undefined, hasColorExplicit = false): CSSProperties {
-    const colors = Array.isArray(hexColors) ? hexColors : (hexColors ? [hexColors] : ['#eab308']);
-    const safeColors = colors.length > 0 ? colors : ['#eab308'];
-    const firstColor = safeColors[0] || '#eab308';
-
-    if (safeColors.length === 1) {
-        const {r, g, b} = hexToRgb(firstColor);
-        return {
-            border: `1px solid rgba(${r},${g},${b}, ${hasColorExplicit ? '0.3' : '0.1'})`,
-            borderLeft: `4px solid ${firstColor}`,
-            background: `linear-gradient(145deg, rgba(255,255,255,0.03) 0%, rgba(${r},${g},${b},0.05) 100%)`,
-            boxShadow: `0 4px 12px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05)`,
-        };
-    }
-
-    const gradientStops = safeColors.join(', ');
-    const rgbaStops = safeColors.map(hex => {
-        const {r, g, b} = hexToRgb(hex);
-        return `rgba(${r},${g},${b},0.05)`;
-    }).join(', ');
-
+/**
+ * Row style for a coloured list item. Paper look: a flat row with a hairline underneath; the
+ * item's colour travels as --card-color and shows up as a small leading dot (see .item-card in index.css).
+ */
+export function getCardBgStyle(hexColors: string[] | string | null | undefined, _hasColorExplicit = false): CSSProperties {
+    const colors = Array.isArray(hexColors) ? hexColors : (hexColors ? [hexColors] : []);
+    const firstColor = colors[0] || 'var(--accent)';
     return {
-        border: '1px solid rgba(255,255,255,0.1)',
-        borderLeft: '4px solid transparent',
-        borderImage: `linear-gradient(to bottom, ${gradientStops}) 1 100%`,
-        borderWidth: '1px 1px 1px 4px',
-        background: `linear-gradient(145deg, rgba(255,255,255,0.03) 0%, ${rgbaStops})`,
-        boxShadow: `0 4px 12px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05)`,
-    };
+        '--card-color': firstColor,
+        background: 'transparent',
+        border: 'none',
+        borderBottom: '1px solid var(--hairline)',
+        borderRadius: 0,
+        boxShadow: 'none',
+    } as CSSProperties;
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {

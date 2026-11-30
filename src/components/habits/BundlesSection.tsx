@@ -49,7 +49,7 @@ export default function BundlesSection({
                     justifyContent: 'space-between',
                     padding: '8px 10px',
                     borderRadius: '6px',
-                    background: 'rgba(255,255,255,0.03)',
+                    background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                     border: '1px solid var(--panel-border)',
                     cursor: 'pointer',
                     userSelect: 'none'
@@ -65,7 +65,7 @@ export default function BundlesSection({
                         <span style={{
                             fontSize: '11px',
                             fontWeight: 600,
-                            background: 'rgba(234, 179, 8, 0.15)',
+                            background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
                             color: 'var(--accent)',
                             padding: '1px 6px',
                             borderRadius: '10px'
@@ -139,7 +139,7 @@ export default function BundlesSection({
                                         gap: '8px',
                                         padding: '10px 12px',
                                         borderRadius: '6px',
-                                        background: 'rgba(255,255,255,0.03)',
+                                        background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                         border: '1px solid var(--panel-border)',
                                         borderLeft: uniqueColors.length > 1 ? '4px solid transparent' : `4px solid ${borderLeftStyle}`,
                                         borderImage: uniqueColors.length > 1 ? `${borderLeftStyle} 1 100%` : undefined,
@@ -163,7 +163,7 @@ export default function BundlesSection({
                                                     borderRadius: '4px',
                                                     border: `1.5px solid ${isCompleted ? 'var(--accent)' : 'var(--panel-border)'}`,
                                                     background: isCompleted ? 'var(--accent)' : 'transparent',
-                                                    color: isCompleted ? '#000' : 'transparent',
+                                                    color: isCompleted ? 'var(--on-accent)' : 'transparent',
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     justifyContent: 'center',
@@ -194,8 +194,8 @@ export default function BundlesSection({
                                                 fontSize: '11px',
                                                 fontWeight: 600,
                                                 color: 'var(--accent)',
-                                                background: 'rgba(234, 179, 8, 0.1)',
-                                                border: '1px solid rgba(234, 179, 8, 0.25)',
+                                                background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                                                border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)',
                                                 padding: '1px 6px',
                                                 borderRadius: '4px',
                                                 display: 'flex',
@@ -228,7 +228,7 @@ export default function BundlesSection({
                                                     e.stopPropagation();
                                                     deleteBundle(bundle);
                                                 }}
-                                                style={{ padding: '4px', cursor: 'pointer', color: 'var(--danger, #ef4444)' }}
+                                                style={{ padding: '4px', cursor: 'pointer', color: 'var(--danger, var(--danger))' }}
                                                 title="Delete bundle"
                                             >
                                                 <Trash2 size={13} />
@@ -252,8 +252,8 @@ export default function BundlesSection({
                                                     gap: '4px',
                                                     padding: '2px 6px',
                                                     borderRadius: '4px',
-                                                    background: 'rgba(255,255,255,0.04)',
-                                                    border: '1px solid rgba(255,255,255,0.08)',
+                                                    background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
+                                                    border: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
                                                     fontSize: '11px',
                                                     color: 'var(--text-secondary)'
                                                 }}>

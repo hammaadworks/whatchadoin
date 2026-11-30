@@ -1,5 +1,7 @@
 # whatchadoin - Application Context & Documentation
 
+> **Status 2026-11-29 (final review):** historical. Since the file-first redesign the single source of truth is the planner state file (`data/routine.json`, guarded by `revision` + `lineage`; see `PLAN_file-first-planner.md` and `src/services/storageManager.ts`). `localStorage` is only an offline cache and conflict-backup store; Gist sync is a legacy second path (keep/remove is an open decision). Statements below about localStorage as the database, `sync.js`, or Gist as the only sync are out of date.
+
 Welcome to the definitive manual and documentation for **whatchadoin** (domain: `whatchado.in`), a highly interactive, local-first daily planner, habit tracker, and time-boxing application. 
 
 This document serves as the single source of truth for the application's rules, architecture, features, and underlying logic. Any developer contributing to this repository must read this file to understand the system.

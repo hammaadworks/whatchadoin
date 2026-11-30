@@ -53,7 +53,7 @@ export default function GoalCard({
     onMoveDown,
     isReorderDisabled = false
 }: GoalCardProps) {
-    const hex = goal.color || '#eab308';
+    const hex = goal.color || 'var(--accent)';
     const bgStyle = getCardBgStyle(hex);
     const timeInfo = formatCompactDuration(goal.createdAt, goal.completedAt, goal.completed, goal.id);
 
@@ -61,13 +61,10 @@ export default function GoalCard({
         <div
             className={`item-card ${goal.completed ? 'scratched' : ''}`}
             style={{
-                position: 'relative',
-                overflow: 'visible',
-                minHeight: '48px',
-                padding: '10px 12px',
+                minHeight: 'var(--row-h)',
+                padding: '6px 0',
                 display: 'flex',
                 alignItems: 'center',
-                transition: 'background-color 0.2s, border-color 0.2s',
                 ...bgStyle
             }}
         >
@@ -87,7 +84,8 @@ export default function GoalCard({
                         className="checkbox-square"
                         checked={goal.completed || false}
                         onChange={() => onToggle(goal.id)}
-                        style={{'--accent': hex, flexShrink: 0} as React.CSSProperties}
+                        aria-label={`Done: ${goal.name}`}
+                        style={{flexShrink: 0}}
                     />
                     <div 
                         onClick={(e) => {
@@ -103,87 +101,41 @@ export default function GoalCard({
                             cursor: 'pointer'
                         }}
                     >
-                        <span className="item-title" style={{
-                            color: hex,
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            fontSize: '13px',
-                            fontWeight: '500'
-                        }} title={goal.name}>
+                        <span className="item-title clamp-2" title={goal.name}>
                             {goal.name}
                         </span>
                         {goal.desc && (
-                            <span style={{
-                                fontSize: '11px',
-                                color: 'var(--text-secondary)',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                marginTop: '2px'
-                            }} title={goal.desc}>
+                            <span className="item-sub clamp-1" title={goal.desc}>
                                 {goal.desc}
                             </span>
                         )}
                     </div>
                 </div>
-                <div style={{display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0, marginLeft: '8px'}}>
+                <div className="item-meta">
                     {timeInfo && (
-                        <span
-                            title={timeInfo.fullText}
-                            style={{
-                                fontSize: '10px',
-                                fontWeight: 600,
-                                padding: '2px 6px',
-                                borderRadius: '8px',
-                                background: `${hex}1F`,
-                                border: `1px solid ${hex}40`,
-                                color: hex,
-                                whiteSpace: 'nowrap',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                cursor: 'help'
-                            }}
-                        >
-                            {timeInfo.isCompleted && <span style={{fontSize: '9px'}}>✓</span>}
+                        <span className="meta-text" title={timeInfo.fullText}>
+                            {timeInfo.isCompleted && <span aria-hidden="true">✓ </span>}
                             {timeInfo.formatted}
                         </span>
                     )}
-                    <button className="icon-btn" onClick={() => onEdit(goal)}
-                            style={{padding: '8px', cursor: 'pointer'}}>
-                        <Pencil size={14}/>
+                    {linkedCount > 0 && (
+                        <button
+                            type="button"
+                            className="meta-link"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onBadgeClick(goal.id);
+                            }}
+                            title="Linked routine goals and habits (open)"
+                            aria-label={`${linkedCount} linked, open`}
+                        >
+                            {linkedCount}
+                        </button>
+                    )}
+                    <button className="icon-btn tap-target" onClick={() => onEdit(goal)} aria-label={`Edit ${goal.name}`}>
+                        <Pencil size={16}/>
                     </button>
                 </div>
-            </div>
-
-            <div
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onBadgeClick(goal.id);
-                }}
-                title="Total Linked Routine & Habits (Click to view)"
-                style={{
-                    position: 'absolute',
-                    top: '-8px',
-                    right: '-8px',
-                    cursor: 'pointer',
-                    background: linkedCount > 0 ? hex : '#fff',
-                    color: '#000',
-                    fontSize: '11px',
-                    fontWeight: '900',
-                    minWidth: '22px',
-                    height: '22px',
-                    padding: '0 6px',
-                    borderRadius: '11px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: linkedCount > 0 ? `0 4px 8px ${hex}4D` : '0 2px 8px rgba(255,255,255,0.4)',
-                    border: '2px solid var(--panel-bg)',
-                    zIndex: 10
-                }}>
-                {linkedCount}
             </div>
         </div>
     );

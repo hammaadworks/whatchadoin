@@ -15,7 +15,7 @@ export default function CopyBanner({title, textToCopy}: CopyBannerProps) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'rgba(255, 255, 255, 0.05)',
+            background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
             padding: '12px 16px',
             borderRadius: '8px',
             border: '1px solid var(--panel-border)'
@@ -38,7 +38,7 @@ export default function CopyBanner({title, textToCopy}: CopyBannerProps) {
                 style={{
                     padding: '6px 12px',
                     background: copied ? 'var(--success)' : 'var(--accent)',
-                    color: copied ? '#fff' : '#000',
+                    color: copied ? 'var(--text-strong)' : 'var(--on-accent)',
                     border: 'none',
                     borderRadius: '6px',
                     display: 'flex',

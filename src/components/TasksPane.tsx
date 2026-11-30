@@ -1,3 +1,4 @@
+import {toast} from '../utils/toast';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Trash2, X, Globe } from 'lucide-react';
@@ -79,11 +80,14 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   const confirmDeleteAllCompleted = () => {
     setConfirmConfig({
       title: 'Delete All Completed Tasks',
-      message: 'Are you sure you want to delete all completed tasks? This cannot be undone.',
+      message: 'Clear all finished tasks? You can undo right after.',
       isDanger: true,
       onConfirm: () => {
-        setQuickTasks(quickTasks.filter(t => !t.completed));
+        const before = quickTasks;
+        const n = before.filter(t => t.completed).length;
+        setQuickTasks(before.filter(t => !t.completed));
         setConfirmConfig(null);
+        toast(`Cleared ${n} finished ${n === 1 ? 'task' : 'tasks'}.`, () => setQuickTasks(before));
       },
       onCancel: () => setConfirmConfig(null)
     });
@@ -95,17 +99,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
     return (
       <div 
         key={task.id} 
-        className={`item-card ${task.completed ? 'scratched' : ''}`}
-        style={{ 
-          display: 'flex', alignItems: 'flex-start', gap: '8px', 
-          padding: '12px 14px', 
-          background: 'var(--surface-light)',
-          border: '1px solid var(--border)',
-          borderRadius: '12px',
-          transition: 'all 0.2s',
-          minHeight: '52px',
-          minWidth: 0,
-        }}
+        className={`item-card task-row ${task.completed ? 'scratched' : ''}`}
       >
         <OrderControls
           canMoveUp={idx > 0}
@@ -118,49 +112,23 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
           className="checkbox-square"
           checked={task.completed}
           onChange={() => toggleTask(task.id)}
-          style={{ cursor: 'pointer', '--accent': '#1982C4', flexShrink: 0, marginTop: '2px' } as React.CSSProperties}
+          aria-label={`Done: ${task.name}`}
         />
-        <span className="item-title" style={{ 
-          color: task.completed ? 'var(--text-secondary)' : 'var(--text-primary)', 
-          fontSize: '15px',
-          flex: 1,
-          wordBreak: 'break-word',
-          whiteSpace: 'pre-wrap',
-          minWidth: 0,
-          lineHeight: '1.4'
-        }}>
+        <span className="item-title task-title">
           {task.name}
         </span>
         {timeInfo && (
-          <span 
-            title={timeInfo.fullText}
-            style={{ 
-              fontSize: '11px', 
-              fontWeight: 600, 
-              padding: '2px 7px', 
-              borderRadius: '10px', 
-              background: task.completed ? 'rgba(255, 255, 255, 0.06)' : 'rgba(25, 130, 196, 0.15)', 
-              border: task.completed ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(25, 130, 196, 0.3)', 
-              color: task.completed ? 'var(--text-secondary)' : '#1982C4', 
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              marginTop: '2px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '3px',
-              cursor: 'help'
-            }}
-          >
-            {timeInfo.isCompleted && <span style={{fontSize: '9px'}}>✓</span>}
+          <span className="meta-text" title={timeInfo.fullText}>
+            {timeInfo.isCompleted && <span aria-hidden="true">✓ </span>}
             {timeInfo.formatted}
           </span>
         )}
         {task.completed && (
           <button 
-            className="icon-btn"
+            className="icon-btn tap-target task-delete"
             onClick={() => deleteTaskAndEdit(task)}
-            style={{ padding: '4px', color: 'var(--danger)', opacity: 0.8, flexShrink: 0 }}
             title="Delete"
+            aria-label="Delete task"
           >
             <Trash2 size={16} />
           </button>
@@ -170,9 +138,10 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   };
 
   return (
-    <div className="tasks-pane-container" style={{ minWidth: 0, width: '100%' }}>
-      <div className="tasks-content-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '100%', width: '100%', margin: '0 auto', minWidth: 0 }}>
-        <div style={{ position: 'relative', width: '100%', minWidth: 0 }}>
+    <div className="tasks-pane-container">
+      <div className="tasks-content-wrapper">
+        <div className="task-composer">
+        <div className="task-input-wrap">
           <input name="auto_field_41" 
             ref={taskInputRef}
             type="text"
@@ -186,55 +155,40 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
                 setNewQuickTask('');
               }
             }}
-            style={{
-              width: '100%',
-              padding: '16px',
-              paddingRight: '48px',
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid var(--panel-border)',
-              borderRadius: '12px',
-              color: 'var(--text-primary)',
-              fontSize: '16px',
-              outline: 'none',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-            }}
+            className="task-input"
+            aria-label="New task"
           />
           {newQuickTask && (
             <button 
-              className="icon-btn"
+              className="icon-btn tap-target task-input-clear"
               onClick={() => setNewQuickTask('')}
-              style={{
-                position: 'absolute',
-                right: '12px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                padding: '4px',
-                color: 'var(--text-secondary)'
-              }}
+              aria-label="Clear"
             >
               <X size={18} />
             </button>
           )}
         </div>
         
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: '4px', cursor: 'pointer' }} onClick={() => setNewTaskPublic(!newTaskPublic)}>
-            <span style={{ fontSize: '12px', color: !newTaskPublic ? 'var(--danger)' : 'var(--text-secondary)', fontWeight: !newTaskPublic ? 600 : 400, opacity: !newTaskPublic ? 1 : 0.6 }}>Private</span>
+        <div className="task-visibility" onClick={() => setNewTaskPublic(!newTaskPublic)}>
+            <span className={`task-vis-opt ${!newTaskPublic ? 'on' : ''}`}>Private</span>
             <label className="ios-switch" onClick={(e) => e.stopPropagation()}>
                 <input 
                     type="checkbox" 
                     id="new-task-public"
+                    aria-label="Make this task public"
                     checked={newTaskPublic}
                     onChange={(e) => setNewTaskPublic(e.target.checked)}
                 />
                 <span className="ios-slider"></span>
             </label>
-            <span style={{ fontSize: '12px', color: newTaskPublic ? 'var(--success)' : 'var(--text-secondary)', fontWeight: newTaskPublic ? 600 : 400, display: 'flex', alignItems: 'center', gap: '4px', opacity: newTaskPublic ? 1 : 0.6 }}>
-                <Globe size={12} /> Public (Visible to others)
+            <span className={`task-vis-opt ${newTaskPublic ? 'on' : ''}`}>
+                <Globe size={12} /> Public
             </span>
+        </div>
         </div>
 
         {quickTasks.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+          <div className="tasks-lists">
             <div className="tasks-grid">
               {activeTasks.map((t, idx) => renderTask(t, idx, activeTasks))}
             </div>
@@ -264,8 +218,9 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
             </div>
           </div>
         ) : (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '15px' }}>
-            No tasks yet. Add one above!
+          <div className="empty-state">
+            <span className="empty-state-title">Nothing to do yet</span>
+            <span className="empty-state-body">Quick one-off tasks live here. Type one in the box and press Enter.</span>
           </div>
         )}
       </div>
@@ -278,7 +233,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
           onConfirm={confirmConfig.onConfirm}
           onCancel={confirmConfig.onCancel}
           cancelText="Cancel"
-          confirmText="Yes, delete all"
+          confirmText="Clear finished"
         />
       )}
     </div>

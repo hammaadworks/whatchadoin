@@ -31,6 +31,7 @@ shots
 
 # Whatchadoin Local Canonical State & Sync
 data/
+/data
 .sync_config.json
 
 
@@ -39,3 +40,9 @@ vite.config.js
 vite.config.d.ts
 *.tsbuildinfo
 lint.txt
+
+# Task briefs and logs (local only; see tasks/README.md)
+tasks/
+
+# Screenshots of the real planner (private data): local only, never commit
+docs/design-shots/

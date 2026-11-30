@@ -164,7 +164,7 @@ export default function QuotesWidget() {
                                 borderRadius: '6px',
                                 border: '1px solid var(--panel-border)',
                                 background: 'var(--bg)',
-                                color: '#fff'
+                                color: 'var(--text-strong)'
                             }}
                         />
                         <button onClick={handleAdd} className="primary" style={{
@@ -187,7 +187,7 @@ export default function QuotesWidget() {
                         border: '1px solid var(--panel-border)',
                         borderRadius: '6px',
                         padding: '8px',
-                        background: 'rgba(0,0,0,0.2)'
+                        background: 'color-mix(in srgb, var(--ink) 8%, transparent)'
                     }}>
                         {quotes.map((q: Quote, idx: number) => (<div key={q.id} style={{
                                 display: 'flex',
@@ -211,7 +211,7 @@ export default function QuotesWidget() {
                                                 borderRadius: '4px',
                                                 border: '1px solid var(--accent)',
                                                 background: 'var(--bg)',
-                                                color: '#fff'
+                                                color: 'var(--text-strong)'
                                             }}
                                             autoFocus
                                         />
@@ -247,7 +247,7 @@ export default function QuotesWidget() {
 
                     <div style={{display: 'flex', justifyContent: 'flex-end', marginTop: '8px'}}>
                         <button onClick={() => setShowModal(false)} className="primary"
-                                style={{padding: '8px 24px', color: '#000'}}>Done
+                                style={{padding: '8px 24px', color: 'var(--on-accent)'}}>Done
                         </button>
                     </div>
                 </div>

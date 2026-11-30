@@ -23,8 +23,11 @@ export interface Habit {
     id: string;
     name: string;
     cadence?: 'daily' | 'weekly' | string;
-    color?: string;
-    routineGoalId?: string;
+    color?: string | null;
+    routineGoalId?: string | null;
+    routineGoalIds?: string[];
+    lifeGoalIds?: string[];
+    moneyGoalIds?: string[];
     notes?: string;
     duration?: number | string;
     targetDays?: number[];
@@ -100,8 +103,12 @@ export interface Template {
     blocks: TemplateBlock[];
 }
 
+/**
+ * Keyed by full weekday name ('Monday'..'Sunday'): that is what the app reads (HabitsPane, CalendarPane, MyDay, utils).
+ * The MCP also accepts numeric keys (0=Sun..6=Sat) on input and rewrites them to names.
+ */
 export interface DayMapping {
-    [dayOfWeek: number | string]: string;
+    [dayName: string]: string;
 }
 
 export interface Routine {
@@ -123,68 +130,88 @@ export interface Routine {
     [key: string]: unknown;
 }
 
+// Goals and tasks use `name` (what the app reads and writes; see src/types/goals.ts and TasksPane).
+// `text` is accepted only as an input alias by the MCP tools.
 export interface LifeGoal {
     id: string;
-    text: string;
+    name: string;
+    desc?: string;
+    color?: string;
+    cost?: number;
     isPublic?: boolean;
-    createdAt?: number;
+    createdAt?: string | number;
     completed?: boolean;
-    category?: string;
+    type?: 'life' | string;
     [key: string]: unknown;
 }
 
 export interface MoneyGoal {
     id: string;
-    text: string;
+    name: string;
+    desc?: string;
+    color?: string;
     cost: number;
     isPublic?: boolean;
-    createdAt?: number;
+    createdAt?: string | number;
     completed?: boolean;
+    type?: 'money' | string;
     [key: string]: unknown;
 }
 
 export interface QuickTask {
     id: string;
-    text: string;
+    name: string;
     completed: boolean;
-    createdAt?: number;
+    createdAt?: string | number;
     isPublic?: boolean;
     [key: string]: unknown;
 }
 
+// Mirrors src/types/counter.ts
 export interface CounterEvent {
-    id?: string;
+    id: string;
     timestamp: number;
-    delta: number;
-    note?: string;
-    date?: string;
+    timeStr: string;
+    amount: number;
+    why?: string;
+}
+
+export interface TargetHistoryEntry {
+    effectiveDate: string;
+    targetCount: number;
 }
 
 export interface CounterItem {
     id: string;
     name: string;
+    cadence: 'daily' | 'weekly' | 'total' | string;
     targetCount: number;
+    targetHistory?: TargetHistoryEntry[];
     unit?: string;
-    todayCount: number;
+    step?: number;
+    quickSteps?: number[];
     color?: string;
-    icon?: string;
-    cadence?: string;
-    targetHistory?: any[];
-    events?: CounterEvent[];
-    logs?: Record<string, number>;
+    notes?: string;
+    isNegative?: boolean;
+    startDate?: string;
+    createdAt?: number;
+    backlog: number;
+    todayCount: number;
+    lastActiveDate: string;
+    pastDaysCount?: number;
+    pastTotalDid?: number;
+    todayEvents?: CounterEvent[];
     [key: string]: unknown;
 }
 
 export interface CoinsEntry {
     id: string;
-    year?: number;
-    month?: number;
-    date?: string;
+    year: number;
+    month: number;
     amount: number;
     source: string;
     notes?: string;
-    desc?: string;
-    category?: string;
+    date?: string;
     createdAt?: number;
     [key: string]: unknown;
 }
@@ -257,6 +284,7 @@ export interface WhatchadoinState {
     version: number;
     updatedAt: string;
     revision?: number;
+    lineage?: string;
     activeRoutineId: string;
     routines: Routine[];
     plans: PlansState;

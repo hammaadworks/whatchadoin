@@ -1,3 +1,5 @@
+import {toast} from '../utils/toast';
+import {getContainerWidth} from '../hooks/useContainerWidth';
 import * as React from 'react';
 import {useEffect, useState} from 'react';
 import {Activity, Plus, Star} from 'lucide-react';
@@ -246,7 +248,7 @@ export default function LifePane({
                         setSortByName(false);
                     }}
                 />
-                <div style={{
+                <div className="pane-scroll" style={{
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '12px',
@@ -277,7 +279,7 @@ export default function LifePane({
                                 onEdit={openEditLifeGoal}
                                 onCardClick={(g) => setInfoGoalId(g.id)}
                                 onBadgeClick={(id) => {
-                                    if (window.innerWidth >= 1400) {
+                                    if (getContainerWidth() >= 1180) {
                                         if (onLifeGoalBadgeClick) onLifeGoalBadgeClick(id);
                                     } else {
                                         setDrawerLifeGoalId(id);
@@ -307,11 +309,13 @@ export default function LifePane({
                                     onClick={() => {
                                         setConfirmConfig({
                                             title: 'Delete All Completed',
-                                            message: 'Are you sure you want to delete all completed life goals? This cannot be undone.',
+                                            message: 'Clear all finished life goals? You can undo right after.',
                                             isDanger: true,
                                             onConfirm: () => {
-                                                setLifeGoals(lifeGoals.filter((g: any) => !g.completed));
+                                                const before = lifeGoals;
+                                                setLifeGoals(before.filter((g: any) => !g.completed));
                                                 setConfirmConfig(null);
+                                                toast('Cleared finished life goals.', () => setLifeGoals(before));
                                             },
                                             onCancel: () => setConfirmConfig(null)
                                         });
@@ -346,25 +350,14 @@ export default function LifePane({
                         marginTop: '8px'
                     }}>
                         <Star size={32} style={{marginBottom: '12px', opacity: 0.5, color: 'var(--accent)'}}/>
-                        <div style={{fontSize: '14px', fontWeight: '500', color: '#fff'}}>No life goals yet</div>
-                        <div style={{fontSize: '12px', marginTop: '4px', opacity: 0.7}}>Add long-term aspirations
-                            that transcend routine routines.
+                        <div style={{fontSize: '14px', fontWeight: '500', color: 'var(--text-strong)'}}>No life goals yet</div>
+                        <div style={{fontSize: '13px', marginTop: '4px'}}>Long-term hopes live here. When you are ready, tap the + button to add your first one.
                         </div>
                     </div>)}
                 </div>
             </div>
 
-            <div style={{
-                flex: 'none',
-                background: 'rgba(0,0,0,0.3)',
-                borderTop: '1px solid var(--panel-border)',
-                padding: '0 16px',
-                minHeight: '44px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                gap: '8px'
-            }}>
+            <div className="pane-footer">
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
                 }}>
@@ -469,7 +462,7 @@ export default function LifePane({
 
             {(() => {
                 const goal = infoGoalId ? lifeGoals.find(g => g.id === infoGoalId) : null;
-                const hex = goal?.color || '#eab308';
+                const hex = goal?.color || 'var(--accent)';
                 const linkedRoutines = infoGoalId
                     ? (routineGoals || []).filter(g => g.lifeGoalId === infoGoalId && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')))
                     : [];

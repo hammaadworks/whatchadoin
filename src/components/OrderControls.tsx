@@ -27,7 +27,7 @@ export function OrderControls({
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                gap: '1px',
+                gap: 0,
                 marginRight: '2px',
                 userSelect: 'none',
                 touchAction: 'manipulation'
@@ -53,12 +53,12 @@ export function OrderControls({
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: 'var(--text-secondary)',
-                    opacity: isUpDisabled ? 0.2 : 0.65,
+                    opacity: isUpDisabled ? 0.35 : 1,
                     cursor: isUpDisabled ? 'default' : 'pointer',
                     transition: 'opacity 0.15s, color 0.15s, background-color 0.15s',
                     borderRadius: '3px',
-                    minWidth: '22px',
-                    minHeight: '14px',
+                    minWidth: '24px',
+                    minHeight: '24px',
                     lineHeight: 1,
                     touchAction: 'manipulation'
                 }}
@@ -83,12 +83,12 @@ export function OrderControls({
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: 'var(--text-secondary)',
-                    opacity: isDownDisabled ? 0.2 : 0.65,
+                    opacity: isDownDisabled ? 0.35 : 1,
                     cursor: isDownDisabled ? 'default' : 'pointer',
                     transition: 'opacity 0.15s, color 0.15s, background-color 0.15s',
                     borderRadius: '3px',
-                    minWidth: '22px',
-                    minHeight: '14px',
+                    minWidth: '24px',
+                    minHeight: '24px',
                     lineHeight: 1,
                     touchAction: 'manipulation'
                 }}

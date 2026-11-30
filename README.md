@@ -6,10 +6,10 @@ A highly interactive, deeply synchronized daily planner and habit tracker. Visua
 
 - **The 3-Pane Workflow**: A distinct left pane for high-level Routine Goals, a central dynamic Timeline for scheduling, and a right pane for granular Routine/Atomic habits.
 - **Precision Drag-and-Drop**: Drag any goal into the Timeline to instantly allocate it. The engine supports 15-minute grid snapping and visual overlapping for concurrent tasks (like Google Calendar).
-- **Pro-Max UX**: Enjoy staggered `anime.js` load animations, responsive hover feedback, a distinct 12 PM Noon visual anchor, and progressive disclosure toggles to keep the interface flawlessly clean.
+- **Pro-Max UX**: Enjoy responsive hover feedback, a distinct 12 PM Noon visual anchor, and progressive disclosure toggles to keep the interface flawlessly clean.
 - **Bidirectional Cascade Deletion**: Deleting a master goal from the sidebar recursively purges all its scheduled instances from the timeline, keeping everything cleanly synced.
 - **Smart Analytics**: Unallocated free time and open tasks are automatically calculated in real-time in the Insights pane.
-- **Zero-Config Local Persistence**: Every keystroke and drag event is instantly saved to your local browser storage. Refresh safely without losing a single block.
+- **Zero-Config Local Persistence**: Every change is saved to one state file (`data/routine.json`) through the dev bridge or the Obsidian plugin, with the browser's local storage as an offline cache. Refresh safely without losing a block.
 
 ## Installation
 
@@ -19,14 +19,14 @@ Getting whatchadoin running locally takes just three commands:
 # Clone or navigate to the directory
 cd whatchadoin
 
-# Install the required dependencies (Vite, React, Lucide, Anime.js)
-npm install
+# Install the required dependencies (Vite, React, Lucide)
+pnpm install
 
 # Boot up the blazing fast Vite dev server
-npm run dev
+pnpm dev
 ```
 
-Visit the displayed local URL (usually `http://localhost:5173`) in your browser.
+Visit the displayed local URL (usually `http://localhost:5173`; the Vite bridge reads and writes the state file, set `WHATCHADOIN_STATE_PATH` to use a copy) in your browser.
 
 ## Quick Start
 
@@ -54,13 +54,15 @@ You don't need to delete and recreate a block to shift its time.
 
 For a deeper dive into the system's React lifted-state architecture and math-driven timeline coordinate system, see the [Architecture Documentation](docs/ARCHITECTURE.md).
 
+## Obsidian plugin (`obsidian_apple`)
+whatchadoin also ships as an Obsidian plugin that keeps all planner data in one JSON file inside your vault, so iCloud syncs it between Mac and iPhone, and AI agents (Claude Code via the MCP server, or the built-in assistant with any provider key) work on the same file. Install it from the GitHub releases (BRAT or manual). Setup for all three ways of using it: [`obsidian-plugin/README.md`](obsidian-plugin/README.md).
+
 ## Technologies Used
 
-- **Framework**: React 18 
+- **Framework**: React 19
 - **Build Tool**: Vite
 - **Styling**: Vanilla CSS (CSS Variables, Flexbox, CSS Grid)
 - **Icons**: Lucide React
-- **Animations**: Anime.js
 
 ## License
 

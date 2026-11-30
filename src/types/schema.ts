@@ -43,13 +43,11 @@ export const STORAGE_KEYS = {
 
 export const SYNC_TIMINGS = {
     BATCH_INTERVAL_MS: 120_000,      // 2 minutes global batch interval
-    MOBILE_DEBOUNCE_MS: 1_200,       // Fast mobile debounce for active touches
     LOCAL_API_DEBOUNCE_MS: 200       // Immediate disk write on localhost
 } as const;
 
 export const API_ENDPOINTS = {
-    STATE: '/api/state',
-    HEALTH: '/api/health'
+    STATE: '/api/state'
 } as const;
 
 export interface NoteItem {
@@ -126,6 +124,8 @@ export interface WhatchadoinState {
     version: number;
     updatedAt: string;
     revision?: number;
+    /** Random id written once when the file is first created; a revision is only comparable within one lineage. */
+    lineage?: string;
     activeRoutineId: string;
     routines: Routine[];
     plans: PlansState;
@@ -154,7 +154,7 @@ export const createDefaultState = (): WhatchadoinState => ({
         habits: [],
         templates: [{ id: 't1', name: 'Default Template', blocks: [] }],
         activeTemplateId: 't1',
-        dayMapping: { 0: 't1', 1: 't1', 2: 't1', 3: 't1', 4: 't1', 5: 't1', 6: 't1' },
+        dayMapping: { Sunday: 't1', Monday: 't1', Tuesday: 't1', Wednesday: 't1', Thursday: 't1', Friday: 't1', Saturday: 't1' },
         timeLogs: {},
         dailyLogs: {},
         habitProgress: {},

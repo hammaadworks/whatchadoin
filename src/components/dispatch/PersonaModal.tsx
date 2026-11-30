@@ -16,10 +16,10 @@ const COLOR_PRESETS = [
     '#FF0000',
     '#00F5D4',
     '#3B82F6',
-    '#10B981',
+    'var(--accent)',
     '#A855F7',
-    '#F59E0B',
-    '#C9A227'
+    'var(--accent)',
+    'var(--accent)'
 ];
 
 export default function PersonaModal({
@@ -104,7 +104,7 @@ export default function PersonaModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -127,7 +127,7 @@ export default function PersonaModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -150,7 +150,7 @@ export default function PersonaModal({
                             padding: '8px 12px',
                             borderRadius: '6px',
                             border: '1px solid var(--panel-border)',
-                            background: 'rgba(0, 0, 0, 0.3)',
+                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
                             color: 'var(--text-primary)',
                             fontSize: '13px',
                             outline: 'none'
@@ -174,9 +174,9 @@ export default function PersonaModal({
                                     height: '26px',
                                     borderRadius: '50%',
                                     background: presetColor,
-                                    border: color === presetColor ? '2px solid #fff' : '2px solid transparent',
+                                    border: color === presetColor ? '2px solid var(--text-strong)' : '2px solid transparent',
                                     cursor: 'pointer',
-                                    boxShadow: color === presetColor ? '0 0 6px rgba(255,255,255,0.4)' : 'none'
+                                    boxShadow: color === presetColor ? '0 0 6px color-mix(in srgb, var(--ink) 40%, transparent)' : 'none'
                                 }}
                             />
                         ))}
@@ -192,9 +192,9 @@ export default function PersonaModal({
                             style={{
                                 padding: '8px 12px',
                                 borderRadius: '6px',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                color: '#EF4444',
+                                border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+                                background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                                color: 'var(--danger)',
                                 fontSize: '12.5px',
                                 cursor: 'pointer',
                                 display: 'flex',

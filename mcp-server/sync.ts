@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { store, STATE_FILE_PATH, SYNC_CONFIG_PATH } from './store.ts';
-import { normalizeLoadedState } from './store.ts';
+import { store, STATE_FILE_PATH, SYNC_CONFIG_PATH, normalizeLoadedState, stripApiKeys } from './store.ts';
 
 export interface SyncConfig {
     gistToken: string;
@@ -20,6 +19,8 @@ let lastSyncedHash = '';
  * Loads Gist sync configuration from .sync_config.json or environment variables.
  */
 export function loadSyncConfig(): SyncConfig | null {
+    // Kill switch for tests / offline use: `--no-sync` or WHATCHADOIN_SYNC=off
+    if (process.argv.includes('--no-sync') || /^(off|0|false|no)$/i.test(process.env.WHATCHADOIN_SYNC || '')) return null;
     let token = process.env.WHATCHADOIN_GIST_TOKEN || '';
     let id = process.env.WHATCHADOIN_GIST_ID || '';
     let filename = process.env.WHATCHADOIN_GIST_FILENAME || 'whatchadoin_data.json';
@@ -98,8 +99,7 @@ export async function pullFromGistOnStartup(): Promise<boolean> {
 
         if (remoteTime > localTime) {
             process.stderr.write(`[whatchadoin-mcp] Remote Gist is newer than local file. Updating ${STATE_FILE_PATH}...\n`);
-            fs.writeFileSync(STATE_FILE_PATH, JSON.stringify(remoteNormalized, null, 2), 'utf-8');
-            store.load();
+            store.replaceFromRemote(remoteNormalized); // atomic, validated, keys stripped
             lastSyncedHash = computeStateHash(JSON.stringify(remoteNormalized));
             return true;
         } else {
@@ -120,8 +120,8 @@ export async function pushToGist(force = false): Promise<boolean> {
 
     if (isSyncing) return false;
 
-    const state = store.getState();
-    const stateStr = JSON.stringify(state, null, 2);
+    // Never push AI keys: strip them on a copy so the in-memory state is untouched.
+    const stateStr = JSON.stringify(stripApiKeys(structuredClone(store.getState())), null, 2);
     const currentHash = computeStateHash(stateStr);
 
     // Idempotency: Skip push if state is identical to last sync

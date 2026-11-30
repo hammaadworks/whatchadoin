@@ -422,10 +422,11 @@ export default function HabitList({
                                 type="checkbox"
                                 className="checkbox-square"
                                 style={{
-                                    flexShrink: 0, '--accent': hexes[0] || '#ffffff', cursor: 'pointer'
+                                    flexShrink: 0, '--accent': hexes[0] || 'var(--text-strong)', cursor: 'pointer'
                                 } as React.CSSProperties}
                                 checked={isCompletedForView}
                                 onChange={() => handleMasterToggle(goal, blocks)}
+                                aria-label={isMultiInstance ? `${goal.name}: ${isCompletedForView ? 'mark all undone' : 'mark all complete'}` : `Done: ${goal.name}`}
                                 title={isMultiInstance ? (isCompletedForView ? 'Mark all undone' : 'Mark all complete') : undefined}
                             />
                         ) : null}
@@ -458,7 +459,7 @@ export default function HabitList({
                                     wordBreak: 'break-word',
                                     whiteSpace: 'pre-wrap',
                                     lineHeight: 1.3,
-                                    color: '#fff',
+                                    color: 'var(--text-strong)',
                                     fontSize: '13px',
                                     fontWeight: '600'
                                 }}>
@@ -467,7 +468,7 @@ export default function HabitList({
                                 {isAddressed && (
                                     <CheckCircle2
                                         size={12}
-                                        color={hexes[0] || '#ffffff'}
+                                        color={hexes[0] || 'var(--text-strong)'}
                                         style={{ flexShrink: 0 }}
                                     />
                                 )}
@@ -511,9 +512,9 @@ export default function HabitList({
                                                             style={{
                                                                 fontSize: '10px',
                                                                 fontWeight: 'bold',
-                                                                color: '#EAB308',
-                                                                background: 'rgba(234, 179, 8, 0.15)',
-                                                                border: '1px solid rgba(234, 179, 8, 0.3)',
+                                                                color: 'var(--accent)',
+                                                                background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
+                                                                border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
                                                                 borderRadius: '4px',
                                                                 padding: '1px 5px',
                                                                 whiteSpace: 'nowrap'
@@ -531,9 +532,9 @@ export default function HabitList({
                                                             fontWeight: 'bold',
                                                             padding: '1px 5px',
                                                             borderRadius: '4px',
-                                                            background: 'rgba(255, 255, 255, 0.08)',
-                                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                                            color: '#fff',
+                                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
+                                                            border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
+                                                            color: 'var(--text-strong)',
                                                             cursor: 'pointer',
                                                             whiteSpace: 'nowrap'
                                                         }}
@@ -549,9 +550,9 @@ export default function HabitList({
                                                             fontWeight: 'bold',
                                                             padding: '1px 5px',
                                                             borderRadius: '4px',
-                                                            background: 'rgba(255, 255, 255, 0.08)',
-                                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                                            color: '#fff',
+                                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
+                                                            border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
+                                                            color: 'var(--text-strong)',
                                                             cursor: 'pointer',
                                                             whiteSpace: 'nowrap'
                                                         }}
@@ -579,11 +580,11 @@ export default function HabitList({
                                                 gap: '3px',
                                                 padding: '1px 6px',
                                                 background: progress.completed > 0 
-                                                    ? (progress.remaining === 0 ? 'rgba(34, 197, 94, 0.22)' : 'rgba(16, 185, 129, 0.18)')
-                                                    : 'rgba(255, 255, 255, 0.08)',
+                                                    ? (progress.remaining === 0 ? 'rgba(34, 197, 94, 0.22)' : 'color-mix(in srgb, var(--accent) 18%, transparent)')
+                                                    : 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                                 border: `1px solid ${progress.completed > 0 
-                                                    ? (progress.remaining === 0 ? 'rgba(34, 197, 94, 0.4)' : 'rgba(16, 185, 129, 0.35)')
-                                                    : 'rgba(255, 255, 255, 0.12)'}`,
+                                                    ? (progress.remaining === 0 ? 'rgba(34, 197, 94, 0.4)' : 'color-mix(in srgb, var(--accent) 35%, transparent)')
+                                                    : 'color-mix(in srgb, var(--ink) 12%, transparent)'}`,
                                                 borderRadius: '10px',
                                                 color: progress.completed > 0 ? '#6ee7b7' : 'var(--text-secondary)',
                                                 fontSize: '10px',
@@ -614,8 +615,8 @@ export default function HabitList({
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
                                                 padding: '1px 6px',
-                                                background: 'rgba(255, 255, 255, 0.08)',
-                                                border: '1px solid rgba(255, 255, 255, 0.12)',
+                                                background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
+                                                border: '1px solid color-mix(in srgb, var(--ink) 12%, transparent)',
                                                 borderRadius: '10px',
                                                 color: 'var(--text-secondary)',
                                                 fontSize: '10px',
@@ -634,9 +635,9 @@ export default function HabitList({
                                         display: 'flex',
                                         alignItems: 'center',
                                         padding: '1px 5px',
-                                        background: timeDiff > 0 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                        background: timeDiff > 0 ? 'rgba(34, 197, 94, 0.15)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
                                         borderRadius: '4px',
-                                        color: timeDiff > 0 ? '#4ade80' : '#f87171',
+                                        color: timeDiff > 0 ? '#4ade80' : 'var(--danger)',
                                         fontSize: '10px',
                                         fontWeight: 'bold',
                                         whiteSpace: 'nowrap'
@@ -666,10 +667,10 @@ export default function HabitList({
                                 style={{
                                     padding: '5px',
                                     cursor: 'pointer',
-                                    color: habitExp ? (habitExp.mediaUrl ? '#38bdf8' : '#eab308') : 'var(--text-secondary)',
-                                    background: habitExp ? (habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.15)' : 'rgba(234, 179, 8, 0.15)') : 'transparent',
+                                    color: habitExp ? (habitExp.mediaUrl ? '#38bdf8' : 'var(--accent)') : 'var(--text-secondary)',
+                                    background: habitExp ? (habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.15)' : 'color-mix(in srgb, var(--accent) 15%, transparent)') : 'transparent',
                                     borderRadius: '4px',
-                                    border: habitExp ? `1px solid ${habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.3)' : 'rgba(234, 179, 8, 0.3)'}` : '1px solid transparent'
+                                    border: habitExp ? `1px solid ${habitExp.mediaUrl ? 'rgba(56, 189, 248, 0.3)' : 'color-mix(in srgb, var(--accent) 30%, transparent)'}` : '1px solid transparent'
                                 }}
                                 title={habitExp ? (habitExp.note ? `Reflection: "${habitExp.note}"` : "View habit experience") : "Add reflection or media proof"}
                             >
@@ -678,7 +679,7 @@ export default function HabitList({
                                 ) : habitExp?.note ? (
                                     <FileText size={13} />
                                 ) : habitExp?.rating ? (
-                                    <Star size={13} fill="#eab308" />
+                                    <Star size={13} fill="var(--accent)" />
                                 ) : (
                                     <Sparkles size={13} style={{ opacity: isCompletedForView ? 0.9 : 0.4 }} />
                                 )}
@@ -700,10 +701,10 @@ export default function HabitList({
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    background: isExpanded ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)',
-                                    border: '1px solid rgba(255,255,255,0.08)',
+                                    background: isExpanded ? 'color-mix(in srgb, var(--ink) 12%, transparent)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
+                                    border: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
                                     cursor: 'pointer',
-                                    color: isExpanded ? '#fff' : 'var(--text-secondary)',
+                                    color: isExpanded ? 'var(--text-strong)' : 'var(--text-secondary)',
                                     transition: 'all 0.2s ease',
                                     padding: 0
                                 }}
@@ -760,7 +761,7 @@ export default function HabitList({
                             marginTop: '10px',
                             padding: '10px 12px',
                             background: '#161c23',
-                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            border: '1px solid color-mix(in srgb, var(--ink) 12%, transparent)',
                             borderRadius: '8px',
                             display: 'flex',
                             flexDirection: 'column',
@@ -777,7 +778,7 @@ export default function HabitList({
                             alignItems: 'center',
                             marginBottom: '4px',
                             paddingBottom: '6px',
-                            borderBottom: '1px solid rgba(255, 255, 255, 0.06)'
+                            borderBottom: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)'
                         }}>
                             <div style={{
                                 display: 'flex',
@@ -798,7 +799,7 @@ export default function HabitList({
                                     width: '45px',
                                     height: '5px',
                                     borderRadius: '3px',
-                                    background: 'rgba(255, 255, 255, 0.1)',
+                                    background: 'color-mix(in srgb, var(--ink) 10%, transparent)',
                                     overflow: 'hidden'
                                 }}>
                                     <div style={{
@@ -839,8 +840,8 @@ export default function HabitList({
                                         justifyContent: 'space-between',
                                         padding: '7px 10px',
                                         borderRadius: '6px',
-                                        background: isInstDone ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.05)',
-                                        border: `1px solid ${isInstDone ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.07)'}`,
+                                        background: isInstDone ? 'color-mix(in srgb, var(--ink) 2%, transparent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                        border: `1px solid ${isInstDone ? 'color-mix(in srgb, var(--ink) 3%, transparent)' : 'color-mix(in srgb, var(--ink) 7%, transparent)'}`,
                                         cursor: effectiveDate ? 'pointer' : 'default',
                                         transition: 'all 0.15s ease'
                                     }}
@@ -857,9 +858,9 @@ export default function HabitList({
                                                     width: '18px',
                                                     height: '18px',
                                                     borderRadius: '4px',
-                                                    border: `1.5px solid ${isInstDone ? (hexes[0] || 'var(--accent)') : 'rgba(255, 255, 255, 0.3)'}`,
+                                                    border: `1.5px solid ${isInstDone ? (hexes[0] || 'var(--accent)') : 'color-mix(in srgb, var(--ink) 30%, transparent)'}`,
                                                     background: isInstDone ? (hexes[0] || 'var(--accent)') : 'transparent',
-                                                    color: isInstDone ? '#000' : 'transparent',
+                                                    color: isInstDone ? 'var(--on-accent)' : 'transparent',
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     justifyContent: 'center',
@@ -877,7 +878,7 @@ export default function HabitList({
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
                                             <span style={{
                                                 fontSize: '12px',
-                                                color: isInstDone ? 'var(--text-secondary)' : '#ffffff',
+                                                color: isInstDone ? 'var(--text-secondary)' : 'var(--text-strong)',
                                                 textDecoration: isInstDone ? 'line-through' : 'none',
                                                 fontWeight: isInstDone ? 'normal' : '500',
                                                 opacity: isInstDone ? 0.65 : 1
@@ -890,7 +891,7 @@ export default function HabitList({
                                                     fontSize: '10px',
                                                     padding: '1px 5px',
                                                     borderRadius: '3px',
-                                                    background: 'rgba(255,255,255,0.08)',
+                                                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
                                                     color: 'var(--text-secondary)',
                                                     whiteSpace: 'nowrap'
                                                 }}>
@@ -906,7 +907,7 @@ export default function HabitList({
                                             color: 'var(--text-secondary)',
                                             padding: '1px 5px',
                                             borderRadius: '3px',
-                                            background: 'rgba(255,255,255,0.04)'
+                                            background: 'color-mix(in srgb, var(--ink) 4%, transparent)'
                                         }}>
                                             {b.duration}m
                                         </span>
@@ -1056,11 +1057,11 @@ export default function HabitList({
                     }}>
                         <ListTodo size={32}
                                   style={{marginBottom: '12px', opacity: 0.5, color: 'var(--accent)'}}/>
-                        <div style={{fontSize: '14px', fontWeight: '500', color: '#fff'}}>
-                            {effectiveDate ? 'No habits scheduled for this day' : 'No goals yet'}
+                        <div style={{fontSize: '14px', fontWeight: '500', color: 'var(--text-strong)'}}>
+                            {effectiveDate ? 'A quiet day: nothing scheduled' : 'No habits yet'}
                         </div>
-                        <div style={{fontSize: '12px', marginTop: '4px', opacity: 0.7}}>
-                            {effectiveDate ? 'Assign a template with habits to this day in My Day.' : 'Start adding goals and drag them to schedule.'}
+                        <div style={{fontSize: '13px', marginTop: '4px'}}>
+                            {effectiveDate ? 'Rest is fine. If you want habits here, choose a template for this day in My Day.' : 'Add a small one with the + button. You can schedule it later.'}
                         </div>
                     </div>
                 )}

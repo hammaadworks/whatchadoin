@@ -7,8 +7,27 @@ import { fileURLToPath } from 'node:url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const DATA_DIR = path.resolve(__dirname, 'data')
-const STATE_FILE = path.resolve(DATA_DIR, 'routine.json')
+const STATE_FILE = process.env.WHATCHADOIN_STATE_PATH ? path.resolve(process.env.WHATCHADOIN_STATE_PATH) : path.resolve(DATA_DIR, 'routine.json')
 const SYNC_CONFIG_FILE = path.resolve(__dirname, '.sync_config.json')
+
+/** Same-origin only: a page on another origin (or a no-cors request from one) must not reach the bridge. */
+export function isSameOrigin(headers: Record<string, string | string[] | undefined>): boolean {
+    const site = headers['sec-fetch-site'];
+    if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') return false;
+    const host = headers.host;
+    for (const h of ['origin', 'referer']) {
+        const v = headers[h];
+        if (typeof v !== 'string' || !v) continue;
+        try { if (new URL(v).host !== host) return false; } catch { return false; }
+    }
+    return true;
+}
+
+export const isValidStatePayload = (p: any): boolean =>
+    !!p && typeof p === 'object' && typeof p.revision === 'number' && Array.isArray(p.routines);
+
+export const isSafeLaunch = (profile: string, url: string): boolean =>
+    /^[A-Za-z0-9 _-]{1,40}$/.test(profile) && /^https?:\/\//i.test(url);
 
 function localDevBridgePlugin() {
     return {
@@ -16,6 +35,16 @@ function localDevBridgePlugin() {
         configureServer(server: any) {
             server.middlewares.use(async (req: any, res: any, next: any) => {
                 const url = req.url?.split('?')[0]
+
+                if (url?.startsWith('/api/')) {
+                    const isPost = req.method === 'POST'
+                    if (!isSameOrigin(req.headers) || (isPost && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json'))) {
+                        res.setHeader('Content-Type', 'application/json')
+                        res.statusCode = 403
+                        res.end(JSON.stringify({ error: 'Forbidden: same-origin JSON requests only' }))
+                        return
+                    }
+                }
 
                 if (url === '/api/health' && req.method === 'GET') {
                     res.setHeader('Content-Type', 'application/json')
@@ -28,8 +57,11 @@ function localDevBridgePlugin() {
                     res.setHeader('Content-Type', 'application/json')
                     if (req.method === 'GET') {
                         if (fs.existsSync(SYNC_CONFIG_FILE)) {
+                            // Never return the Gist token to the browser; the MCP server reads the file itself.
+                            let cfg: any = {}
+                            try { cfg = JSON.parse(fs.readFileSync(SYNC_CONFIG_FILE, 'utf-8')) } catch { /* unreadable: report unconfigured fields */ }
                             res.statusCode = 200
-                            res.end(fs.readFileSync(SYNC_CONFIG_FILE, 'utf-8'))
+                            res.end(JSON.stringify({ configured: !!(cfg.gistToken && cfg.gistId), gistId: cfg.gistId, gistFilename: cfg.gistFilename }))
                         } else {
                             res.statusCode = 404
                             res.end(JSON.stringify({ error: 'No sync config found' }))
@@ -86,6 +118,11 @@ function localDevBridgePlugin() {
                                         fs.mkdirSync(DATA_DIR, { recursive: true })
                                     }
                                     const parsed = JSON.parse(body)
+                                    if (!isValidStatePayload(parsed)) {
+                                        res.statusCode = 400
+                                        res.end(JSON.stringify({ error: 'Invalid state payload' }))
+                                        return
+                                    }
                                     const formatted = JSON.stringify(parsed, null, 2)
                                     const tmpFile = `${STATE_FILE}.tmp`
                                     fs.writeFileSync(tmpFile, formatted, 'utf-8')
@@ -118,11 +155,23 @@ function chromeLauncherPlugin() {
         configureServer(server: any) {
             server.middlewares.use('/api/launch-chrome', async (req: any, res: any) => {
                 try {
+                    if (!isSameOrigin(req.headers)) {
+                        res.setHeader('Content-Type', 'application/json');
+                        res.statusCode = 403;
+                        res.end(JSON.stringify({ error: 'Forbidden: same-origin requests only' }));
+                        return;
+                    }
                     const parsedUrl = new URL(req.url || '', 'http://localhost');
                     const profile = parsedUrl.searchParams.get('profile') || 'Default';
                     const targetUrl = parsedUrl.searchParams.get('url') || 'https://google.com';
+                    if (!isSafeLaunch(profile, targetUrl)) {
+                        res.setHeader('Content-Type', 'application/json');
+                        res.statusCode = 400;
+                        res.end(JSON.stringify({ error: 'Invalid profile or url' }));
+                        return;
+                    }
                     const { execFile } = await import('child_process');
-                    execFile('open', ['-n', '-a', 'Google Chrome', '--args', `--profile-directory=${profile}`, targetUrl], (err) => {
+                    execFile('open', ['-n', '-a', 'Google Chrome', '--args', `--profile-directory=${profile}`, '--', targetUrl], (err) => {
                         res.setHeader('Content-Type', 'application/json');
                         if (err) {
                             res.statusCode = 500;
@@ -157,7 +206,6 @@ export default defineConfig({
                         if (id.includes('recharts') || id.includes('d3-')) return 'recharts';
                         if (id.includes('lucide-react')) return 'lucide';
                         if (id.includes('@uiw') || id.includes('react-md-editor') || id.includes('react-markdown')) return 'markdown-editor';
-                        if (id.includes('animejs')) return 'animejs';
                         return 'vendor';
                     }
                 }

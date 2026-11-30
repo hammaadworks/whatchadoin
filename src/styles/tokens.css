@@ -1,0 +1,85 @@
+/*
+ * Design tokens: "Paper" (Direction A).
+ * One declaration per token via light-dark(); the theme is chosen by
+ *   <html data-theme="light|dark">  (manual, persisted by useTheme)
+ *   no attribute                    (follows the system)
+ * Legacy names (--bg, --panel-bg, --accent ...) are aliases so older rules keep working.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap');
+
+:root {
+    color-scheme: light dark;
+
+    /* surfaces */
+    --bg: light-dark(#FAFAF8, #141413);
+    --surface: light-dark(#FFFFFF, #1C1C1A);
+    --surface-2: light-dark(#F3F2EE, #242422);
+    --hairline: light-dark(#E7E5E0, #2C2B28);
+    --hairline-strong: light-dark(#D4D1CA, #3B3A36);
+    --scrim: light-dark(rgb(20 20 19 / 0.38), rgb(0 0 0 / 0.62));
+
+    /* ink */
+    --ink: light-dark(#1B1B1A, #FFFFFF);
+    --text: light-dark(#1B1B1A, #ECEBE6);
+    --text-strong: light-dark(#0E0E0D, #FFFFFF);
+    --text-2: light-dark(#5C5B57, #B0AFA8);
+    --text-3: light-dark(#66655F, #9A9992);
+
+    /* one accent, plus meaning colours */
+    --accent-token: light-dark(#1F6F4A, #5CC08A);
+    --accent-hover-token: light-dark(#18583B, #7ED0A3);
+    --on-accent: light-dark(#FFFFFF, #0E1F16);
+    --on-danger: light-dark(#FFFFFF, #1F0907);
+    --accent-soft: color-mix(in srgb, var(--accent-token) 10%, transparent);
+    --danger-token: light-dark(#B3261E, #F2796F);
+    --due: light-dark(#B45309, #E0A04D);
+    --money: light-dark(#7C5A12, #D6B15A);
+
+    /* type */
+    --font-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', sans-serif;
+    --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+    --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+    --fs-xs: 0.75rem;   /* 12 */
+    --fs-sm: 0.875rem;  /* 14 */
+    --fs-md: 1rem;      /* 16 */
+    --fs-lg: 1.25rem;   /* 20 */
+    --fs-xl: 1.75rem;   /* 28 */
+
+    /* space (4px grid), shape, motion */
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --tap: 44px;
+    --row-h: 52px;
+    --header-h: 48px;
+    --tabbar-h: 56px;
+    --dur-fast: 140ms;
+    --dur-med: 220ms;
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --sheet-shadow: 0 -8px 32px light-dark(rgb(20 20 19 / 0.14), rgb(0 0 0 / 0.5));
+    --zoom: 1;
+
+    /* legacy aliases (do not add new uses) */
+    --accent: var(--accent-token);
+    --accent-hover: var(--accent-hover-token);
+    --accent-gradient: var(--accent-token);
+    --danger: var(--danger-token);
+    --success: var(--accent-token);
+    --panel-bg: var(--surface);
+    --panel-border: var(--hairline);
+    --border: var(--hairline-strong);
+    --text-primary: var(--text);
+    --text-secondary: var(--text-2);
+    --text-tertiary: var(--text-3);
+    --surface-light: color-mix(in srgb, var(--ink) 3%, transparent);
+    --block-bg: var(--accent-soft);
+    --block-border: color-mix(in srgb, var(--accent-token) 40%, transparent);
+    --font-main: var(--font-ui);
+    --font-header: var(--font-serif);
+    --pane-side-width: clamp(280px, 24cqw, 380px);
+    --pane-side-expanded-width: clamp(480px, 38cqw, 680px);
+    --pane-collapsed-width: 48px;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

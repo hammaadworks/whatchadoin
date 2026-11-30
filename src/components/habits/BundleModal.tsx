@@ -116,7 +116,7 @@ export default function BundleModal({
             id: bundleToEdit?.id || `bundle-${Date.now()}`,
             name: trimmedName,
             desc: desc.trim(),
-            color: items[0]?.color || '#eab308',
+            color: items[0]?.color || 'var(--accent)',
             items
         };
 
@@ -139,7 +139,7 @@ export default function BundleModal({
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                        Bundle Name <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+                        Bundle Name <span style={{ color: 'var(--danger, var(--danger))' }}>*</span>
                     </label>
                     <input
                         type="text"
@@ -150,7 +150,7 @@ export default function BundleModal({
                         style={{
                             width: '100%',
                             padding: '10px 12px',
-                            background: 'var(--bg-input, rgba(255,255,255,0.05))',
+                            background: 'var(--bg-input, color-mix(in srgb, var(--ink) 5%, transparent))',
                             border: '1px solid var(--panel-border)',
                             borderRadius: '6px',
                             color: 'var(--text-primary)',
@@ -172,7 +172,7 @@ export default function BundleModal({
                         style={{
                             width: '100%',
                             padding: '8px 12px',
-                            background: 'var(--bg-input, rgba(255,255,255,0.05))',
+                            background: 'var(--bg-input, color-mix(in srgb, var(--ink) 5%, transparent))',
                             border: '1px solid var(--panel-border)',
                             borderRadius: '6px',
                             color: 'var(--text-primary)',
@@ -215,7 +215,7 @@ export default function BundleModal({
                                         alignItems: 'center',
                                         gap: '8px',
                                         padding: '8px 10px',
-                                        background: 'rgba(255,255,255,0.03)',
+                                        background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                         border: '1px solid var(--panel-border)',
                                         borderLeft: `4px solid ${item.color || 'var(--accent)'}`,
                                         borderRadius: '6px'
@@ -243,7 +243,7 @@ export default function BundleModal({
                                                 padding: '4px 6px',
                                                 fontSize: '12px',
                                                 textAlign: 'right',
-                                                background: 'var(--bg-input, rgba(0,0,0,0.3))',
+                                                background: 'var(--bg-input, color-mix(in srgb, var(--ink) 12%, transparent))',
                                                 border: '1px solid var(--panel-border)',
                                                 borderRadius: '4px',
                                                 color: 'var(--text-primary)',
@@ -262,7 +262,7 @@ export default function BundleModal({
                                             style={{
                                                 background: 'transparent',
                                                 border: 'none',
-                                                color: idx === 0 ? 'rgba(255,255,255,0.15)' : 'var(--text-secondary)',
+                                                color: idx === 0 ? 'color-mix(in srgb, var(--ink) 15%, transparent)' : 'var(--text-secondary)',
                                                 cursor: idx === 0 ? 'default' : 'pointer',
                                                 padding: '3px'
                                             }}
@@ -277,7 +277,7 @@ export default function BundleModal({
                                             style={{
                                                 background: 'transparent',
                                                 border: 'none',
-                                                color: idx === items.length - 1 ? 'rgba(255,255,255,0.15)' : 'var(--text-secondary)',
+                                                color: idx === items.length - 1 ? 'color-mix(in srgb, var(--ink) 15%, transparent)' : 'var(--text-secondary)',
                                                 cursor: idx === items.length - 1 ? 'default' : 'pointer',
                                                 padding: '3px'
                                             }}
@@ -294,7 +294,7 @@ export default function BundleModal({
                                         style={{
                                             background: 'transparent',
                                             border: 'none',
-                                            color: 'var(--danger, #ef4444)',
+                                            color: 'var(--danger, var(--danger))',
                                             cursor: 'pointer',
                                             padding: '4px',
                                             opacity: 0.8
@@ -312,7 +312,7 @@ export default function BundleModal({
                 {/* Add Habit to Bundle Selector */}
                 <div style={{
                     padding: '12px',
-                    background: 'rgba(255,255,255,0.02)',
+                    background: 'color-mix(in srgb, var(--ink) 2%, transparent)',
                     border: '1px solid var(--panel-border)',
                     borderRadius: '6px',
                     display: 'flex',
@@ -329,7 +329,7 @@ export default function BundleModal({
                             style={{
                                 flex: 1,
                                 padding: '8px 10px',
-                                background: 'var(--bg-input, rgba(0,0,0,0.3))',
+                                background: 'var(--bg-input, color-mix(in srgb, var(--ink) 12%, transparent))',
                                 border: '1px solid var(--panel-border)',
                                 borderRadius: '6px',
                                 color: 'var(--text-primary)',
@@ -358,7 +358,7 @@ export default function BundleModal({
                                     padding: '8px 6px',
                                     fontSize: '13px',
                                     textAlign: 'right',
-                                    background: 'var(--bg-input, rgba(0,0,0,0.3))',
+                                    background: 'var(--bg-input, color-mix(in srgb, var(--ink) 12%, transparent))',
                                     border: '1px solid var(--panel-border)',
                                     borderRadius: '6px',
                                     color: 'var(--text-primary)',
@@ -377,8 +377,8 @@ export default function BundleModal({
                                 alignItems: 'center',
                                 gap: '4px',
                                 padding: '8px 14px',
-                                background: selectedHabitId ? 'var(--accent)' : 'rgba(255,255,255,0.05)',
-                                color: selectedHabitId ? '#000' : 'var(--text-secondary)',
+                                background: selectedHabitId ? 'var(--accent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                color: selectedHabitId ? 'var(--on-accent)' : 'var(--text-secondary)',
                                 fontWeight: 600,
                                 fontSize: '13px',
                                 border: 'none',
@@ -416,8 +416,8 @@ export default function BundleModal({
                             alignItems: 'center',
                             gap: '6px',
                             padding: '8px 20px',
-                            background: (!name.trim() || items.length === 0) ? 'rgba(255,255,255,0.1)' : 'var(--accent)',
-                            color: (!name.trim() || items.length === 0) ? 'var(--text-secondary)' : '#000',
+                            background: (!name.trim() || items.length === 0) ? 'color-mix(in srgb, var(--ink) 10%, transparent)' : 'var(--accent)',
+                            color: (!name.trim() || items.length === 0) ? 'var(--text-secondary)' : 'var(--on-accent)',
                             fontWeight: 600,
                             fontSize: '13px',
                             border: 'none',

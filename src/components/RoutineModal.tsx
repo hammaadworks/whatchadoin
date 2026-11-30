@@ -82,10 +82,10 @@ export default function RoutineModal({
                 setActiveRoutineId(r.id);
                 setShowRoutineModal(false);
               }}
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: activeRoutineId === r.id ? 'rgba(234, 179, 8, 0.1)' : 'rgba(0,0,0,0.2)', border: activeRoutineId === r.id ? '1px solid var(--accent)' : '1px solid var(--panel-border)', borderRadius: '8px', cursor: 'pointer' }}
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: activeRoutineId === r.id ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'color-mix(in srgb, var(--ink) 8%, transparent)', border: activeRoutineId === r.id ? '1px solid var(--accent)' : '1px solid var(--panel-border)', borderRadius: '8px', cursor: 'pointer' }}
             >
               <div>
-                <div style={{ fontWeight: '600', color: activeRoutineId === r.id ? 'var(--accent)' : '#fff' }}>{r.name}</div>
+                <div style={{ fontWeight: '600', color: activeRoutineId === r.id ? 'var(--accent)' : 'var(--text-strong)' }}>{r.name}</div>
                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
                   {r.start && r.end ? `${r.start} to ${r.end}` : 'No Dates Set'}
                 </div>
@@ -97,6 +97,7 @@ export default function RoutineModal({
                   setRoutineModalView('edit');
                 }}
                 className="icon-btn" 
+                aria-label={`Edit ${r.name}`}
                 style={{ padding: '8px', background: 'var(--bg)', borderRadius: '6px', border: '1px solid var(--panel-border)' }}
               >
                 <Settings size={14} color="var(--text-secondary)" />
@@ -132,11 +133,11 @@ export default function RoutineModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Routine Name</label>
-            <input name="auto_field_24" type="text" value={editRoutine.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: '#fff', fontSize: '14px' }} />
+            <input name="auto_field_24" type="text" value={editRoutine.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
           </div>
           <div>
             <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Description (optional)</label>
-            <input name="auto_field_25" type="text" value={editRoutine.desc || ''} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: '#fff', fontSize: '14px' }} />
+            <input name="auto_field_25" type="text" value={editRoutine.desc || ''} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
           </div>
           <div style={{ display: 'flex', gap: '12px' }}>
             <div style={{ flex: 1 }}>
@@ -156,7 +157,7 @@ export default function RoutineModal({
                 }} 
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => e.preventDefault()}
                 onClick={(e: React.MouseEvent<HTMLInputElement>) => { if ('showPicker' in e.currentTarget) { (e.currentTarget as any).showPicker(); } }}
-                style={{ width: '100%', padding: '10px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: '#fff', cursor: 'pointer' }} 
+                style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', cursor: 'pointer' }} 
               />
             </div>
             <div style={{ flex: 1 }}>
@@ -176,7 +177,7 @@ export default function RoutineModal({
                 }}
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => e.preventDefault()}
                 onClick={(e: React.MouseEvent<HTMLInputElement>) => { if ('showPicker' in e.currentTarget && editRoutine.start) { (e.currentTarget as any).showPicker(); } }}
-                style={{ width: '100%', padding: '10px', background: 'rgba(0,0,0,0.2)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: '#fff', cursor: editRoutine.start ? 'pointer' : 'not-allowed', opacity: editRoutine.start ? 1 : 0.5 }} 
+                style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', cursor: editRoutine.start ? 'pointer' : 'not-allowed', opacity: editRoutine.start ? 1 : 0.5 }} 
               />
             </div>
           </div>
@@ -237,7 +238,7 @@ export default function RoutineModal({
                 });
               }} 
               className="secondary" 
-              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', color: 'var(--danger)', fontSize: '13px', border: '1px solid rgba(239, 68, 68, 0.2)', background: 'rgba(239, 68, 68, 0.05)' }}
+              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', color: 'var(--danger)', fontSize: '13px', border: '1px solid color-mix(in srgb, var(--danger) 20%, transparent)', background: 'color-mix(in srgb, var(--danger) 5%, transparent)' }}
             >
               <Trash2 size={14} /> Delete Routine
             </button>

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, MicOff, Loader2, Volume2, VolumeX, Check, X } from 'lucide-react';
 import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { sendToProvider } from '../utils/aiProviders';
+import { loadAIConfig } from '../services/aiConfigStore';
 
 interface WebMCPVoiceMicProps {
     className?: string;
@@ -330,10 +331,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
             }
 
             // 8. Safe AI Natural Language Fallback (ONLY if user provided a valid API key)
-            let aiConfig: any = {};
-            try {
-                aiConfig = JSON.parse(localStorage.getItem('whatchadoin_ai_config') || '{}');
-            } catch {}
+            const aiConfig: any = await loadAIConfig();
 
             const activeProfile = aiConfig.profiles?.find((p: any) => p.id === aiConfig.activeProfileId) || aiConfig.profiles?.[0];
             const userApiKey = activeProfile?.apiKey;
@@ -367,7 +365,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                 );
 
                 if (llmResponse.type === 'tool_call' && llmResponse.toolCalls?.length > 0) {
-                    const call = llmResponse.toolCalls[0];
+                    const call = llmResponse.toolCalls[0]!;
                     const toolName = call.function.name;
                     const args = JSON.parse(call.function.arguments || '{}');
                     const toolRes = await executeWebMCPTool(toolName, args);
@@ -535,42 +533,21 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
     const isSpeaking = status === 'speaking';
 
     return (
-        <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+        <div className="header-mic-wrap">
             {/* Header Mic Action Button */}
             <button
                 type="button"
                 className={`icon-btn header-mic-btn ${className || ''}`}
                 onClick={toggleListening}
-                style={{
-                    position: 'relative',
-                    padding: '7px 11px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
+                style={isListening || isSpeaking || isProcessing ? {
                     background: isListening
-                        ? 'rgba(239, 68, 68, 0.22)'
+                        ? 'color-mix(in srgb, var(--danger) 16%, transparent)'
                         : isSpeaking
-                            ? 'rgba(59, 130, 246, 0.22)'
-                            : isProcessing
-                                ? 'rgba(234, 179, 8, 0.18)'
-                                : 'rgba(255, 255, 255, 0.05)',
-                    border: `1px solid ${
-                        isListening
-                            ? '#EF4444'
-                            : isSpeaking
-                                ? '#3B82F6'
-                                : isProcessing
-                                    ? '#EAB308'
-                                    : 'rgba(255, 255, 255, 0.15)'
-                    }`,
-                    color: isListening ? '#EF4444' : isSpeaking ? '#3B82F6' : isProcessing ? '#EAB308' : '#fff',
-                    fontWeight: '600',
-                    fontSize: '12.5px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    boxShadow: isListening ? '0 0 12px rgba(239, 68, 68, 0.6)' : undefined
-                }}
+                            ? 'color-mix(in srgb, var(--accent) 16%, transparent)'
+                            : 'color-mix(in srgb, var(--money) 16%, transparent)',
+                    borderColor: isListening ? 'var(--danger)' : isSpeaking ? 'var(--accent)' : 'var(--money)',
+                    color: isListening ? 'var(--danger)' : isSpeaking ? 'var(--accent)' : 'var(--money)'
+                } : undefined}
                 title={
                     isListening
                         ? 'Listening... Tap Done when finished or pause for 3.5s'
@@ -588,7 +565,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                 ) : (
                     <Mic size={15} />
                 )}
-                <span className="header-btn-text" style={{ fontSize: '12px' }}>
+                <span className="header-btn-text">
                     {isListening ? 'Listening...' : isProcessing ? 'WebMCP...' : isSpeaking ? 'Speaking...' : 'Voice MCP'}
                 </span>
             </button>
@@ -603,7 +580,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                         zIndex: 9999,
                         background: 'rgba(16, 17, 22, 0.96)',
                         backdropFilter: 'blur(14px)',
-                        border: '1px solid rgba(255, 255, 255, 0.18)',
+                        border: '1px solid color-mix(in srgb, var(--ink) 18%, transparent)',
                         borderRadius: '12px',
                         padding: '12px 14px',
                         minWidth: '290px',
@@ -624,9 +601,9 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                                 textTransform: 'uppercase',
                                 padding: '2px 6px',
                                 borderRadius: '4px',
-                                background: isListening ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                                color: isListening ? '#F87171' : '#60A5FA',
-                                border: `1px solid ${isListening ? 'rgba(239, 68, 68, 0.4)' : 'rgba(59, 130, 246, 0.4)'}`
+                                background: isListening ? 'color-mix(in srgb, var(--danger) 20%, transparent)' : 'rgba(59, 130, 246, 0.2)',
+                                color: isListening ? 'var(--danger)' : '#60A5FA',
+                                border: `1px solid ${isListening ? 'color-mix(in srgb, var(--danger) 40%, transparent)' : 'rgba(59, 130, 246, 0.4)'}`
                             }}>
                                 {isListening ? '● Listening' : isProcessing ? 'Processing' : 'WebMCP Voice'}
                             </span>
@@ -639,7 +616,7 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                                     background: 'transparent',
                                     border: 'none',
                                     cursor: 'pointer',
-                                    color: isMuted ? '#EF4444' : 'var(--text-secondary)',
+                                    color: isMuted ? 'var(--danger)' : 'var(--text-secondary)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     padding: '2px'
@@ -673,10 +650,10 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                             fontSize: '12.5px',
                             color: '#E2E8F0',
                             lineHeight: 1.4,
-                            background: 'rgba(255, 255, 255, 0.04)',
+                            background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
                             padding: '8px 10px',
                             borderRadius: '6px',
-                            border: '1px solid rgba(255, 255, 255, 0.08)'
+                            border: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)'
                         }}>
                             {transcript ? (
                                 <span>🎙️ "{transcript}"</span>
@@ -698,9 +675,9 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                                     flex: 1,
                                     padding: '5px 10px',
                                     borderRadius: '6px',
-                                    background: '#10B981',
+                                    background: 'var(--accent)',
                                     border: 'none',
-                                    color: '#000',
+                                    color: 'var(--on-accent)',
                                     fontWeight: 'bold',
                                     fontSize: '11.5px',
                                     cursor: 'pointer',
@@ -718,9 +695,9 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
                                 style={{
                                     padding: '5px 10px',
                                     borderRadius: '6px',
-                                    background: 'rgba(255, 255, 255, 0.08)',
-                                    border: '1px solid rgba(255, 255, 255, 0.15)',
-                                    color: '#fff',
+                                    background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
+                                    border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
+                                    color: 'var(--text-strong)',
                                     fontSize: '11.5px',
                                     cursor: 'pointer'
                                 }}

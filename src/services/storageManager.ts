@@ -16,14 +16,39 @@ import {
 import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
 import { sanitizeRoutine } from '../utils';
+import { hasSecrets, stripSecrets } from './aiConfigStore';
 
 type StateListener = (state: WhatchadoinState) => void;
+
+/**
+ * Optional file host injected by a shell (e.g. the Obsidian plugin) as window.__WHATCHADOIN_HOST__.
+ * When present, the state file it manages is the source of truth instead of the /api/state dev bridge.
+ */
+export interface WhatchadoinHost {
+    read(): Promise<string | null>;
+    write(json: string): Promise<void>;
+    onChange?(cb: () => void): () => void;
+}
+
+const LIVE_REFRESH_MS = 3_000;
+const BASE_REVISION_KEY = 'whatchadoin_base_revision';
+const CONFLICT_BACKUP_KEY = 'whatchadoin_conflict_backup';
+
+const newLineage = (): string =>
+    (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? crypto.randomUUID() : `l-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+/** Content equality ignoring the bookkeeping fields. */
+const sameContent = (a: WhatchadoinState, b: WhatchadoinState): boolean =>
+    JSON.stringify({ ...a, updatedAt: '', revision: 0, lineage: '' }) === JSON.stringify({ ...b, updatedAt: '', revision: 0, lineage: '' });
 
 class StorageManager {
     private state: WhatchadoinState | null = null;
     private listeners = new Set<StateListener>();
     private localApiTimer: ReturnType<typeof setTimeout> | null = null;
     private isInitialized = false;
+    private liveRefreshStarted = false;
+    /** Revision of the file as last read from or written to it (null = never synced with the file). */
+    private baseRevision: number | null = null;
 
     constructor() {
         if (typeof window !== 'undefined') {
@@ -65,16 +90,76 @@ class StorageManager {
 
         this.isInitialized = true;
         this.installLegacyKeyBridge();
+        try {
+            const b = localStorage.getItem(BASE_REVISION_KEY);
+            this.baseRevision = b !== null && !Number.isNaN(Number(b)) ? Number(b) : null;
+        } catch { /* storage unavailable */ }
 
-        // Try hydrating from localhost /api/state if available and running in local dev
-        if (this.isLocalhost()) {
+        // Hydrate from the state file (host bridge or localhost /api/state) and keep it live
+        if (this.hasFileBridge()) {
             this.syncFromLocalDiskIfNewer().catch(err => {
-                // Silent fail if local api isn't active
-                console.debug('[StorageManager] Localhost sync check:', err?.message);
+                console.debug('[StorageManager] File bridge sync check:', err?.message);
             });
+            this.startLiveRefresh();
         }
 
         return this.state;
+    }
+
+    private getHost(): WhatchadoinHost | null {
+        if (typeof window === 'undefined') return null;
+        return (window as unknown as { __WHATCHADOIN_HOST__?: WhatchadoinHost }).__WHATCHADOIN_HOST__ || null;
+    }
+
+    private hasFileBridge(): boolean {
+        return !!this.getHost() || this.isLocalhost();
+    }
+
+    /** Reads the state file via the host if present, else the dev bridge. Null when unavailable. */
+    private async readDisk(): Promise<WhatchadoinState | null> {
+        try {
+            const host = this.getHost();
+            if (host) {
+                const raw = await host.read();
+                return raw ? JSON.parse(raw) : null;
+            }
+            const res = await fetch(API_ENDPOINTS.STATE, { cache: 'no-store' });
+            return res.ok ? await res.json() : null;
+        } catch {
+            return null;
+        }
+    }
+
+    private async writeDisk(state: WhatchadoinState): Promise<void> {
+        const host = this.getHost();
+        if (host) {
+            await host.write(JSON.stringify(state, null, 2));
+            return;
+        }
+        const res = await fetch(API_ENDPOINTS.STATE, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state)
+        });
+        // A refused write must not advance the base revision, or the next pull would drop the edit.
+        if (!res.ok) throw new Error(`State write refused (${res.status})`);
+    }
+
+    /** Pulls the file on a timer, on focus, and on host change events. Disk wins when its revision is newer. */
+    private startLiveRefresh(): void {
+        if (this.liveRefreshStarted || typeof window === 'undefined') return;
+        this.liveRefreshStarted = true;
+        const pull = () => { this.syncFromLocalDiskIfNewer().catch(() => {}); };
+        const host = this.getHost();
+        // A host with change events (the plugin) pushes changes to us; poll only on the dev bridge, and not while hidden.
+        if (!host?.onChange) {
+            setInterval(() => { if (document.visibilityState !== 'hidden') pull(); }, LIVE_REFRESH_MS);
+        }
+        window.addEventListener('focus', pull);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') pull();
+        });
+        host?.onChange?.(pull);
     }
 
     private isLocalhost(): boolean {
@@ -86,7 +171,18 @@ class StorageManager {
     /**
      * Ensures any loaded object adheres to the WhatchadoinState interface with all fields present.
      */
+    /** An aiConfig with keys found in an old state (localStorage or file), kept in memory for one-time adoption. */
+    private legacyAIConfig: unknown = null;
+
+    /** Returns (once) the keyed aiConfig found in old data so aiConfigStore can adopt it. */
+    public takeLegacyAIConfig(): unknown {
+        const c = this.legacyAIConfig;
+        this.legacyAIConfig = null;
+        return c;
+    }
+
     private ensureValidState(raw: any): WhatchadoinState {
+        if (hasSecrets(raw?.settings?.aiConfig)) this.legacyAIConfig = raw.settings.aiConfig;
         const defaultState = createDefaultState();
         if (!raw || typeof raw !== 'object') return defaultState;
 
@@ -102,6 +198,7 @@ class StorageManager {
             version: raw.version || 1,
             updatedAt: raw.updatedAt || new Date().toISOString(),
             revision: typeof raw.revision === 'number' ? raw.revision : 1,
+            ...(typeof raw.lineage === 'string' && raw.lineage ? { lineage: raw.lineage } : {}),
             activeRoutineId,
             routines,
             plans: {
@@ -126,7 +223,8 @@ class StorageManager {
             quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
             settings: {
                 currency: raw.settings?.currency || 'USD',
-                aiConfig: raw.settings?.aiConfig || {}
+                // API keys never live in the state file (see aiConfigStore); blank any old ones here.
+                aiConfig: stripSecrets(raw.settings?.aiConfig || {})
             },
             contentDispatch: raw.contentDispatch !== undefined ? raw.contentDispatch : null
         };
@@ -208,7 +306,11 @@ class StorageManager {
             const cur = localStorage.getItem('whatchadoin_currency');
             if (cur) state.settings.currency = cur;
             const ai = localStorage.getItem('whatchadoin_ai_config');
-            if (ai) state.settings.aiConfig = JSON.parse(ai);
+            if (ai) {
+                const parsedAI = JSON.parse(ai);
+                if (hasSecrets(parsedAI)) this.legacyAIConfig = parsedAI;
+                state.settings.aiConfig = stripSecrets(parsedAI);
+            }
         } catch {}
 
         // 10. Content Dispatch
@@ -272,7 +374,11 @@ class StorageManager {
             'whatchadoin_gist_token',
             'whatchadoin_gist_id',
             'whatchadoin_gist_filename',
-            'whatchadoin_voice_muted'
+            'whatchadoin_voice_muted',
+            'whatchadoin_ai_local_config',
+            BASE_REVISION_KEY,
+            CONFLICT_BACKUP_KEY,
+            CONFLICT_BACKUP_KEY + '_prev'
         ]);
 
         return !preserved.has(key);
@@ -503,58 +609,88 @@ class StorageManager {
         }
     }
 
+    private setBase(revision: number): void {
+        this.baseRevision = revision;
+        try { localStorage.setItem(BASE_REVISION_KEY, String(revision)); } catch { /* storage unavailable */ }
+    }
+
+    /** Keeps the losing side of a conflict (latest two) so nothing is lost silently. */
+    private backupLocal(reason: string): void {
+        const local = this.state;
+        if (!local) return;
+        try {
+            const prev = localStorage.getItem(CONFLICT_BACKUP_KEY);
+            if (prev) localStorage.setItem(CONFLICT_BACKUP_KEY + '_prev', prev);
+            localStorage.setItem(CONFLICT_BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), reason, state: local }));
+        } catch { /* quota or storage unavailable */ }
+        console.warn('[StorageManager] Local edits backed up to localStorage "' + CONFLICT_BACKUP_KEY + '": ' + reason);
+    }
+
+    /** True when the file has moved on from what this copy last read or wrote (or is another history). */
+    private diskDiverged(disk: WhatchadoinState): boolean {
+        const lineageDiffers = !!disk.lineage && !!this.state?.lineage && disk.lineage !== this.state.lineage;
+        return lineageDiffers || disk.revision !== this.baseRevision;
+    }
+
+    /** The file wins: back up unsynced local edits (if any differ), then adopt the file. */
+    private adoptDisk(disk: WhatchadoinState, reason: string): void {
+        const local = this.state;
+        const otherHistory = !!local?.lineage && !!disk.lineage && local.lineage !== disk.lineage;
+        const hasLocalEdits = !!local && ((local.revision ?? 0) > (this.baseRevision ?? 0) || otherHistory) && !sameContent(local, disk);
+        if (hasLocalEdits) this.backupLocal(reason);
+        this.setBase(disk.revision as number);
+        this.setState(disk, false);
+    }
+
     // Localhost Dev Bridge Integration
 
     private queueLocalApiWrite(state: WhatchadoinState): void {
-        if (!this.isLocalhost()) return;
+        if (!this.hasFileBridge()) return;
 
         if (this.localApiTimer) {
             clearTimeout(this.localApiTimer);
         }
 
-        this.localApiTimer = setTimeout(() => {
-            fetch(API_ENDPOINTS.STATE, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(state)
-            }).then(res => {
-                if (!res.ok) {
-                    console.debug('[StorageManager] Localhost /api/state write responded with status', res.status);
-                }
-            }).catch(() => {
-                // Silent fail if dev bridge isn't running
-            });
+        this.localApiTimer = setTimeout(async () => {
+            this.localApiTimer = null;
+            // Write rule: only write when the file is still exactly what we last read/wrote.
+            const disk = await this.readDisk();
+            if (disk && typeof disk.revision === 'number' && this.diskDiverged(disk)) {
+                console.warn('[StorageManager] File changed underneath a local edit; adopting the file version.');
+                this.adoptDisk(disk, 'file changed underneath a local edit');
+                return;
+            }
+            try {
+                const out = this.state ?? state;
+                if (!out.lineage) out.lineage = disk?.lineage || newLineage();
+                await this.writeDisk(out);
+                this.setBase(out.revision ?? 0);
+            } catch {
+                // Silent fail if the bridge isn't running
+            }
         }, SYNC_TIMINGS.LOCAL_API_DEBOUNCE_MS);
     }
 
+    /** The file is the base: adopt it when it moved or is another history; push ours only when it is exactly what we last synced. */
     public async syncFromLocalDiskIfNewer(): Promise<boolean> {
-        if (!this.isLocalhost()) return false;
+        if (!this.hasFileBridge()) return false;
+        if (this.localApiTimer) return false; // a local write is pending; its guard handles conflicts
 
-        try {
-            const res = await fetch(API_ENDPOINTS.STATE, { cache: 'no-store' });
-            if (!res.ok) return false;
+        const disk = await this.readDisk();
+        if (!disk || typeof disk.revision !== 'number') return false;
 
-            const diskState: WhatchadoinState = await res.json();
-            if (!diskState || !diskState.updatedAt) return false;
-
-            const currentState = this.getState();
-            const localHasUnpushed = typeof localStorage !== 'undefined' &&
-                localStorage.getItem(STORAGE_KEYS.HAS_UNPUSHED) === 'true';
-
-            const diskTime = new Date(diskState.updatedAt).getTime();
-            const localTime = new Date(currentState.updatedAt).getTime();
-
-            // If disk has newer changes and local has no unpushed edits, hydrate local state
-            if (diskTime > localTime && !localHasUnpushed) {
-                console.log('[StorageManager] Hydrated newer state from local disk /api/state.');
-                this.setState(diskState, false);
-                return true;
-            } else if (localHasUnpushed || localTime > diskTime) {
-                // Local is newer: push to local disk
-                this.queueLocalApiWrite(currentState);
+        const current = this.getState();
+        if (this.diskDiverged(disk)) {
+            if (sameContent(current, disk) && !(disk.lineage && current.lineage && disk.lineage !== current.lineage)) {
+                this.setBase(disk.revision);
+                return false;
             }
-        } catch {
-            return false;
+            console.log('[StorageManager] Adopted state from file (revision ' + disk.revision + ').');
+            this.adoptDisk(disk, 'file differs from the local copy');
+            return true;
+        }
+        if ((current.revision ?? 0) > disk.revision) {
+            this.queueLocalApiWrite(current);
         }
         return false;
     }
@@ -726,11 +862,12 @@ class StorageManager {
     }
 
     public updateSettings(updates: Partial<{ currency: string; aiConfig: AIConfig }>): void {
+        const safe = updates.aiConfig ? { ...updates, aiConfig: stripSecrets(updates.aiConfig) } : updates;
         this.updateState(prev => ({
             ...prev,
             settings: {
                 ...prev.settings,
-                ...updates
+                ...safe
             }
         }));
     }

@@ -1,80 +1,46 @@
 # whatchadoin MCP Server
 
-A high-performance, native **Model Context Protocol (MCP)** server for **whatchadoin**, connecting your habits, routines, schedule, goals, counters, and timelogs directly to **Antigravity CLI** and **Claude Code**.
+A local **Model Context Protocol (MCP)** server for **whatchadoin**. It gives any MCP client (Claude Code, Antigravity, Claude Desktop, Cursor, ...) read and write access to your planner: routines, habits, schedule, goals, tasks, counters, timelogs, plans, coins and dispatch.
 
----
-
-## ⚡ Direct Code Reuse Architecture
-
-Unlike browser-restricted **WebMCP** (`navigator.modelContext` / `use-webmcp-tool`), this server runs as a system-level MCP service communicating over JSON-RPC 2.0 (stdio), giving terminal-based AI agents full 2-way read and write access to your habit tracker without requiring an open browser tab.
+It talks JSON-RPC 2.0 over stdio and reads/writes one file, `routine.json`, the same file the app and the Obsidian plugin use. No browser tab needs to be open.
 
 ```
-+-------------------------------------------------------------+
-|   Antigravity CLI / Claude Code (Terminal AI Agents)        |
-+-------------------------------------------------------------+
-                              |
-                     JSON-RPC 2.0 (stdio)
-                              |
-                              v
-+-------------------------------------------------------------+
-|                 whatchadoin-mcp Server                      |
-|                                                             |
-|  * Reuses 60 tools directly from:                           |
-|    src/features/ai/toolDefinitions.ts                       |
-|  * Reuses time/duration parsers from:                       |
-|    src/utils.ts (parseDuration, formatMinutes, etc.)        |
-|  * Atomic State Store & Sync:                               |
-|    routine.json (Single Source of Truth)                    |
-+-------------------------------------------------------------+
+MCP client (Claude Code, Antigravity, ...)
+        |  JSON-RPC 2.0 over stdio
+        v
+mcp-server/index.ts   tool list = src/features/ai/toolDefinitions.ts (shared with the app) + MCP overlay
+mcp-server/handlers.ts  one handler per tool, writing the app's field names
+mcp-server/store.ts     load / atomic save of routine.json (tmp file + rename)
 ```
 
 ---
 
-## 🚀 Registered Tools (61 Total)
+## Setup (Mac)
 
-### 1. Habit Engine Superpowers
-- `read_lagging`: Pinpoints the oldest uncompleted date and required duration for single-day focus (supports global focus or habit-specific scope).
-- `auto_fill_habit`: Multi-routine chronological backfill with surplus cascading (e.g., logging 2 hours backfills missed days across routines).
-- `log_partial_progress`: Logs partial progress (minutes or counts), updating habit progress, timelogs, and matching counters simultaneously.
-- `get_daily_summary`: **New Superpower Tool!** Delivers a complete daily briefing in one shot: habit completion rate, completed & pending habits, pending quick tasks, counter progress vs targets, and a motivational quote.
+Requirements: Node 22.6+ (for `--experimental-strip-types`) and this repo cloned somewhere, with `pnpm install` (or `npm install`) run once.
 
-### 2. Routine & Schedule Management
-- `read_state`: Returns full state (routines, goals, habits, quick tasks, counters, coins, milestones).
-- `read_schedule`: Returns weekly schedule (Monday–Sunday) with templates, scheduled time blocks, and habit bank.
-- `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`.
-- `create_template`, `edit_template`, `delete_template`, `map_template_to_day`.
-- `schedule_myday_block`: Schedules blocks with day resolution, shared template uncoupling, and overlap detection.
-- `move_block`, `delete_myday_block`.
+### Pick the state file
 
-### 3. Habit & Goal Bank
-- `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`.
-- `add_life_goal`, `add_routine_goal`, `add_money_goal`, `edit_goal`, `delete_goal`, `toggle_goal`.
-- `read_habit_bundles`, `toggle_habit_bundle`.
+The server finds `routine.json` in this order (first match wins):
 
-### 4. Quick Tasks & Inbox
-- `read_quick_tasks`: Lists all inbox tasks with completion breakdown.
-- `add_quick_task`, `toggle_quick_task`, `delete_quick_task`, `clear_completed_tasks`.
+| Option | Meaning |
+|---|---|
+| `--state <file>` | use exactly this file |
+| `--vault <vaultRoot>` | use `<vaultRoot>/data/whatchadoin/routine.json` (the Obsidian plugin's file) |
+| `WHATCHADOIN_STATE_PATH=<file>` | environment variable |
+| default | `<this repo>/data/routine.json` |
 
-### 5. Counters & Milestones
-- `read_counters`: Reads counters with cadence, today count, backlog, and targets.
-- `update_counter`: Increment/decrement counter and record event.
-- `reset_counter`, `add_counter`, `delete_counter`.
-- `read_milestones`, `set_milestone`, `delete_milestone`.
+`~` is expanded. If the file does not exist yet, it is created with a default routine on the first write.
 
-### 6. Timelogs, Plans, Quotes, Coins & Dispatch
-- `read_timelogs`, `add_timelog`, `delete_timelog`.
-- `read_plans`, `create_plan`, `edit_plan`, `delete_plan`.
-- `read_quotes`, `add_quote`, `delete_quote`.
-- `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`.
-- `read_dispatch`, `toggle_dispatch_slot`, `add_dispatch_slot`.
-- `set_currency`, `navigate_app`.
+### Claude Code
 
----
+```bash
+claude mcp add whatchadoin -- node --experimental-strip-types \
+  /path/to/whatchadoin/mcp-server/index.ts --vault "/path/to/YourVault"
+```
 
-## 🛠️ Configuration & Usage
+Or in a project's `.mcp.json`:
 
-### 1. Antigravity CLI
-Configured in `.agents/mcp_config.json`:
 ```json
 {
   "mcpServers": {
@@ -82,25 +48,97 @@ Configured in `.agents/mcp_config.json`:
       "command": "node",
       "args": [
         "--experimental-strip-types",
-        "/Users/alhamdulillah/codespace/habits/whatchadoin/mcp-server/index.ts"
+        "/path/to/whatchadoin/mcp-server/index.ts",
+        "--vault", "/path/to/YourVault"
       ]
     }
   }
 }
 ```
 
-### 2. Claude Code
-Configured in `.mcp.json` or added via command:
+### Any other MCP client (Antigravity, Claude Desktop, Cursor, ...)
+
+Use the same `command` + `args` block in that client's MCP config file (for Antigravity: `.agents/mcp_config.json`). For an iCloud Obsidian vault the root is usually
+`~/Library/Mobile Documents/iCloud~md~obsidian/Documents/<VaultName>`.
+
+### Other flags
+
+- `--no-sync` (or `WHATCHADOIN_SYNC=off`): never pull from / push to a GitHub Gist, even if `.sync_config.json` or `WHATCHADOIN_GIST_*` env vars are set.
+- `--help`: print usage.
+
+On start the server logs which state file it uses, and where that came from, to stderr.
+
+### Manual test
+
 ```bash
-claude mcp add whatchadoin node --experimental-strip-types /Users/alhamdulillah/codespace/habits/whatchadoin/mcp-server/index.ts
+printf '%s\n' \
+ '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}' \
+ '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_daily_summary","arguments":{}}}' \
+ | node --experimental-strip-types mcp-server/index.ts --state /tmp/test-routine.json --no-sync
 ```
 
-### 3. Manual Test Run
-You can test the server anytime:
-```bash
-node --experimental-strip-types habits/whatchadoin/mcp-server/index.ts
-```
-Send:
-```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_daily_summary","arguments":{}}}
-```
+Point tests at a copy or a scratch file, never at your real planner. `npx tsx scripts/verify-mcp.ts` runs the full check suite against a temp file.
+
+---
+
+## Rules every tool follows
+
+### Idempotency (all `add_*` / `create_*` tools)
+
+Retries and repeated agent runs must not create duplicates. Applies to `create_routine`, `add_life_goal`, `add_routine_goal`, `add_money_goal`, `add_habit`, `create_template`, `schedule_myday_block`, `add_quick_task`, `add_counter`, `set_milestone`, `add_timelog`, `create_plan`, `add_quote`, `add_coins_entry`, `add_dispatch_slot`.
+
+1. **`clientId` given**: it becomes the new item's id. A later call with the same `clientId` in the same scope returns that item and writes nothing. This is the safest way to make a retry safe.
+2. **No `clientId`**: if an item in the same scope already has the same normalized key, it is returned instead of creating a new one. The key is the name (trimmed, spaces collapsed, case-insensitive). Goals and quick tasks only match items that are still open, so you can re-add a task you already finished. Other keys:
+   - timelogs: start time + end time + tag + description on that date
+   - coins: year + month + source + amount + notes
+   - blocks: name + start + duration on the target template
+   - milestones: the same text block on that date
+   - dispatch: platform + title on that date
+3. `allowDuplicate: true` skips rule 2 and always creates a new item.
+
+A deduplicated call returns `{ success: true, deduped: true, <item> }` and does not touch the file.
+
+### Field names follow the app
+
+The app is the source of truth (`src/types/*`, `src/hooks/useWebMCPIntegration.ts`). The MCP writes:
+
+- goals and tasks: `name` (old input `text` / `title` still accepted). New goals get `createdAt` (ISO) and `type` (`life` / `routine` / `money`). New quick tasks go first, like in the app.
+- habit goal links: `routineGoalId` plus the `routineGoalIds`, `lifeGoalIds` and `moneyGoalIds` arrays. Input can be the tool schema's `linkedRoutineGoalId` / `linkedLifeGoalId` / `linkedMoneyGoalId` or the arrays. Colour comes from the first linked goal when none is given.
+- counters: `targetCount` (input `target` accepted), with the app's rollover into `backlog` and a `todayEvents` audit trail.
+- coins: `year` + `month` (input `date: "YYYY-MM"` accepted).
+- habit bundles: `items[].habitId`.
+- dispatch: `days[date].completedSlotIds` / `adHocSlots`.
+- **`dayMapping`**: full weekday names (`"Monday"`), because that is what the app reads. Input `day` can be `Monday`, `mon`, or `0`-`6` (0 = Sunday). Numeric keys already in the file are read, then rewritten as names on the next schedule write.
+
+### Safety
+
+- Every write is atomic (temp file + rename) and checked first: anything that is not a full state object is refused.
+- If the file cannot be parsed, it is never overwritten. A copy is kept beside it and tools return an error until the file is fixed.
+- AI API keys are never stored. Any `settings.aiConfig.apiKey` or `settings.aiConfig.profiles[*].apiKey` is cleared on write and on Gist push, because keys live in the Obsidian plugin's settings.
+
+---
+
+## Tools (61)
+
+Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the idempotency fields and a few aliases on top.
+
+- **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`
+- **Routines:** `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`
+- **Templates and schedule:** `create_template`, `edit_template`, `delete_template`, `map_template_to_day`, `schedule_myday_block`, `move_block`, `delete_myday_block`
+- **Habits:** `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `read_habit_bundles`, `toggle_habit_bundle`, `auto_fill_habit`, `log_partial_progress`
+- **Goals:** `add_life_goal`, `add_routine_goal`, `add_money_goal`, `edit_goal`, `delete_goal`, `toggle_goal`
+- **Quick tasks:** `read_quick_tasks`, `add_quick_task`, `toggle_quick_task`, `delete_quick_task`, `clear_completed_tasks`
+- **Counters:** `read_counters`, `add_counter`, `update_counter`, `reset_counter`, `delete_counter`
+- **Calendar:** `read_milestones`, `set_milestone`, `delete_milestone`
+- **Timelogs:** `read_timelogs`, `add_timelog`, `delete_timelog`
+- **Plans:** `read_plans`, `create_plan`, `edit_plan`, `delete_plan` (`isLife: true` for Life plans)
+- **Quotes:** `read_quotes`, `add_quote`, `delete_quote`
+- **Coins:** `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`
+- **Dispatch:** `read_dispatch`, `toggle_dispatch_slot`, `add_dispatch_slot`
+- **Other:** `set_currency`, `navigate_app` (has no effect here, since the server has no UI)
+
+---
+
+## Optional Gist sync
+
+If `.sync_config.json` (repo root) or `WHATCHADOIN_GIST_TOKEN` + `WHATCHADOIN_GIST_ID` are set, the server pulls a newer Gist copy on start and pushes changes in 2-minute batches. `--no-sync` turns this off.

@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {sendToProvider} from '../utils/aiProviders';
 import {ExternalLink, PanelBottom, PanelRight, Send, Settings, X} from 'lucide-react';
 import AIConfigEditor from './AIConfigEditor';
+import {AI_CONFIG_EVENT, activeProfile as getActiveProfile, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig} from '../services/aiConfigStore';
 import {AI_TOOL_DEFINITIONS as TOOLS} from '../features/ai/toolDefinitions';
 
 export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
@@ -23,48 +24,22 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
         }
     };
 
-    const [config, setConfig] = useState(() => {
-        const saved = localStorage.getItem('whatchadoin_ai_config');
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (parsed.profiles) return parsed;
-                return {
-                    activeProfileId: 'default', profiles: [{
-                        id: 'default',
-                        name: 'Default Profile',
-                        provider: parsed.provider || 'openai',
-                        model: parsed.model || 'gpt-4o',
-                        apiKey: parsed.apiKey || '',
-                        customEndpoint: parsed.customEndpoint || ''
-                    }]
-                };
-            } catch {
-            }
-        }
-        return {
-            activeProfileId: 'default', profiles: [{
-                id: 'default',
-                name: 'Default Profile',
-                provider: 'openai',
-                model: 'gpt-4o',
-                apiKey: '',
-                customEndpoint: ''
-            }]
-        };
-    });
+    const [config, setConfigState] = useState<AIConfig>(() => peekAIConfig());
+    const setConfig = (next: AIConfig) => {
+        setConfigState(next);
+        void saveAIConfig(next);
+    };
+    useEffect(() => {
+        void loadAIConfig().then(setConfigState);
+    }, []);
     const [showSettings, setShowSettings] = useState(!isDocked);
 
     useEffect(() => {
-        localStorage.setItem('whatchadoin_ai_config', JSON.stringify(config));
-    }, [config]);
-
-    useEffect(() => {
         const handleConfigUpdate = (e: any) => {
-            setConfig(e.detail);
+            setConfigState(e.detail);
         };
-        window.addEventListener('ai_config_updated', handleConfigUpdate as EventListener);
-        return () => window.removeEventListener('ai_config_updated', handleConfigUpdate as EventListener);
+        window.addEventListener(AI_CONFIG_EVENT, handleConfigUpdate as EventListener);
+        return () => window.removeEventListener(AI_CONFIG_EVENT, handleConfigUpdate as EventListener);
     }, []);
 
     useEffect(() => {
@@ -93,7 +68,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
 
     const handleSend = async () => {
         if (!input.trim()) return;
-        const activeProfile = config.profiles.find((p: any) => p.id === config.activeProfileId) || config.profiles[0];
+        const activeProfile = getActiveProfile(config);
         if (!activeProfile.apiKey) {
             alert("Please configure your API Key in Settings first.");
             if (!isDocked) {
@@ -120,7 +95,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
     };
 
     const processLLMLoop = async (currentMsgs: any[]) => {
-        const activeProfile = config.profiles.find((p: any) => p.id === config.activeProfileId) || config.profiles[0];
+        const activeProfile = getActiveProfile(config);
         const currentAppState = appStateRef.current || appState;
         const response = await sendToProvider(currentMsgs, currentAppState, TOOLS, activeProfile);
 
@@ -176,7 +151,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
     };
 
     return (<div
-        style={{display: 'flex', height: '100vh', background: 'var(--bg)', color: '#fff', fontFamily: 'system-ui'}}>
+        style={{display: 'flex', height: '100vh', background: 'var(--bg)', color: 'var(--text-strong)', fontFamily: 'system-ui'}}>
         {/* Sidebar Settings */}
         <div style={{
             width: showSettings ? '300px' : '0',
@@ -208,7 +183,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
             }}>
                 <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                     {!isDocked && (<button onClick={() => setShowSettings(!showSettings)} style={{
-                        background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer'
+                        background: 'transparent', border: 'none', color: 'var(--text-strong)', cursor: 'pointer'
                     }}>
                         <Settings size={20}/>
                     </button>)}
@@ -217,7 +192,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                         display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', marginLeft: '12px'
                     }}>
                         <div style={{
-                            width: 8, height: 8, borderRadius: '50%', background: appState ? '#4ade80' : '#f87171'
+                            width: 8, height: 8, borderRadius: '50%', background: appState ? '#4ade80' : 'var(--danger)'
                         }}></div>
                         {appState ? 'Connected' : 'Waiting...'}
                     </div>
@@ -271,7 +246,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                     </div>) : (<div style={{
                         padding: '12px 16px',
                         background: msg.role === 'user' ? 'var(--accent)' : 'var(--panel-bg)',
-                        color: msg.role === 'user' ? '#000' : '#fff',
+                        color: msg.role === 'user' ? 'var(--on-accent)' : 'var(--text-strong)',
                         borderRadius: '12px',
                         border: msg.role === 'user' ? 'none' : '1px solid var(--panel-border)'
                     }}>
@@ -296,7 +271,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                                padding: '12px 16px',
                                background: 'var(--panel-bg)',
                                border: '1px solid var(--panel-border)',
-                               color: '#fff',
+                               color: 'var(--text-strong)',
                                borderRadius: '8px',
                                fontSize: '15px'
                            }}
@@ -307,7 +282,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                         style={{
                             padding: '0 20px',
                             background: 'var(--accent)',
-                            color: '#000',
+                            color: 'var(--on-accent)',
                             border: 'none',
                             borderRadius: '8px',
                             cursor: (isLoading || !appState) ? 'not-allowed' : 'pointer',

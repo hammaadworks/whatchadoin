@@ -56,7 +56,7 @@ export default function MilestonesView({
                 } else if (goal) {
                     return (<strong {...props} style={{
                         color: 'var(--accent)',
-                        background: 'rgba(234, 179, 8, 0.1)',
+                        background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
                         padding: '0 4px',
                         borderRadius: '4px'
                     }}>
@@ -114,7 +114,7 @@ export default function MilestonesView({
                             padding: '8px 12px',
                             background: !showAllMilestones ? 'var(--accent)' : '',
                             boxShadow: !showAllMilestones ? '0 0 12px var(--accent)' : 'none',
-                            color: !showAllMilestones ? '#000' : 'currentColor',
+                            color: !showAllMilestones ? 'var(--on-accent)' : 'currentColor',
                             borderColor: !showAllMilestones ? 'var(--accent)' : '',
                             height: '37px',
                             display: 'flex',
@@ -226,7 +226,7 @@ export default function MilestonesView({
                                         style={{
                                             fontSize: '16px',
                                             fontWeight: 'bold',
-                                            color: isActiveDate ? '#fff' : 'var(--text-secondary)',
+                                            color: isActiveDate ? 'var(--text-strong)' : 'var(--text-secondary)',
                                             cursor: 'pointer',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -241,7 +241,7 @@ export default function MilestonesView({
                                         {isAllDone ? (<CheckCircle2 size={16} color="var(--success, #22c55e)"/>) : (
                                             <span style={{
                                                 fontSize: '12px',
-                                                color: diffDays < 0 ? '#ef4444' : 'var(--accent)',
+                                                color: diffDays < 0 ? 'var(--danger)' : 'var(--accent)',
                                                 fontWeight: 'normal'
                                             }}>
                                             {diffStr}

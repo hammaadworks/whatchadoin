@@ -1,0 +1,29 @@
+.workspace-leaf-content[data-type="whatchadoin-view"] .view-content {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.wcd-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #111418;
+}
+.wcd-banner {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: var(--font-ui-small);
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}
+.wcd-message {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.is-mobile .workspace-leaf-content[data-type="whatchadoin-view"] .view-content {
+  padding-bottom: env(safe-area-inset-bottom);
+}

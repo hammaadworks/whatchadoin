@@ -1,3 +1,5 @@
+import {toast} from '../utils/toast';
+import {getContainerWidth} from '../hooks/useContainerWidth';
 import React, {useEffect, useState} from 'react';
 import {Activity, Plus, Rocket, Target} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
@@ -178,7 +180,7 @@ export default function RoutineGoalPane({
                     const updatedTemplates = templates.map((t: Template) => ({
                         ...t, blocks: t.blocks.map((b: TemplateBlock) => {
                             if (b.routineGoalId && linkedRoutineGoalIds.includes(b.routineGoalId)) {
-                                return {...b, color: '#ffffff'};
+                                return {...b, color: 'var(--text-strong)'};
                             }
                             return b;
                         })
@@ -246,7 +248,7 @@ export default function RoutineGoalPane({
                     onFilterClear={() => {
                     }}
                 />
-                <div style={{
+                <div className="pane-scroll" style={{
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '12px',
@@ -277,7 +279,7 @@ export default function RoutineGoalPane({
                                     onEdit={openEditRoutineGoal}
                                     onCardClick={(g) => setInfoGoalId(g.id)}
                                     onBadgeClick={(id) => {
-                                        if (window.innerWidth >= 1400) {
+                                        if (getContainerWidth() >= 1180) {
                                             if (onRoutineGoalBadgeClick) onRoutineGoalBadgeClick(id);
                                         } else {
                                             setDrawerRoutineGoalId(id);
@@ -308,11 +310,13 @@ export default function RoutineGoalPane({
                                             onClick={() => {
                                                 setConfirmConfig({
                                                     title: 'Delete All Completed',
-                                                    message: 'Are you sure you want to delete all completed routine goals? This cannot be undone.',
+                                                    message: 'Clear all finished routine goals? You can undo right after.',
                                                     isDanger: true,
                                                     onConfirm: () => {
-                                                        setRoutineGoals(routineGoals.filter((g) => !g.completed));
+                                                        const before = routineGoals;
+                                                        setRoutineGoals(before.filter((g) => !g.completed));
                                                         setConfirmConfig(null);
+                                                        toast('Cleared finished routine goals.', () => setRoutineGoals(before));
                                                     }
                                                 });
                                             }}
@@ -347,26 +351,15 @@ export default function RoutineGoalPane({
                             marginTop: '8px'
                         }}>
                             <Rocket size={32} style={{marginBottom: '12px', opacity: 0.5, color: 'var(--accent)'}}/>
-                            <div style={{fontSize: '14px', fontWeight: '500', color: '#fff'}}>No routine goals yet</div>
-                            <div style={{fontSize: '12px', marginTop: '4px', opacity: 0.7}}>Add major goals you want to
-                                achieve during this period.
+                            <div style={{fontSize: '14px', fontWeight: '500', color: 'var(--text-strong)'}}>No routine goals yet</div>
+                            <div style={{fontSize: '13px', marginTop: '4px'}}>The big things you want to finish in this period. Tap the + button to add the first one.
                             </div>
                         </div>)}
                 </div>
             </div>
 
             {/* BOTTOM METRICS: Routine Insights */}
-            <div style={{
-                flex: 'none',
-                background: 'rgba(0,0,0,0.3)',
-                borderTop: '1px solid var(--panel-border)',
-                padding: '0 16px',
-                minHeight: '44px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                gap: '8px'
-            }}>
+            <div className="pane-footer">
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
                 }}>
