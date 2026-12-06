@@ -481,7 +481,7 @@ export default function HabitList({
                                 alignItems: 'center',
                                 overflow: 'hidden'
                             }}>
-                                {(goal.time || goal.duration) && (
+                                {parseDuration(goal.time ?? goal.duration) > 0 && (
                                     <div style={{
                                         display: 'flex',
                                         alignItems: 'center',
@@ -490,7 +490,7 @@ export default function HabitList({
                                         fontSize: '11px',
                                         whiteSpace: 'nowrap'
                                     }}>
-                                        <Clock size={10}/> {goal.time || (typeof goal.duration === 'number' ? `${goal.duration}m` : goal.duration)}
+                                        <Clock size={10}/> {(() => { const m = parseDuration(goal.time ?? goal.duration); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; })()}
                                     </div>
                                 )}
 

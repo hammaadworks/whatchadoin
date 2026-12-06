@@ -1844,11 +1844,13 @@ export default function MemoPane({
                                         gap: '6px',
                                         cursor: 'pointer',
                                         minHeight: '40px',
-                                        whiteSpace: 'nowrap'
+                                        whiteSpace: 'nowrap',
+                                        minWidth: 0,
+                                        overflow: 'hidden'
                                     }}
                                     title="Add Life Memo"
                                 >
-                                    <FilePlus size={15}/> + Life Memo
+                                    <FilePlus size={15} style={{flexShrink: 0}}/><span style={{overflow: 'hidden', textOverflow: 'ellipsis'}}>Life Memo</span>
                                 </button>
                                 <button
                                     onClick={() => createNote(null, false)}
@@ -1866,11 +1868,13 @@ export default function MemoPane({
                                         gap: '6px',
                                         cursor: 'pointer',
                                         minHeight: '40px',
-                                        whiteSpace: 'nowrap'
+                                        whiteSpace: 'nowrap',
+                                        minWidth: 0,
+                                        overflow: 'hidden'
                                     }}
                                     title="Add Routine Memo"
                                 >
-                                    <FilePlus size={15}/> + Routine Memo
+                                    <FilePlus size={15} style={{flexShrink: 0}}/><span style={{overflow: 'hidden', textOverflow: 'ellipsis'}}>Routine Memo</span>
                                 </button>
                             </div>
                             {!isMobile && (

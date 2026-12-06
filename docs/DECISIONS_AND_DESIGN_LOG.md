@@ -298,3 +298,14 @@ His words: "keep just one source of truth ... without leaking things into the br
 - **D54 MCP `--vault` follows the plugin setting** (`.obsidian/plugins/whatchadoin/data.json` → `statePath`, unsafe paths ignored), so app and agents share one file wherever it lives.
 - Rejected for now: splitting routine.json into one note per goal (sync conflicts, mobile write cost, money numbers would leave the data file); revisit only if the link flow proves too thin. Checks: `scripts/verify-mcp.ts` section 9.
 
+
+## 36. 2026-12-06: UI pass on desktop + phone, light + dark (his ask: "no overflowing, blocked, hidden UI ... consistent all across the devices")
+Tested live in Obsidian (remote debugging, desktop + 390×844 phone emulation, both themes). Fixed:
+- Timeline: names end in "…" instead of being cut mid-letter (text-overflow lives on the text span, not the flex box); ranges read "4:30 – 5:00 PM" (meridiem once); Free Time stays on one line; 96px under the grid so the last block clears the + button. Short blocks already sit side by side (drawn-height layout); his phone showed overlaps because it still ran an older build.
+- Habit cards: the colour "dot" stretched into a full-width white lens on vertical cards; now a 3px left bar, and no mark at all when a habit has no colour (`#ffffff` is getGoalColor's "none").
+- Memo header: "+ Life Memo" / "+ Routine Memo" overlapped in the narrow column; icon + label only, shrink with ellipsis.
+- Assistant docked right squashed the whole app to 28px (column layout); `.layout.dock-right` is a row. Narrow panels: the model picker takes its own row; centre tabs turn icon-only (labels kept for screen readers, titles on hover).
+- Assistant question box: a growing textarea (up to ~6 lines), Enter sends, Shift+Enter new line, IME-safe.
+- Theme: in Obsidian, "System" follows Obsidian's light/dark (plugin sends it on load and on css-change), not the OS.
+- Lists (goals, habits) scroll clear of the + button on phones.
+Open (polish, his call): whole-rupee amounts show ".00"; start/end time pills differ in size on long blocks; some habit durations show without a unit ("15"); timelog note placeholder clipped.

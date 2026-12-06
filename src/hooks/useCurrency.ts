@@ -126,7 +126,8 @@ export function useCurrency() {
         return new Intl.NumberFormat(locale, {
             style: 'currency',
             currency: currency,
-            minimumFractionDigits: options?.minimumFractionDigits ?? 2,
+            // whole amounts read clean (₹1,20,000), amounts with paise keep them (₹1,20,000.50)
+            minimumFractionDigits: options?.minimumFractionDigits ?? (Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2),
             maximumFractionDigits: options?.maximumFractionDigits ?? 2
         }).format(amount);
     }, [currency]);

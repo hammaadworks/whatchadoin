@@ -748,7 +748,8 @@ export default function TimelogView({
                         id="timelog-desc"
                         type="text"
                         aria-label="Time log activity description"
-                        placeholder="What did you do? (e.g. read 20 pages)"
+                        placeholder="What did you do?"
+                        title="For example: read 20 pages"
                         value={timeLogForm.desc}
                         onChange={e => setTimeLogForm(prev => ({...prev, desc: e.target.value}))}
                         style={{

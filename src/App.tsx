@@ -861,7 +861,7 @@ export default function App() {
                              zIndex: 90
                          }}>
                         <button
-                            className={`tab ${activeCenterTab === 'tasks' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'tasks' ? 'active' : ''}`} title="Tasks"
                             onClick={() => {
                                 setActiveCenterTab('tasks');
                                 setMobileTab('tasks');
@@ -871,7 +871,7 @@ export default function App() {
                             <ListTodo size={16}/> Tasks
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'myday' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'myday' ? 'active' : ''}`} title="My Day"
                             onClick={() => {
                                 setActiveCenterTab('myday');
                                 setMobileTab('myday');
@@ -881,7 +881,7 @@ export default function App() {
                             <Clock size={16}/> My Day
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'calendar' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'calendar' ? 'active' : ''}`} title="Calendar"
                             onClick={() => {
                                 setActiveCenterTab('calendar');
                                 setMobileTab('calendar');
@@ -891,7 +891,7 @@ export default function App() {
                             <Calendar size={16}/> Calendar
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'coins' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'coins' ? 'active' : ''}`} title="Coins"
                             onClick={() => {
                                 setActiveCenterTab('coins');
                                 setMobileTab('coins');
@@ -901,7 +901,7 @@ export default function App() {
                             <TrendingUp size={16}/> Coins
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'memo' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'memo' ? 'active' : ''}`} title="Memo"
                             onClick={() => {
                                 setActiveCenterTab('memo');
                                 setMobileTab('memo');
@@ -911,7 +911,7 @@ export default function App() {
                             <BookOpen size={16}/> Memo
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'counters' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'counters' ? 'active' : ''}`} title="Counters"
                             onClick={() => {
                                 setActiveCenterTab('counters');
                                 setMobileTab('counters');

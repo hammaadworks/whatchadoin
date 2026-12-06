@@ -29,6 +29,23 @@
     width: 100%;
 }
 
+/* centre tabs: labels never wrap; when the bar is narrow (assistant docked, small window) they become icon-only.
+   font-size 0 hides the text visually but screen readers still read it. */
+.myday-area > .tabs { container: centertabs / inline-size; }
+.myday-area > .tabs .tab { white-space: nowrap; }
+@container centertabs (max-width: 600px) {
+    .myday-area > .tabs .tab { font-size: 0; gap: 0 !important; }
+}
+
+/* assistant docked right: it sits beside the app, never under it (a column layout squashed the app to 0 height) */
+.layout.dock-right {
+    flex-direction: row;
+}
+
+.layout.dock-right > .main-app-wrapper {
+    min-width: 0;
+}
+
 /* ---------- focus and browser surfaces ---------- */
 :where(button, a, [role="button"], [tabindex], summary):focus-visible {
     outline: 2px solid var(--accent);
@@ -543,6 +560,12 @@ input, textarea {
 
     .mobile-tab-bar .tab-btn:active svg {
         transform: scale(0.9);
+    }
+
+    /* lists scroll clear of the floating + button, so the last row's controls are never covered */
+    .pane-scroll,
+    .habits-list-scroll-container {
+        padding-bottom: calc(56px + var(--s-4) * 2);
     }
 
     /* the one add button */

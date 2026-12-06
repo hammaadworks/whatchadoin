@@ -14,16 +14,23 @@ function readChoice(): ThemeChoice {
     return 'system';
 }
 
-/** Apply the choice to <html>. 'system' removes the attribute so the OS decides. */
+/** Inside Obsidian, "System" means Obsidian's own light/dark (sent by the plugin), not the OS. */
+const hostTheme = (): 'light' | 'dark' | undefined =>
+    (window as unknown as { __WHATCHADOIN_HOST__?: { obsidianTheme?: 'light' | 'dark' } }).__WHATCHADOIN_HOST__?.obsidianTheme;
+
+/** Apply the choice to <html>. 'system' follows Obsidian when hosted there, else removes the attribute so the OS decides. */
 export function applyTheme(choice: ThemeChoice) {
     const root = document.documentElement;
-    if (choice === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', choice);
+    const effective = choice === 'system' ? hostTheme() : choice;
+    if (effective) root.setAttribute('data-theme', effective);
+    else root.removeAttribute('data-theme');
 }
 
 /** Call once before the first render so there is no flash of the wrong theme. */
 export function initTheme() {
     applyTheme(readChoice());
+    // Obsidian sends its theme on load and on every change; re-apply the saved choice against it.
+    window.addEventListener('whatchadoin_host_theme', () => applyTheme(readChoice()));
 }
 
 export function useTheme() {

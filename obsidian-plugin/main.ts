@@ -42,6 +42,7 @@ function sub(list,cb){list.push(cb);return function(){var i=list.indexOf(cb);if(
 function call(op,payload){return new Promise(function(res,rej){var id=++n;pend[id]={res:res,rej:rej};p.postMessage({wcd:1,id:id,op:op,payload:payload},'*');});}
 window.addEventListener('message',function(e){if(e.source!==p)return;var d=e.data;if(!d||d.wcd!==1)return;
 if(d.op==='change'){cbs.slice().forEach(function(f){f();});return;}
+if(d.op==='theme'){window.__WHATCHADOIN_HOST__&&(window.__WHATCHADOIN_HOST__.obsidianTheme=d.payload);window.dispatchEvent(new Event('whatchadoin_host_theme'));return;}
 if(d.op==='memosChanged'){mcbs.slice().forEach(function(f){f(d.payload);});return;}
 if(d.op==='openMemo'){if(ocbs.length)ocbs.slice().forEach(function(f){f(d.payload);});else heldOpen=d.payload;return;}
 var q=pend[d.id];if(!q)return;delete pend[d.id];if(d.ok)q.res(d.result);else q.rej(new Error(d.error));});
@@ -586,7 +587,11 @@ class WhatchadoinView extends ItemView {
         this.cleanups.push(this.plugin.onMemosChanged(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'memosChanged' }, frameOrigin())));
         // Before the frame has loaded, a message would be lost: the request then stays pending and the app takes it on start.
         let loaded = false;
-        frame.addEventListener('load', () => { loaded = true; }, { once: true });
+        // The app's "System" theme follows Obsidian's light/dark (not the OS), on load and whenever it changes.
+        const sendTheme = () => frame.contentWindow?.postMessage({ wcd: 1, op: 'theme', payload: document.body.classList.contains('theme-light') ? 'light' : 'dark' }, frameOrigin());
+        frame.addEventListener('load', () => { loaded = true; sendTheme(); }, { once: true });
+        const themeRef = this.app.workspace.on('css-change', sendTheme);
+        this.cleanups.push(() => this.app.workspace.offref(themeRef));
         this.cleanups.push(this.plugin.onOpenMemo((path) => {
             if (!loaded) return;
             this.plugin.pendingOpen = null;

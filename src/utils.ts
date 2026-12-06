@@ -453,10 +453,10 @@ export function sortHabits<T extends {
  * item's colour travels as --card-color and shows up as a small leading dot (see .item-card in index.css).
  */
 export function getCardBgStyle(hexColors: string[] | string | null | undefined, _hasColorExplicit = false): CSSProperties {
-    const colors = Array.isArray(hexColors) ? hexColors : (hexColors ? [hexColors] : []);
-    const firstColor = colors[0] || 'var(--accent)';
+    // '#ffffff' is getGoalColor's "no colour" fallback: no colour means no dot, not a white one.
+    const colors = (Array.isArray(hexColors) ? hexColors : (hexColors ? [hexColors] : [])).filter((c) => c.toLowerCase() !== '#ffffff');
     return {
-        '--card-color': firstColor,
+        ...(colors[0] ? {'--card-color': colors[0]} : {}),
         background: 'transparent',
         border: 'none',
         borderBottom: '1px solid var(--hairline)',

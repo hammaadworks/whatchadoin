@@ -577,6 +577,18 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     background: var(--card-color);
 }
 
+/* vertical cards (habits): the colour is a slim bar on the left edge, never a full-width strip */
+.item-card[style*="flex-direction: column"][style*="--card-color"]::before {
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    height: auto;
+    margin: 0;
+    border-radius: 2px;
+}
+
 .item-card:hover {
     background: var(--surface-light);
 }
@@ -1741,6 +1753,12 @@ input[type="date"]::-webkit-date-and-time-value {
     cursor: pointer;
 }
 .ai-model-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* a narrow assistant (docked panel, phone sheet): the model picker takes its own full-width row so the model name stays readable */
+.ai-dock-container { container: aidock / inline-size; }
+@container aidock (max-width: 520px) {
+    .ai-panel-header { flex-wrap: wrap; row-gap: 8px; }
+    .ai-panel-header .ai-model-picker { order: 3; flex: 1 1 100%; max-width: none; margin-left: 0; }
+}
 .ai-model-picker-text {
     display: flex;
     flex-direction: column;

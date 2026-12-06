@@ -321,13 +321,19 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
             </div>
 
             <div className="ai-panel-compose" style={{padding: '24px', borderTop: '1px solid var(--panel-border)', background: 'var(--bg)'}}>
-                <div style={{display: 'flex', gap: '12px', maxWidth: '800px', margin: '0 auto'}}>
-                    <input name="auto_field_2"
-                           type="text"
+                <div style={{display: 'flex', gap: '12px', maxWidth: '800px', margin: '0 auto', alignItems: 'flex-end'}}>
+                    {/* Grows with the question (up to ~6 lines, then scrolls) so a long ask stays readable.
+                        Enter sends; Shift+Enter adds a line; an IME composition never sends early. */}
+                    <textarea name="auto_field_2"
+                           rows={1}
                            value={input}
+                           ref={(el) => { if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; } }}
                            onChange={e => setInput(e.target.value)}
-                           onKeyDown={e => e.key === 'Enter' && handleSend()}
+                           onKeyDown={e => {
+                               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); }
+                           }}
                            placeholder="Ask: plan my morning, add a habit…"
+                           aria-label="Ask the assistant"
                            style={{
                                flex: 1,
                                minWidth: 0,
@@ -336,7 +342,12 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                                border: '1px solid var(--panel-border)',
                                color: 'var(--text-strong)',
                                borderRadius: '8px',
-                               fontSize: '15px'
+                               fontSize: '15px',
+                               lineHeight: 1.4,
+                               resize: 'none',
+                               maxHeight: '160px',
+                               overflowY: 'auto',
+                               fontFamily: 'inherit'
                            }}
                     />
                     <button
@@ -344,6 +355,8 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                         disabled={isLoading || !appState}
                         style={{
                             padding: '0 20px',
+                            minHeight: '46px',
+                            flexShrink: 0,
                             background: 'var(--accent)',
                             color: 'var(--on-accent)',
                             border: 'none',
