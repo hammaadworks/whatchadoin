@@ -29,7 +29,7 @@ pullFromGistOnStartup().catch(() => {});
 //    The app's definitions stay untouched; the overlay documents idempotency and the input aliases the handlers accept.
 const IDEMPOTENT_TOOLS = new Set([
     'create_routine', 'add_life_goal', 'add_routine_goal', 'add_money_goal', 'add_habit', 'create_template',
-    'schedule_myday_block', 'add_quick_task', 'add_counter', 'set_milestone', 'add_timelog', 'create_plan',
+    'schedule_myday_block', 'add_quick_task', 'add_counter', 'set_milestone', 'add_timelog', 'create_memo',
     'add_quote', 'add_coins_entry', 'add_dispatch_slot'
 ]);
 const IDEMPOTENCY_NOTE = ' Idempotent: pass a stable `clientId` to make retries safe (it becomes the item id; a second call with the same clientId returns the existing item). Without clientId, an existing item with the same normalized name (trimmed, case-insensitive; open items only for goals and tasks) in the same scope is returned instead of a duplicate. The result has `deduped: true` when nothing was added. Set `allowDuplicate: true` to force a new item.';
@@ -83,6 +83,25 @@ mcpTools.push({
         properties: {
             date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
         }
+    }
+});
+
+mcpTools.push({
+    name: "merge_counters",
+    description: "Clubs several counters under one umbrella counter (e.g. Pullups, Pushups, Squats -> 'Workout'). Each source becomes an item with its own target and tap size; today's counts carry over; the sources are removed. Items are counted in any order unless stepOrder is 'in order'. Backlogs are reset unless keepBacklog is true.",
+    inputSchema: {
+        type: "object",
+        properties: {
+            name: { type: "string", description: "Name of the umbrella counter, e.g. 'Workout'" },
+            counters: { type: "array", items: { type: "string" }, description: "Ids or exact names of the counters to club (at least 2, same cadence)" },
+            stepOrder: { type: "string", enum: ["any", "in order"], description: "Default 'any'" },
+            keepBacklog: { type: "boolean", description: "Sum the sources' backlogs into the umbrella (default false: start fresh)" },
+            unit: { type: "string", description: "Optional unit" },
+            color: { type: "string", description: "Optional hex color (default: the first source's)" },
+            notes: { type: "string", description: "Optional notes" },
+            clientId: { type: "string", description: "Optional stable id for the umbrella counter" }
+        },
+        required: ["name", "counters"]
     }
 });
 

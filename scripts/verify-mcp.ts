@@ -50,10 +50,18 @@ const fixture = {
 fs.writeFileSync(statePath, JSON.stringify(fixture, null, 2));
 
 const { handlers } = await import('../mcp-server/handlers.ts');
-const { store, STATE_FILE_PATH, resolveStatePath, assertStatePayload, normalizeDayName } = await import('../mcp-server/store.ts');
+const { store, STATE_FILE_PATH, resolveStatePath, vaultStateRelative, assertStatePayload, normalizeDayName, normalizeLoadedState } = await import('../mcp-server/store.ts');
 assert.equal(STATE_FILE_PATH, statePath, 'store must use the temp state file');
 
 const disk = () => JSON.parse(fs.readFileSync(statePath, 'utf-8'));
+{ // forward-compatible: a file saved under the future 'memos' key loads (and saves back as 'plans' until the rename)
+    const { plans: _p, ...rest } = fixture;
+    const future = { ...rest, memos: { byRoutine: { r1: [{ id: 'n1', name: 'Routine memo' }] }, foldersByRoutine: {}, lifeMemos: [{ id: 'n2', name: 'Life memo' }], lifeFolders: [] } };
+    const loaded: any = normalizeLoadedState(future);
+    assert.equal(loaded.plans.byRoutine.r1[0].name, 'Routine memo');
+    assert.equal(loaded.plans.lifePlans[0].name, 'Life memo');
+    assert.equal(loaded.goals.life[0].name, 'Hajj', "a 'memos' file is read as nested, never as the flat legacy schema");
+}
 const r1 = () => disk().routines[0];
 const call = (name: string, args: any = {}) => handlers[name]!(args);
 let n = 0;
@@ -111,7 +119,7 @@ for (const [tool, args] of [
     ['add_routine_goal', { name: 'Mobility' }],
     ['add_money_goal', { name: 'Laptop', cost: 1000 }],
     ['add_counter', { name: 'Pages', targetCount: 20 }],
-    ['create_plan', { name: 'Q1 plan', content: 'x' }],
+    ['create_memo', { name: 'Q1 memo', content: 'x' }],
     ['add_quote', { text: 'Be of benefit.' }],
     ['add_coins_entry', { year: 2026, month: 11, amount: 50, source: 'Gig' }],
     ['add_timelog', { startTime: '09:00', endTime: '09:45', desc: 'deep work' }],
@@ -167,9 +175,9 @@ assert.equal(r1().timeLogs[today].length, 0);
 await call('toggle_dispatch_slot', { slotId: 'slotA' });
 assert.deepEqual(disk().contentDispatch.days[today].completedSlotIds, ['slotA']);
 assert.equal(disk().contentDispatch.days[today].adHocSlots[0].title, 'Reel 1');
-await call('create_plan', { name: 'Life vision', content: 'y', isLife: true });
+await call('create_memo', { name: 'Life vision', content: 'y', isLife: true });
 assert.equal(disk().plans.lifePlans[0].name, 'Life vision');
-assert.equal((await call('read_plans')).totalPlans, 2);
+assert.equal((await call('read_memos')).totalMemos, 2);
 ok('4 MCP writes the app field names (name, targetCount, year/month, items, completedSlotIds) and accepts old names as aliases');
 
 // ---- 5. dayMapping ----
@@ -206,6 +214,118 @@ const z = disk().counters.find((c: any) => c.id === 'c1');
 assert.deepEqual([z.todayCount, z.backlog, z.lastActiveDate, z.pastDaysCount], [1, 26, today, 3], '(10-4) + 10 + 10 = 26 carried into backlog');
 assert.equal(z.todayEvents[0].amount, 1); assert.equal(z.todayEvents[0].why, 'after fajr');
 ok('7 update_counter rolls over missed days into backlog and records an audit event');
+
+// ---- 7b. named steps with their own counts + edit_counter ----
+res = await call('add_counter', { name: 'Tasbih set', steps: ['SubhanAllah x33', ' Alhamdulillah | 33 ', '', 'Allahu Akbar: 34', 'Dua'] });
+let ts = disk().counters.find((c: any) => c.name === 'Tasbih set');
+assert.deepEqual(ts.steps, [{ name: 'SubhanAllah', target: 33 }, { name: 'Alhamdulillah', target: 33 }, { name: 'Allahu Akbar', target: 34 }, { name: 'Dua', target: 1 }], 'x / | / : counts parsed, blanks dropped, no count = 1');
+assert.equal(ts.targetCount, 101, 'target = sum of step counts');
+res = await call('update_counter', { name: 'Tasbih set', delta: 40 });
+assert.match(res.message, /Now: Alhamdulillah 7\/33 \(step 2 of 4\)/);
+let rc = (await call('read_counters', {})).counters.find((c: any) => c.name === 'Tasbih set');
+assert.deepEqual(rc.steps.map((s: any) => s.done), [33, 7, 0, 0], 'per-step counts readable by agents');
+res = await call('update_counter', { name: 'Tasbih set', delta: 61 });
+assert.match(res.message, /All items done/);
+res = await call('edit_counter', { name: 'Tasbih set', newName: 'Tasbih', steps: ['A x10', 'B x10'], notes: 'after salah' });
+ts = disk().counters.find((c: any) => c.id === ts.id);
+assert.deepEqual([ts.name, ts.steps.length, ts.notes, ts.todayCount], ['Tasbih', 2, 'after salah', 101], 'rename + steps keep today\'s progress');
+rc = (await call('read_counters', {})).counters.find((c: any) => c.id === ts.id);
+assert.equal(rc.targetCount, 20, 'target follows steps from today');
+res = await call('edit_counter', { name: 'Tasbih', steps: [] });
+assert.equal(disk().counters.find((c: any) => c.id === ts.id).steps, undefined, 'empty steps removes them');
+res = await call('edit_counter', { name: 'zikr', notes: '' });
+assert.equal(disk().counters.find((c: any) => c.id === 'c1').notes, undefined, 'empty notes clears');
+await assert.rejects(() => call('edit_counter', { name: 'no-such-counter', newName: 'x' }), /not found/);
+ok('7b counters take named steps with their own counts (Alhamdulillah 7/33) and edit_counter edits them');
+
+// ---- 7c. umbrella counters: merge, any-order item taps, daily reset, order switch ----
+await call('add_counter', { name: 'Pullups', targetCount: 17, clientId: 'pu' });
+await call('add_counter', { name: 'Pushups', targetCount: 52, step: 4, clientId: 'ps', notes: 'wide grip' });
+await call('update_counter', { counterId: 'pu', delta: 5 });
+res = await call('merge_counters', { name: 'Workout', counters: ['pu', 'Pushups'], clientId: 'wo' });
+let wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.ok(!disk().counters.some((c: any) => c.id === 'pu' || c.id === 'ps'), 'sources removed');
+assert.deepEqual(wo.steps, [{ name: 'Pullups', target: 17, done: 5 }, { name: 'Pushups', target: 52, step: 4 }], 'items keep target, tap size and today\'s count');
+assert.deepEqual([wo.stepOrder, wo.targetCount, wo.todayCount, wo.backlog], ['any', 69, 5, 0]);
+assert.match(wo.notes, /Pushups: wide grip/);
+res = await call('update_counter', { name: 'Workout', item: 'pushups', delta: 4 });
+wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([wo.steps[1].done, wo.todayCount, wo.todayEvents[0].why], [4, 9, 'Pushups'], 'item tap updates the item and the total');
+await call('update_counter', { name: 'Workout', item: '1', delta: -10 });
+wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([wo.steps[0].done, wo.todayCount], [undefined, 4], 'a minus never takes an item below 0');
+await assert.rejects(() => call('update_counter', { name: 'Workout', item: 'Squats', delta: 1 }), /not found/);
+rc = (await call('read_counters', {})).counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([rc.stepOrder, rc.steps.map((x: any) => x.done)], ['any', [0, 4]]);
+// next day: items restart at 0 with the total
+const st = disk(); const w = st.counters.find((c: any) => c.id === 'wo'); w.lastActiveDate = daysAgo(1); fs.writeFileSync(statePath, JSON.stringify(st));
+await call('update_counter', { name: 'Workout', item: 'Pullups', delta: 1 });
+wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([wo.steps[0].done, wo.steps[1].done, wo.todayCount, wo.backlog], [1, undefined, 1, 65], 'rollover clears items; backlog = 69 - 4');
+// switch to in order and back keeps today's total
+await call('edit_counter', { name: 'Workout', stepOrder: 'in order' });
+wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([wo.stepOrder, wo.todayCount, wo.steps.every((x: any) => !x.done)], [undefined, 1, true]);
+await call('edit_counter', { name: 'Workout', stepOrder: 'any' });
+wo = disk().counters.find((c: any) => c.id === 'wo');
+assert.deepEqual([wo.steps[0].done, wo.todayCount], [1, 1]);
+await assert.rejects(() => call('merge_counters', { name: 'X', counters: ['Workout', 'Zikr'] }), /already have items/);
+ok('7c merge_counters clubs counters into an umbrella; items count on their own and restart each day');
+
+// ---- 7d. Daily Gist: edit_habit carryOver, edit_routine gist settings, read_daily_gist, close_day ----
+await call('add_habit', { name: 'Journal', duration: '5m', clientId: 'hj' });
+await call('edit_habit', { habitId: 'h2', carryOver: false });
+assert.equal(r1().habits.find((x: any) => x.id === 'h2').carryOver, false, 'carryOver:false stored');
+await call('edit_habit', { habitId: 'h2', desc: 'unchanged carry' });
+assert.equal(r1().habits.find((x: any) => x.id === 'h2').carryOver, false, 'other edits keep carryOver');
+await call('edit_routine', { journalHabitId: 'hj', gistCounterIds: ['c1'] });
+assert.deepEqual([r1().journalHabitId, r1().gistCounterIds], ['hj', ['c1']]);
+await assert.rejects(() => call('edit_routine', { journalHabitId: 'nope' }), /not in routine/);
+await assert.rejects(() => call('edit_routine', { gistCounterIds: ['nope'] }), /Unknown counter/);
+let gist = await call('read_daily_gist', {});
+assert.equal(gist.date, today);
+assert.deepEqual(gist.counters.map((c: any) => c.id), ['c1'], 'pinned counters only');
+assert.ok(['today', 'target', 'carried', 'quickSteps'].every(k => k in gist.counters[0]));
+const carriedIds = gist.carriedOver.map((c: any) => c.habitId);
+assert.ok(carriedIds.includes('h1') && !carriedIds.includes('h2'), 'missed days carry over, carryOver:false never does');
+assert.ok(['score', 'habits', 'tasks', 'milestones', 'money', 'journal', 'tomorrow', 'closed', 'dispatch'].every(k => k in gist));
+res = await call('close_day', { did: 'tested', win: 'gist', lesson: 'small diffs' });
+assert.equal(res.success, true);
+const journalMemo = disk().plans.byRoutine[r1().id].find((m: any) => m.id === `journal-${today.slice(0, 7)}`);
+assert.match(journalMemo.name, /^Journal — \w+ \d{4}$/, 'journal goes into the month memo');
+assert.match(journalMemo.content, /- Did: tested\n- Win: gist\n- Lesson: small diffs/);
+assert.equal(r1().journal, undefined, 'no routine.journal store');
+await call('close_day', { win: 'replaced' });
+assert.equal((await call('read_daily_gist', {})).journal.did, 'tested', 'a partial close_day keeps the other lines');
+assert.equal(disk().plans.byRoutine[r1().id].find((m: any) => m.id === journalMemo.id).content.match(/^### /gm).length, 1, 'same day replaces its block');
+assert.equal(r1().dailyLogs[today].hj, true, 'saving the journal ticks the journal habit');
+assert.deepEqual([r1().closedDays[today].done, r1().closedDays[today].total], [res.score.done, res.score.total]);
+gist = await call('read_daily_gist', { date: today });
+assert.equal(gist.closed.done, res.score.done);
+await call('edit_routine', { gistCounterIds: [] });
+assert.equal(r1().gistCounterIds, undefined, 'an empty list goes back to the daily counters');
+ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, close_day');
+
+// 9. Goal ↔ note links and the vault data path (one source of truth for both)
+{
+    const g = (await call('add_life_goal', { name: 'Linked Goal', noteLink: 'wiki/goals/Linked.md' })).goal;
+    assert.equal(g.noteLink, 'wiki/goals/Linked.md');
+    await assert.rejects(() => call('edit_goal', { goalId: g.id, noteLink: '../outside.md' }), /vault-relative/);
+    await assert.rejects(() => call('edit_goal', { goalId: g.id, noteLink: 'wiki/goals/Linked.txt' }), /\.md/);
+    await call('edit_goal', { goalId: g.id, noteLink: '' });
+    assert.equal(disk().goals.life.find((x: any) => x.id === g.id).noteLink, undefined, 'empty noteLink unlinks');
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-vault-'));
+    assert.equal(vaultStateRelative(vault), path.join('data', 'whatchadoin', 'routine.json'), 'no plugin settings: default');
+    fs.mkdirSync(path.join(vault, '.obsidian', 'plugins', 'whatchadoin'), { recursive: true });
+    const cfg = path.join(vault, '.obsidian', 'plugins', 'whatchadoin', 'data.json');
+    fs.writeFileSync(cfg, JSON.stringify({ statePath: 'wiki/whatchadoin/routine.json' }));
+    assert.equal(vaultStateRelative(vault), 'wiki/whatchadoin/routine.json', 'follows the plugin setting');
+    assert.equal(resolveStatePath(['--vault', vault], {}).path, path.join(vault, 'wiki/whatchadoin/routine.json'));
+    fs.writeFileSync(cfg, JSON.stringify({ statePath: '../escape.json' }));
+    assert.equal(vaultStateRelative(vault), path.join('data', 'whatchadoin', 'routine.json'), 'unsafe setting ignored');
+    fs.rmSync(vault, { recursive: true, force: true });
+    ok('9 goal noteLink set/validated/unlinked; --vault follows the plugin data-path setting, unsafe paths ignored');
+}
 
 // ---- 8. state path, payload guard, key stripping ----
 assert.deepEqual(resolveStatePath(['--state', '/a/s.json', '--vault', '/v'], { WHATCHADOIN_STATE_PATH: '/e.json' }), { path: '/a/s.json', source: 'arg:state' });

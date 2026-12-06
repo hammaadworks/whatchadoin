@@ -8,7 +8,7 @@ import {
     SYNC_TIMINGS,
     createDefaultState
 } from './types/schema';
-import { sanitizeRoutine } from './utils';
+import { memosOf, normalizeMemos, sanitizeRoutine } from './utils';
 
 export type SyncStatus = 'idle' | 'syncing' | 'pending' | 'error' | 'unconfigured';
 export type SyncErrorType = 'auth' | 'scope' | 'notFound' | 'network' | 'parse' | 'unknown';
@@ -211,19 +211,15 @@ export const normalizeRemotePayload = (rawStr: string): WhatchadoinState => {
     if (!parsed || typeof parsed !== 'object') return defaultState;
 
     // Case 1: Already canonical WhatchadoinState
-    if (parsed.plans && typeof parsed.plans.byRoutine === 'object') {
+    const memos = memosOf(parsed);
+    if (memos && typeof memos.byRoutine === 'object') {
         return {
             version: parsed.version || 1,
             updatedAt: parsed.updatedAt || new Date().toISOString(),
             revision: typeof parsed.revision === 'number' ? parsed.revision : 1,
             activeRoutineId: parsed.activeRoutineId || 'routine-1',
             routines: Array.isArray(parsed.routines) ? parsed.routines.map(sanitizeRoutine) : defaultState.routines,
-            plans: {
-                byRoutine: parsed.plans.byRoutine || {},
-                foldersByRoutine: parsed.plans.foldersByRoutine || {},
-                lifePlans: Array.isArray(parsed.plans.lifePlans) ? parsed.plans.lifePlans : [],
-                lifeFolders: Array.isArray(parsed.plans.lifeFolders) ? parsed.plans.lifeFolders : []
-            },
+            plans: normalizeMemos(parsed),
             goals: {
                 life: Array.isArray(parsed.goals?.life) ? parsed.goals.life : [],
                 money: Array.isArray(parsed.goals?.money) ? parsed.goals.money : []
@@ -233,6 +229,7 @@ export const normalizeRemotePayload = (rawStr: string): WhatchadoinState => {
             },
             counters: Array.isArray(parsed.counters) ? parsed.counters : [],
             milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
+            ...(parsed.milestonesDone && typeof parsed.milestonesDone === 'object' ? { milestonesDone: parsed.milestonesDone } : {}),
             coins: {
                 entries: Array.isArray(parsed.coins?.entries) ? parsed.coins.entries : [],
                 targets: parsed.coins?.targets && typeof parsed.coins.targets === 'object' ? parsed.coins.targets : {}
@@ -427,6 +424,16 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         const remHabits = (remR.habits as any[] || []).filter((h: any) => !habitIds.has(h.id));
         const mergedHabits = [...(locR.habits as any[] || []), ...remHabits];
 
+        // Daily Gist maps: closedDays union by date (local wins per date); late marks union per date and habit
+        const mergedLateDone: Record<string, Record<string, string>> = { ...(remR.lateDone || {}) };
+        Object.entries(locR.lateDone || {}).forEach(([dateStr, day]) => {
+            mergedLateDone[dateStr] = { ...(mergedLateDone[dateStr] || {}), ...day };
+        });
+        const gistMaps = {
+            ...(remR.closedDays || locR.closedDays ? { closedDays: { ...(remR.closedDays || {}), ...(locR.closedDays || {}) } } : {}),
+            ...(remR.lateDone || locR.lateDone ? { lateDone: mergedLateDone } : {})
+        };
+
         mergedRoutines.push({
             ...remR,
             ...locR,
@@ -434,7 +441,8 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             dailyLogs: mergedDailyLogs,
             habitExperiences: mergedExperiences,
             timeLogs: mergedTimeLogs,
-            habitProgress: mergedProgress
+            habitProgress: mergedProgress,
+            ...gistMaps
         });
     });
 
@@ -517,8 +525,8 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
     ];
     const mergedCoinsTargets = { ...remote.coins.targets, ...local.coins.targets };
 
-    // 6. Union Plans
-    const mergedPlansByRoutine: Record<string, NoteItem[]> = {};
+    // 6. Union Memos
+    const mergedMemosByRoutine: Record<string, NoteItem[]> = {};
     const allRoutineIds = new Set([
         ...Object.keys(local.plans.byRoutine || {}),
         ...Object.keys(remote.plans.byRoutine || {})
@@ -527,13 +535,13 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         const lNotes = local.plans.byRoutine?.[rId] || [];
         const rNotes = remote.plans.byRoutine?.[rId] || [];
         const lIds = new Set(lNotes.map(n => n.id));
-        mergedPlansByRoutine[rId] = [...lNotes, ...rNotes.filter(n => !lIds.has(n.id))];
+        mergedMemosByRoutine[rId] = [...lNotes, ...rNotes.filter(n => !lIds.has(n.id))];
     });
 
-    const localLifePlanIds = new Set(local.plans.lifePlans.map(p => p.id));
-    const mergedLifePlans = [
+    const localLifeMemoIds = new Set(local.plans.lifePlans.map(p => p.id));
+    const mergedLifeMemos = [
         ...local.plans.lifePlans,
-        ...remote.plans.lifePlans.filter(p => !localLifePlanIds.has(p.id))
+        ...remote.plans.lifePlans.filter(p => !localLifeMemoIds.has(p.id))
     ];
 
     // 7. Milestones & Quotes
@@ -551,9 +559,9 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         activeRoutineId: local.activeRoutineId || remote.activeRoutineId,
         routines: mergedRoutines,
         plans: {
-            byRoutine: mergedPlansByRoutine,
+            byRoutine: mergedMemosByRoutine,
             foldersByRoutine: { ...remote.plans.foldersByRoutine, ...local.plans.foldersByRoutine },
-            lifePlans: mergedLifePlans,
+            lifePlans: mergedLifeMemos,
             lifeFolders: [...local.plans.lifeFolders]
         },
         goals: {
@@ -565,6 +573,7 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         },
         counters: mergedCounters,
         milestones: mergedMilestones,
+        ...(local.milestonesDone || remote.milestonesDone ? { milestonesDone: { ...(remote.milestonesDone || {}), ...(local.milestonesDone || {}) } } : {}),
         coins: {
             entries: mergedCoinsEntries,
             targets: mergedCoinsTargets

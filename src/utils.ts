@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type {Habit, QuickTask, Routine, RoutineGoal, TemplateBlock} from './types/routine';
 import type {LifeGoal, MoneyGoal, WalletGoal} from './types/goals';
+import type {MemosState} from './types/schema';
 
 export function parseDuration(val: string | number | null | undefined): number {
     if (val === undefined || val === null || val === '') return 0;
@@ -125,6 +126,24 @@ export function sanitizeEntity<T = Record<string, unknown>>(item: unknown): T {
 export function sanitizeEntities<T = Record<string, unknown>>(items: unknown[]): T[] {
     if (!Array.isArray(items)) return [];
     return items.map((item) => sanitizeEntity<T>(item));
+}
+
+/**
+ * The state's memos. Saved under the key 'plans' for now; 'memos' is read too, so the later key rename
+ * (tasks/open/2026-12-02_memo-state-key-rename.md) cannot break a build that already has this reader.
+ */
+export function memosOf(raw: any): any {
+    return raw?.plans ?? raw?.memos;
+}
+
+export function normalizeMemos(raw: any): MemosState {
+    const m = memosOf(raw) || {};
+    return {
+        byRoutine: m.byRoutine || {},
+        foldersByRoutine: m.foldersByRoutine || {},
+        lifePlans: Array.isArray(m.lifePlans) ? m.lifePlans : Array.isArray(m.lifeMemos) ? m.lifeMemos : [],
+        lifeFolders: Array.isArray(m.lifeFolders) ? m.lifeFolders : []
+    };
 }
 
 export function sanitizeRoutine(routine: unknown): Routine {
@@ -267,10 +286,10 @@ export function sanitizeAllStorage(): void {
         }
     }
 
-    // 5. Plans (Life and Routine plans)
+    // 5. Memos (Life and Routine memos)
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && (key.startsWith('whatchadoin_plans_') || key === 'whatchadoin_life_plans') && !key.startsWith('whatchadoin_plans_folders_')) {
+        if (key && (key.startsWith('whatchadoin_memos_') || key === 'whatchadoin_life_memos') && !key.startsWith('whatchadoin_memos_folders_')) {
             const raw = localStorage.getItem(key);
             if (raw) {
                 try {
@@ -283,7 +302,7 @@ export function sanitizeAllStorage(): void {
                         }
                     }
                 } catch (e) {
-                    console.error(`Failed to sanitize plans for key ${key}`, e);
+                    console.error(`Failed to sanitize memos for key ${key}`, e);
                 }
             }
         }

@@ -15,6 +15,7 @@ import QuotesWidget from './components/QuotesWidget';
 import PaneSkeleton from './components/PaneSkeleton';
 import Header from './components/Header';
 import {sanitizeAllStorage} from './utils';
+import {getVaultMemos, requestMemoOpen} from './services/vaultMemos';
 import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
 import type {CalendarSubTab} from './types/ui';
 import {addAppEventListener} from './utils/events';
@@ -77,7 +78,7 @@ class TabErrorBoundary extends React.Component<{ tabName: string; children: Reac
 
 const RoutineGoalPane = safeLazy(() => import('./components/RoutineGoalPane'));
 
-const PlansPane = safeLazy(() => import('./components/PlansPane'));
+const MemoPane = safeLazy(() => import('./components/MemoPane'));
 const CoinsPane = safeLazy(() => import('./components/CoinsPane'));
 const CalendarPane = safeLazy(() => import('./components/CalendarPane'));
 const TasksPane = safeLazy(() => import('./components/TasksPane'));
@@ -92,6 +93,7 @@ const WalletModal = safeLazy(() => import('./components/WalletModal'));
 const RoutineModal = safeLazy(() => import('./components/RoutineModal'));
 const SettingsModal = safeLazy(() => import('./components/SettingsModal'));
 const DispatchPane = safeLazy(() => import('./components/dispatch/DispatchPane'));
+const DailyGist = safeLazy(() => import('./components/DailyGist'));
 
 export default function App() {
     useA11yEnhancer();
@@ -158,7 +160,7 @@ export default function App() {
     }, []);
 
     const [activeCenterTab, setActiveCenterTab] = useState<string>('myday');
-    const [mobileTab, setMobileTab] = useState<string>('myday'); // 'tasks' | 'goals' | 'myday' | 'calendar' | 'plans' | 'coins' | 'counters'
+    const [mobileTab, setMobileTab] = useState<string>('myday'); // 'tasks' | 'goals' | 'myday' | 'calendar' | 'memo' | 'coins' | 'counters'
     const [activeLeftTab, setActiveLeftTab] = useState<string>('life');
     const [calendarSubTab, setCalendarSubTab] = useState<CalendarSubTab>('mark_goals');
     const [selectedTargetDate, setSelectedTargetDate] = useState<string | null>(null);
@@ -191,7 +193,7 @@ export default function App() {
         }
         if (activeCenterTab === 'tasks' || activeCenterTab === 'coins') {
             setCalendarSubTab('timelog');
-        } else if (activeCenterTab === 'plans') {
+        } else if (activeCenterTab === 'memo') {
             setCalendarSubTab('milestones');
         } else if (activeCenterTab === 'myday' || activeCenterTab === 'calendar') {
             setCalendarSubTab('mark_goals');
@@ -252,6 +254,7 @@ export default function App() {
     const [isRightPaneExpanded, setIsRightPaneExpanded] = useState<boolean>(false);
     const [isRoutineDrawerOpen, setIsRoutineDrawerOpen] = useState<boolean>(false);
     const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
+    const [isGistOpen, setIsGistOpen] = useState<boolean>(false);
     const [aiDockState, setAiDockState] = useState<string>('closed'); // 'closed', 'right', 'bottom', 'popped_out'
 
     useEffect(() => {
@@ -268,6 +271,19 @@ export default function App() {
 
     useEffect(() => {
         sanitizeAllStorage();
+    }, []);
+
+    // Plugin mode: "Back to Memo" on a memo note brings the user here, on that memo.
+    useEffect(() => {
+        const vault = getVaultMemos();
+        if (!vault) return;
+        const open = (path: string) => {
+            setActiveCenterTab('memo');
+            setMobileTab('memo');
+            requestMemoOpen(path);
+        };
+        void vault.takeOpen().then((p) => { if (p) open(p); }, () => {});
+        return vault.onOpen(open);
     }, []);
 
     useEffect(() => {
@@ -415,6 +431,26 @@ export default function App() {
         });
     }, [activeRoutineId]);
 
+    /** Changes the active routine from its latest value (several quick taps never overwrite each other). */
+    const updateRoutineWith = useCallback((fn: (r: any) => Record<string, any>) => {
+        setRoutines(prev => {
+            const target = (prev.find(v => v.id === activeRoutineId) || prev[0])?.id;
+            return prev.map(v => (v.id === target ? {...v, ...fn(v)} : v));
+        });
+    }, [activeRoutineId]);
+
+    /** Daily Gist "Log earnings": open the Coins tab and its entry form (the same one the + button opens). */
+    const openCoinsEntry = useCallback(() => {
+        setIsGistOpen(false);
+        setActiveCenterTab('coins');
+        setMobileTab('coins');
+        let tries = 0;
+        const timer = setInterval(() => {
+            window.dispatchEvent(new CustomEvent('fab:add-coins'));
+            if (document.getElementById('stream-amt-0') || ++tries >= 20) clearInterval(timer);
+        }, 150);
+    }, []);
+
     const {executeTool} = useWebMCPIntegration({
         setLifeGoals,
         setMoneyGoals,
@@ -530,7 +566,7 @@ export default function App() {
 
                 setConfirmConfig({
                     title: 'Import & Merge Backup',
-                    message: 'This will merge the imported routines, plans, goals, counters, and tasks with your existing data. Existing items will be preserved and new items will be added. Do you want to proceed?',
+                    message: 'This will merge the imported routines, memos, goals, counters, and tasks with your existing data. Existing items will be preserved and new items will be added. Do you want to proceed?',
                     isDanger: false,
                     onConfirm: () => {
                         const current = storageManager.getState();
@@ -614,6 +650,7 @@ export default function App() {
                         window.dispatchEvent(new CustomEvent('open-wallet-view'));
                     }, 10);
                 }}
+                onOpenGist={() => setIsGistOpen(true)}
                 onOpenDispatch={() => {
                     setActiveCenterTab(prev => prev === 'dispatch' ? 'tasks' : 'dispatch');
                     setMobileTab('myday');
@@ -864,14 +901,14 @@ export default function App() {
                             <TrendingUp size={16}/> Coins
                         </button>
                         <button
-                            className={`tab ${activeCenterTab === 'plans' ? 'active' : ''}`}
+                            className={`tab ${activeCenterTab === 'memo' ? 'active' : ''}`}
                             onClick={() => {
-                                setActiveCenterTab('plans');
-                                setMobileTab('plans');
+                                setActiveCenterTab('memo');
+                                setMobileTab('memo');
                             }}
                             style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
                         >
-                            <BookOpen size={16}/> Plans
+                            <BookOpen size={16}/> Memo
                         </button>
                         <button
                             className={`tab ${activeCenterTab === 'counters' ? 'active' : ''}`}
@@ -915,8 +952,8 @@ export default function App() {
                                 routineGoals={routineGoals}
                                 lifeGoals={lifeGoals}
                                 activeRoutine={activeRoutine}
-                            />) : activeCenterTab === 'plans' ? (<React.Suspense
-                                fallback={<PaneSkeleton/>}><PlansPane isPublicView={isPublicView}
+                            />) : activeCenterTab === 'memo' ? (<React.Suspense
+                                fallback={<PaneSkeleton/>}><MemoPane isPublicView={isPublicView}
                                                                key={activeRoutineId}
                                                                routineGoals={routineGoals}
                                                                habits={habits}
@@ -1033,8 +1070,8 @@ export default function App() {
                         const day = String(d.getDate()).padStart(2, '0');
                         setSelectedTargetDate(`${y}-${m}-${day}`);
                     }
-                    if (tab === 'plans') {
-                        setActiveCenterTab('plans');
+                    if (tab === 'memo') {
+                        setActiveCenterTab('memo');
                         setIsRoutineDrawerOpen(false);
                     }
                     if (tab === 'tasks') {
@@ -1057,6 +1094,15 @@ export default function App() {
                 setCalendarSubTab={setCalendarSubTab}
             />
 
+
+            {isGistOpen && activeRoutine && (<React.Suspense fallback={null}>
+                <DailyGist
+                    routine={activeRoutine}
+                    updateRoutineWith={updateRoutineWith}
+                    onClose={() => setIsGistOpen(false)}
+                    onLogEarnings={openCoinsEntry}
+                />
+            </React.Suspense>)}
 
             {/* Routine Modal */}
             {showRoutineModal && (<React.Suspense fallback={null}>

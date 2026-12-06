@@ -10,6 +10,8 @@ export interface Goal {
     isPublic?: boolean;
     addressed?: boolean;
     linkedHabits?: string[];
+    /** Vault path of the note with this goal's why and plan (one truth: the app keeps status and amounts, the note keeps the story). */
+    noteLink?: string;
     [key: string]: unknown;
 }
 

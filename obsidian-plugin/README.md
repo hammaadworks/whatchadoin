@@ -19,6 +19,10 @@ Open it with the calendar-check ribbon icon or the command **Open whatchadoin**.
 | Your planner data | `data/whatchadoin/routine.json` (change it in plugin settings) | your vault sync (iCloud) | your choice |
 | Plugin settings + AI keys | `.obsidian/plugins/whatchadoin/data.json` | your vault sync (iCloud) | keep it out (ignore `.obsidian/plugins/`) |
 
+**One source of truth, by design.** whatchadoin keeps what changes every day: goals and their status, amounts, dates, habits, counters, money. Your notes keep the why, the plan and the story. Nothing is copied between them; they are linked:
+- **Linked note** on any goal (goal form → *Link a note*; goal card → *Open*; MCP `edit_goal` with `noteLink`). Put the goal id in the note's `whatchadoin:` property to link both ways.
+- **Data file location** is yours: put it anywhere in the vault (e.g. `wiki/whatchadoin/routine.json` next to your knowledge base). Changing the setting moves the file safely: copy, verify byte for byte, then remove the old one; it never overwrites a file already at the new path. The MCP server started with `--vault <vault>` reads the same setting, so the app and every agent always share one file.
+
 API keys are never written into `routine.json`: that file is the one people commit, share and point agents at. Old versions kept the key there; the plugin moves it to `data.json` the first time it opens and blanks it in the data file.
 
 ## The three ways to use it

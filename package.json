@@ -14,6 +14,8 @@
     "test:safety": "tsx scripts/verify-data-safety.ts",
     "test:ai": "tsx scripts/verify-ai-bridge.ts",
     "test:mcp": "tsx scripts/verify-mcp.ts",
+    "test:memos": "tsx scripts/verify-memos.ts",
+    "test:gist": "tsx scripts/verify-daily-gist.ts",
     "verify:layout": "node scripts/verify-layout.mjs"
   },
   "dependencies": {

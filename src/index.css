@@ -56,6 +56,10 @@ body {
     border-radius: 4px;
 }
 
+::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
 @keyframes pulseGlow {
     0% {
         opacity: 0.3;
@@ -66,45 +70,6 @@ body {
     100% {
         opacity: 0.3;
     }
-}
-
-@keyframes syncPulse {
-    0%, 100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-    50% {
-        opacity: 0.4;
-        transform: scale(0.85);
-    }
-}
-
-@keyframes spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@keyframes appEntrance {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.pane {
-    animation: appEntrance 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.spin {
-    animation: spin 1s linear infinite;
 }
 
 .sort-active-glow {
@@ -124,10 +89,6 @@ body {
     will-change: opacity;
     animation: pulseGlow 2s infinite ease-in-out;
     pointer-events: none;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--ink) 20%, transparent);
 }
 
 .main-content {
@@ -176,24 +137,24 @@ body {
     }
 
     .main-content > .left-pane {
-        grid-column: 1 !important;
-        grid-row: 1 !important;
+        grid-column: 1;
+        grid-row: 1;
     }
 
     .main-content > .myday-area {
-        grid-column: 2 !important;
-        grid-row: 1 !important;
+        grid-column: 2;
+        grid-row: 1;
     }
 
     .main-content > .right-pane {
-        grid-column: 3 !important;
-        grid-row: 1 !important;
+        grid-column: 3;
+        grid-row: 1;
     }
 
     .main-content > .left-pane.pc-collapsed,
     .main-content > .right-pane.pc-collapsed {
-        padding: 0 !important;
-        overflow: hidden !important;
+        padding: 0;
+        overflow: hidden;
     }
 
     .pc-pane-toggle-btn {
@@ -288,8 +249,8 @@ body {
         color: var(--text-strong);
     }
 
-    .mobile-drawer-overlay {
-        display: none !important;
+    .hide-on-desktop {
+        display: none !important; /* beats inline display in MyDay.tsx and CoinsPane.tsx */
     }
 }
 
@@ -299,26 +260,9 @@ body {
     gap: 16px;
 }
 
-@container app (min-width: 1180px) {
-    .hide-on-desktop {
-        display: none !important;
-    }
-}
-
-@container app (max-width: 1179px) {
-    .mobile-hidden {
-        display: none !important;
-    }
-}
-
-
 @container app (max-width: 768px) {
     .goals-pane-content {
-        padding: 12px 14px 6px 14px !important;
-    }
-
-    .mobile-hidden {
-        display: none !important;
+        padding: 12px 14px 6px 14px !important; /* beats inline padding in LifePane.tsx, RoutineGoalPane.tsx, MoneyPane.tsx */
     }
 
     /* Prevent mobile browser auto-zoom when focusing inputs */
@@ -330,11 +274,11 @@ body {
     input[type="search"],
     input[type="date"],
     input[type="time"] {
-        font-size: 14px !important;
+        font-size: 14px !important; /* beats the later input font-size in shell.css */
     }
 }
 
-.plans-sidebar {
+.memos-sidebar {
     width: 280px;
 }
 
@@ -403,11 +347,7 @@ body {
 @container app (max-width: 1179px) {
     .tasks-pane-container {
         padding: 12px 14px 80px 14px;
-        overflow-y: auto;
         flex: 1 1 0;
-        min-height: 0;
-        height: 100%;
-        -webkit-overflow-scrolling: touch;
     }
 }
 
@@ -650,21 +590,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     white-space: normal;
 }
 
-/* Checkboxes & Scratched effect */
-.checkbox-round:checked {
-    border-color: var(--accent);
-}
-
-
-.addressed-badge:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
-}
-
-/* Timeline */
-
-
 .th-active-on {
+    min-width: 0;
     display: flex;
     gap: 8px;
     align-items: center;
@@ -688,7 +615,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .th-actions::-webkit-scrollbar {
     display: none;
 }
-
 
 .day-btn {
     width: 38px;
@@ -725,22 +651,18 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .template-delete-btn {
     padding: 6px 12px;
     font-size: 12px;
-    color: var(--danger) !important;
-    border-color: color-mix(in srgb, var(--danger) 40%, transparent) !important;
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent) !important; /* beats inline style in MyDayMaker.tsx */
 }
 
 .template-delete-btn:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--danger) 10%, transparent) !important;
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .action-btn {
     padding: 6px 12px;
     font-size: 12px;
 }
-
-/* Medium screens (769px to 1199px) */
-
-/* Small screens (up to 768px) */
 
 .timeline-scroll {
     flex: 1;
@@ -754,7 +676,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     min-height: calc(1440px * var(--zoom, 1));
     margin-left: 70px;
     margin-top: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 96px; /* the last block scrolls clear of the floating + button */
 }
 
 .time-slot {
@@ -886,12 +808,12 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 /* Modals with fixed bottom action buttons and scrollable mid-content */
 .modal-body.modal-body-fixed-footer {
-    padding: 0 !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 .modal-form-layout {
@@ -980,22 +902,22 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 @container app (max-width: 1179px) {
     .mobile-accordion-toggle-btn {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        width: 32px !important;
-        height: 32px !important;
-        min-width: 32px !important;
-        min-height: 32px !important;
-        border-radius: 8px !important;
-        background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
-        border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent) !important;
-        color: var(--accent) !important;
-        cursor: pointer !important;
-        padding: 0 !important;
-        margin-left: auto !important;
-        flex-shrink: 0 !important;
-        transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important;
+        display: flex !important; /* beats .accordion-icon { display: none } in shell.css */
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--ink) 8%, transparent) !important; /* beats button:hover */
+        border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+        color: var(--accent);
+        cursor: pointer;
+        padding: 0;
+        margin-left: auto;
+        flex-shrink: 0;
+        transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important; /* survives the reduced-motion reset in shell.css */
     }
 
     .mobile-accordion-toggle-btn:active {
@@ -1004,9 +926,9 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 
     .mobile-accordion-toggle-btn svg {
-        stroke: var(--accent) !important;
-        display: block !important;
-        flex-shrink: 0 !important;
+        stroke: var(--accent);
+        display: block;
+        flex-shrink: 0;
     }
 }
 
@@ -1022,8 +944,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 
     .form-row > * {
-        flex: none !important;
-        width: 100% !important;
+        flex: none !important; /* beats inline flex in HabitsPane.tsx */
+        width: 100%;
     }
 }
 
@@ -1213,50 +1135,51 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .obsidian-wikilink:hover {
-    background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
+    background: color-mix(in srgb, var(--accent) 20%, transparent) !important; /* beats inline style in MemoPane.tsx */
 }
 
-#plan-note-title-input {
+/* font-size !important: beats inline font-size in MemoPane.tsx and the coarse-pointer input rule below */
+#memo-note-title-input {
     font-size: 28px !important;
-    font-weight: 700 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    border-top: none !important;
-    border-left: none !important;
-    border-right: none !important;
-    padding: 0 0 12px 0 !important;
+    font-weight: 700;
+    border-radius: 0;
+    background: transparent;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    padding: 0 0 12px 0;
 }
 
 @container app (max-width: 768px) {
-    #plan-note-title-input {
+    #memo-note-title-input {
         font-size: 24px !important;
-        font-weight: 700 !important;
     }
 
-    .plans-pane-container {
-        flex-direction: column !important;
+    .memos-pane-container {
+        flex-direction: column !important; /* beats inline style in MemoPane.tsx */
         position: relative;
     }
 
-    .plans-sidebar {
-        width: 100% !important;
-        border-right: none !important;
-        border-bottom: none !important;
-        height: 100% !important;
-        max-height: none !important;
-        flex: 1 !important;
+    .memos-editor-wrapper.empty-state {
+        display: none !important; /* beats inline display in MemoPane.tsx */
     }
 
+    .memos-sidebar {
+        width: 100%;
+        border-right: none !important; /* beats inline style in MemoPane.tsx */
+        border-bottom: none;
+        height: 100%;
+        max-height: none;
+        flex: 1 !important; /* beats inline flexShrink in MemoPane.tsx */
+    }
+
+    /* beat the <style> block rendered by MemoPane.tsx */
     .tree-item-actions {
         opacity: 0.85 !important;
     }
     .tree-item-actions:hover {
         opacity: 1 !important;
     }
-}
-
-.th-active-on {
-    min-width: 0;
 }
 
 @container app (max-width: 1179px) {
@@ -1272,16 +1195,31 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         width: 100%;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 8px !important;
+        gap: 8px;
     }
 
     .th-actions > button {
-        flex: 1 1 calc(50% - 8px) !important;
-        margin: 0 !important;
+        flex: 1 1 calc(50% - 8px);
+        margin: 0;
     }
 
-    .day-btn {
-        flex-shrink: 0 !important;
+    /* Bottom sheets: drawer-mode-tablet dialogs sit at the bottom up to 1179px, drawer-mode-mobile ones up to 768px (below) */
+    .modal-overlay.drawer-mode-tablet {
+        align-items: flex-end; /* Push to bottom */
+        padding: 0;
+        overscroll-behavior: none;
+    }
+
+    .modal-content.drawer-mode-tablet .modal-body {
+        flex: 1;
+        max-height: none;
+        height: auto;
+        overflow-y: auto;
+    }
+
+    .modal-content.drawer-mode-tablet .modal-body.modal-body-fixed-footer {
+        overflow: hidden;
+        padding: 0;
     }
 }
 
@@ -1294,86 +1232,61 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
-/* Bottom Sheets for Mobile Modals */
 @container app (max-width: 768px) {
-    .modal-overlay.drawer-mode-mobile,
-    .modal-overlay.drawer-mode-tablet {
-        align-items: flex-end !important; /* Push to bottom */
-        padding: 0 !important;
-        overscroll-behavior: none !important;
+    .modal-overlay.drawer-mode-mobile {
+        align-items: flex-end;
+        padding: 0;
+        overscroll-behavior: none;
     }
 
     .modal-content.drawer-mode-mobile,
     .modal-content.drawer-mode-tablet {
-        width: 100% !important;
-        max-width: 100% !important;
-        border-radius: 24px 24px 0 0 !important; /* Round top corners only */
-        border-bottom: none !important;
-        border-left: none !important;
-        border-right: none !important;
-        margin: 0 !important;
-        animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-        height: 85dvh !important;
-        min-height: 85dvh !important;
-        max-height: 85dvh !important;
-        padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 20px)) !important;
-        overscroll-behavior: none !important;
+        width: 100%;
+        max-width: 100% !important; /* beats inline maxWidth in BaseModal.tsx */
+        border-radius: 24px 24px 0 0; /* Round top corners only */
+        border-bottom: none;
+        border-left: none;
+        border-right: none;
+        margin: 0;
+        animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important; /* survives the reduced-motion reset in shell.css */
+        height: 85dvh;
+        min-height: 85dvh;
+        max-height: 85dvh;
+        padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 20px));
+        overscroll-behavior: none;
     }
 
-    .modal-content.drawer-mode-mobile .modal-body,
-    .modal-content.drawer-mode-tablet .modal-body {
-        flex: 1 !important;
-        max-height: none !important;
-        height: auto !important;
-        overflow-y: auto !important;
+    .modal-content.drawer-mode-mobile .modal-body {
+        flex: 1;
+        max-height: none;
+        height: auto;
+        overflow-y: auto;
     }
 
-    .modal-content.drawer-mode-mobile .modal-body.modal-body-fixed-footer,
-    .modal-content.drawer-mode-tablet .modal-body.modal-body-fixed-footer {
-        overflow: hidden !important;
-        padding: 0 !important;
+    .modal-content.drawer-mode-mobile .modal-body.modal-body-fixed-footer {
+        overflow: hidden;
+        padding: 0;
     }
 
     .modal-content.drawer-mode-mobile .modal-form-content,
     .modal-content.drawer-mode-tablet .modal-form-content {
-        padding: 16px 20px !important;
+        padding: 16px 20px;
     }
 
     .modal-content.drawer-mode-mobile .modal-form-actions,
     .modal-content.drawer-mode-tablet .modal-form-actions {
-        padding: 12px 16px !important;
+        padding: 12px 16px;
     }
 
     /* Auto-hide sticky action buttons on mobile ONLY when the virtual keyboard is physically open */
     .modal-content.drawer-mode-mobile.keyboard-active-mobile .modal-form-actions,
     .modal-content.drawer-mode-tablet.keyboard-active-mobile .modal-form-actions {
-        display: none !important;
+        display: none;
     }
 
     .modal-content.drawer-mode-mobile.keyboard-active-mobile,
     .modal-content.drawer-mode-tablet.keyboard-active-mobile {
-        padding-bottom: 0 !important;
-    }
-}
-
-/* Bottom Sheets for Tablet Modals */
-@container app (min-width: 769px) and (max-width: 1179px) {
-    .modal-overlay.drawer-mode-tablet {
-        align-items: flex-end !important;
-        padding: 0 !important;
-        overscroll-behavior: none !important;
-    }
-
-    .modal-content.drawer-mode-tablet .modal-body {
-        flex: 1 !important;
-        max-height: none !important;
-        height: auto !important;
-        overflow-y: auto !important;
-    }
-
-    .modal-content.drawer-mode-tablet .modal-body.modal-body-fixed-footer {
-        overflow: hidden !important;
-        padding: 0 !important;
+        padding-bottom: 0;
     }
 }
 
@@ -1405,12 +1318,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     display: flex;
 }
 
-@container app (max-width: 1179px) {
-    .desktop-only-btn {
-        display: none !important;
-    }
-}
-
 /* Scratched effect for completed items */
 .item-card.scratched {
     opacity: 0.55;
@@ -1432,60 +1339,80 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 @container app (max-width: 1179px) {
     .routine-pane-content {
-        padding: 12px !important;
+        padding: 12px;
     }
-}
 
+    /* Calendar tab scrolls as ONE page: the month, then the selected day's habits at full length.
+       The !important ones beat inline styles (App.tsx, HabitsPane.tsx, habits/*.tsx) or the pane flex in shell.css. */
+    .main-content.mobile-tab-calendar {
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+    }
 
-@container app (max-width: 1179px) {
+    .main-content.mobile-tab-calendar > .myday-area,
+    .main-content.mobile-tab-calendar > .right-pane,
+    .main-content.mobile-tab-calendar > .right-pane:not(.mobile-collapsed) {
+        flex: 0 0 auto !important;
+        min-height: auto !important;
+        overflow: visible !important;
+    }
+
     /* Override the mobile accordion "expand all" rules for the calendar tab so they can actually scroll! */
     .main-content.mobile-tab-calendar .mid-pane-content,
     .main-content.mobile-tab-calendar .mid-pane-content > div,
     .main-content.mobile-tab-calendar .pane:not(.right-pane) > div {
-        height: 100% !important;
-        min-height: 0 !important;
-        flex: 1 !important;
-        overflow: hidden !important;
+        height: 100%;
+        min-height: 0;
+        flex: 1;
+        overflow: hidden;
     }
 
+    /* the month takes its natural height; the selected day's habits get the rest of the screen */
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content,
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content > div {
+        height: auto;
+        flex: 0 0 auto !important;
+        overflow: visible !important;
+    }
 
-    /* Entire Habits Pane content scrolls as one unified view in mobile calendar tab */
+    /* the Habits pane content flows inside that one page scroll */
     .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content,
     .main-content.mobile-tab-calendar .right-pane .routine-pane-content,
     .main-content.mobile-tab-calendar .routine-pane-content {
-        height: 100% !important;
-        min-height: 0 !important;
-        max-height: 100% !important;
-        flex: 1 1 0 !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
-        overscroll-behavior-y: contain !important;
-        padding-bottom: 32px !important;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        flex: none !important;
+        overflow: visible;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+        padding-bottom: 32px;
     }
 
     .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content .tabs,
     .main-content.mobile-tab-calendar .routine-pane-content .tabs {
-        position: sticky !important;
-        top: -12px !important;
-        z-index: 10 !important;
+        position: sticky;
+        top: 0;
+        z-index: 10;
         background: var(--surface-2) !important;
-        margin-left: -12px !important;
-        margin-right: -12px !important;
-        margin-top: -12px !important;
-        padding: 12px 12px 8px 12px !important;
-        border-bottom: 1px solid var(--panel-border) !important;
+        margin-left: -12px;
+        margin-right: -12px;
+        margin-top: -12px;
+        padding: 12px 12px 8px 12px;
+        border-bottom: 1px solid var(--panel-border);
     }
 
     .main-content.mobile-tab-calendar .pane.right-pane .timelog-tab-container,
     .main-content.mobile-tab-calendar .timelog-tab-container {
-        height: auto !important;
+        height: auto;
         min-height: auto !important;
-        max-height: none !important;
+        max-height: none;
         flex: none !important;
-        overflow: visible !important;
-        display: flex !important;
-        flex-direction: column !important;
+        overflow: visible;
+        display: flex;
+        flex-direction: column;
     }
 
     .main-content.mobile-tab-calendar .pane.right-pane .habits-list-scroll-container,
@@ -1494,9 +1421,9 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     .main-content.mobile-tab-calendar .habits-list-scroll-container,
     .main-content.mobile-tab-calendar .milestones-list-scroll-container,
     .main-content.mobile-tab-calendar .timelog-list-scroll-container {
-        height: auto !important;
+        height: auto;
         min-height: auto !important;
-        max-height: none !important;
+        max-height: none;
         flex: none !important;
         overflow: visible !important;
     }
@@ -1505,22 +1432,14 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     .main-content.mobile-tab-calendar .pane.right-pane .timelog-inline-form,
     .main-content.mobile-tab-calendar .search-sort-bar-container,
     .main-content.mobile-tab-calendar .timelog-inline-form {
-        flex: none !important;
-        height: auto !important;
-        overflow: visible !important;
+        flex: none;
+        height: auto;
+        overflow: visible;
     }
-}
 
-@container app (max-width: 1179px) {
     /* Hide the Allocated Habits footer on the calendar tab to save space for the actual list */
     .main-content.mobile-tab-calendar .right-pane > div:last-child:not(.routine-pane-content) {
-        display: none !important;
-    }
-}
-
-@container app (max-width: 768px) {
-    .plans-editor-wrapper.empty-state {
-        display: none !important;
+        display: none;
     }
 }
 
@@ -1535,6 +1454,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     outline: none;
 }
 
+/* order buttons carry inline color/background/opacity/padding (OrderControls.tsx), hence the !important */
 .order-btn:not(:disabled):hover {
     color: var(--text-primary) !important;
     background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
@@ -1549,8 +1469,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 @container app (max-width: 768px) {
     .order-btn {
-        min-width: 24px !important;
-        min-height: 24px !important;
         padding: 3px 4px !important;
     }
 }
@@ -1560,13 +1478,11 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     0% {
         box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 90%, transparent);
         background: color-mix(in srgb, var(--accent) 28%, transparent);
-        border-color: var(--accent) !important;
         transform: scale(1.03);
     }
     40% {
         box-shadow: 0 0 30px 10px color-mix(in srgb, var(--accent) 60%, transparent);
         background: color-mix(in srgb, var(--accent) 35%, transparent);
-        border-color: var(--accent) !important;
         transform: scale(1.03);
     }
     100% {
@@ -1577,12 +1493,13 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .milestone-fly-highlight {
-    animation: milestoneFlyGlow 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
-    border-radius: 8px !important;
-    z-index: 50 !important;
-    position: relative !important;
+    animation: milestoneFlyGlow 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important; /* survives the reduced-motion reset in shell.css */
+    border-radius: 8px !important; /* beats inline style in MilestonesView.tsx and .cal-day */
+    z-index: 50;
+    position: relative;
 }
 
+/* both carry inline border/background (LinkedMilestonesSection.tsx) */
 .clickable-milestone-card:hover {
     transform: translateY(-2px);
     filter: brightness(1.15);
@@ -1592,58 +1509,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .clickable-milestone-item:hover {
     background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
     transform: translateX(3px);
-}
-
-/* Counters 2-column Grid for PC, 1-column for Mobile */
-.counters-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    width: 100%;
-}
-
-@container app (min-width: 1180px) {
-    .counters-grid {
-        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-        column-gap: var(--s-5);
-    }
-}
-
-.counter-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    min-width: 0;
-    padding: var(--s-4) 0;
-    border-bottom: 1px solid var(--hairline);
-    position: relative;
-}
-
-.counter-card.is-met .counter-summary {
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-}
-
-.counter-summary {
-    padding: 0;
-}
-
-.counter-actions {
-    display: flex;
-    align-items: center;
-}
-
-.counter-actions .icon-btn {
-    color: var(--text-2);
-}
-
-.counter-actions .counter-action-more:last-child:hover {
-    color: var(--danger);
-}
-
-@container app (max-width: 1179px) {
-    .counter-card:not(.is-expanded) .counter-action-more {
-        display: none;
-    }
 }
 
 .counter-btn-row {
@@ -1674,9 +1539,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .counter-btn-row button.secondary:active:not(:disabled) {
     transform: translateY(0);
 }
-
-
-
 
 /* ---- Calendar: one month at a time (CalendarPane) ---- */
 .cal {
@@ -1824,43 +1686,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 @container app (max-width: 1179px) {
     .cal { padding: 8px 12px 12px; }
-    /* the month takes its natural height; the selected day's habits get the rest of the screen */
-    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open { flex: 0 0 auto !important; }
-    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content,
-    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open .mid-pane-content > div {
-        height: auto !important;
-        flex: 0 0 auto !important;
-        overflow: visible !important;
-    }
-}
-
-@container app (max-width: 1179px) {
-    /* Calendar tab scrolls as ONE page: the month, then the selected day's habits at full length. */
-    .main-content.mobile-tab-calendar {
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch;
-        overscroll-behavior-y: contain;
-    }
-    .main-content.mobile-tab-calendar > .myday-area,
-    .main-content.mobile-tab-calendar > .right-pane,
-    .main-content.mobile-tab-calendar > .right-pane:not(.mobile-collapsed) {
-        flex: 0 0 auto !important;
-        min-height: auto !important;
-        overflow: visible !important;
-    }
-    .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content,
-    .main-content.mobile-tab-calendar .right-pane .routine-pane-content,
-    .main-content.mobile-tab-calendar .routine-pane-content {
-        height: auto !important;
-        max-height: none !important;
-        flex: none !important;
-        overflow: visible !important;
-    }
-    .main-content.mobile-tab-calendar .pane.right-pane .routine-pane-content .tabs,
-    .main-content.mobile-tab-calendar .routine-pane-content .tabs {
-        top: 0 !important;
-    }
 }
 
 /* iOS: date/time inputs carry an intrinsic min-width and centre their value; make them behave like text fields. */
@@ -1887,29 +1712,8 @@ input[type="date"]::-webkit-date-and-time-value {
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
     select,
     textarea {
-        font-size: 16px !important;
+        font-size: 16px !important; /* beats inline font sizes and the 14px rule above */
     }
-}
-
-@container app (max-width: 1179px) {
-    /* phone/tablet: the assistant is a full-screen sheet over the app, closed with its X */
-    .ai-dock-container {
-        position: fixed !important;
-        inset: 0 !important;
-        width: auto !important;
-        height: auto !important;
-        z-index: 1000;
-        background: var(--bg);
-        border: 0 !important;
-        padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
-    }
-    .ai-dock-container > * { height: 100% !important; }
-}
-
-@container app (max-width: 1179px) {
-    .ai-panel-header { padding: 12px 16px !important; }
-    .ai-panel-header .ai-dock-pos { display: none; }
-    .ai-panel-compose { padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) !important; }
 }
 
 /* Assistant header: status dot + model picker (a real <select> under a readable chip, so phones open their native picker) */
@@ -1962,7 +1766,23 @@ input[type="date"]::-webkit-date-and-time-value {
     font-size: 16px;
 }
 @container app (max-width: 1179px) {
+    /* phone/tablet: the assistant is a full-screen sheet over the app, closed with its X.
+       The !important ones beat inline styles in App.tsx and AIAgentApp.tsx. */
+    .ai-dock-container {
+        position: fixed;
+        inset: 0;
+        width: auto !important;
+        height: auto !important;
+        z-index: 1000;
+        background: var(--bg);
+        border: 0 !important;
+        padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
+    }
+    .ai-dock-container > * { height: 100% !important; }
+    .ai-panel-header { padding: 12px 16px !important; }
+    .ai-panel-header .ai-dock-pos { display: none; }
     .ai-panel-header h1 { font-size: 16px !important; }
+    .ai-panel-compose { padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) !important; }
     .ai-model-picker { max-width: 190px; }
 }
 

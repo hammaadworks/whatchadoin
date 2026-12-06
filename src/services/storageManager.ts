@@ -15,7 +15,7 @@ import {
 } from '../types/schema';
 import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
-import { sanitizeRoutine } from '../utils';
+import { normalizeMemos, sanitizeRoutine } from '../utils';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
 
 type StateListener = (state: WhatchadoinState) => void;
@@ -201,12 +201,7 @@ class StorageManager {
             ...(typeof raw.lineage === 'string' && raw.lineage ? { lineage: raw.lineage } : {}),
             activeRoutineId,
             routines,
-            plans: {
-                byRoutine: raw.plans?.byRoutine || {},
-                foldersByRoutine: raw.plans?.foldersByRoutine || {},
-                lifePlans: Array.isArray(raw.plans?.lifePlans) ? raw.plans.lifePlans : [],
-                lifeFolders: Array.isArray(raw.plans?.lifeFolders) ? raw.plans.lifeFolders : []
-            },
+            plans: normalizeMemos(raw),
             goals: {
                 life: Array.isArray(raw.goals?.life) ? raw.goals.life : [],
                 money: Array.isArray(raw.goals?.money) ? raw.goals.money : []
@@ -216,6 +211,7 @@ class StorageManager {
             },
             counters: Array.isArray(raw.counters) ? raw.counters : [],
             milestones: raw.milestones && typeof raw.milestones === 'object' ? raw.milestones : {},
+            ...(raw.milestonesDone && typeof raw.milestonesDone === 'object' ? { milestonesDone: raw.milestonesDone } : {}),
             coins: {
                 entries: Array.isArray(raw.coins?.entries) ? raw.coins.entries : [],
                 targets: raw.coins?.targets && typeof raw.coins.targets === 'object' ? raw.coins.targets : {}
@@ -319,7 +315,7 @@ class StorageManager {
             if (cd) state.contentDispatch = JSON.parse(cd);
         } catch {}
 
-        // 11. Plans & Folders (gather routine-specific and life plans)
+        // 11. Memos & Folders (gather routine-specific and life memos)
         try {
             const lp = localStorage.getItem('whatchadoin_life_plans');
             if (lp) state.plans.lifePlans = JSON.parse(lp);
@@ -474,7 +470,7 @@ class StorageManager {
             } else if (key === 'whatchadoin_content_dispatch') {
                 this.updateContentDispatch(JSON.parse(value));
             } else if (key === 'whatchadoin_life_plans') {
-                this.updateLifePlans(JSON.parse(value));
+                this.updateLifeMemos(JSON.parse(value));
             } else if (key === 'whatchadoin_life_plans_folders') {
                 this.updateState(prev => ({
                     ...prev,
@@ -491,7 +487,7 @@ class StorageManager {
                 }));
             } else if (key.startsWith('whatchadoin_plans_')) {
                 const rId = key.replace('whatchadoin_plans_', '');
-                this.updatePlans(rId, JSON.parse(value));
+                this.updateMemos(rId, JSON.parse(value));
             }
         } catch (e) {
             console.error(`[StorageManager] Failed to apply legacy setItem for "${key}":`, e);
@@ -814,6 +810,10 @@ class StorageManager {
         }));
     }
 
+    public updateMilestonesDone(updater: (prev: Record<string, string> | undefined) => Record<string, string>): void {
+        this.updateState(prev => ({ ...prev, milestonesDone: updater(prev.milestonesDone) }));
+    }
+
     public getQuotes(): QuoteItem[] {
         return this.getState().quotes;
     }
@@ -825,35 +825,35 @@ class StorageManager {
         }));
     }
 
-    public getPlans(routineId?: string): { routinePlans: NoteItem[]; routineFolders: FolderItem[]; lifePlans: NoteItem[]; lifeFolders: FolderItem[] } {
+    public getMemos(routineId?: string): { routineMemos: NoteItem[]; routineFolders: FolderItem[]; lifeMemos: NoteItem[]; lifeFolders: FolderItem[] } {
         const state = this.getState();
         const rId = routineId || state.activeRoutineId;
         return {
-            routinePlans: state.plans.byRoutine[rId] || [],
+            routineMemos: state.plans.byRoutine[rId] || [],
             routineFolders: state.plans.foldersByRoutine[rId] || [],
-            lifePlans: state.plans.lifePlans,
+            lifeMemos: state.plans.lifePlans,
             lifeFolders: state.plans.lifeFolders
         };
     }
 
-    public updatePlans(routineId: string, notes: NoteItem[], folders?: FolderItem[]): void {
+    public updateMemos(routineId: string, notes: NoteItem[], folders?: FolderItem[]): void {
         this.updateState(prev => {
-            const nextPlans = { ...prev.plans };
-            nextPlans.byRoutine = { ...nextPlans.byRoutine, [routineId]: notes };
+            const nextMemos = { ...prev.plans };
+            nextMemos.byRoutine = { ...nextMemos.byRoutine, [routineId]: notes };
             if (folders) {
-                nextPlans.foldersByRoutine = { ...nextPlans.foldersByRoutine, [routineId]: folders };
+                nextMemos.foldersByRoutine = { ...nextMemos.foldersByRoutine, [routineId]: folders };
             }
-            return { ...prev, plans: nextPlans };
+            return { ...prev, plans: nextMemos };
         });
     }
 
-    public updateLifePlans(notes: NoteItem[], folders?: FolderItem[]): void {
+    public updateLifeMemos(notes: NoteItem[], folders?: FolderItem[]): void {
         this.updateState(prev => {
-            const nextPlans = { ...prev.plans, lifePlans: notes };
+            const nextMemos = { ...prev.plans, lifePlans: notes };
             if (folders) {
-                nextPlans.lifeFolders = folders;
+                nextMemos.lifeFolders = folders;
             }
-            return { ...prev, plans: nextPlans };
+            return { ...prev, plans: nextMemos };
         });
     }
 

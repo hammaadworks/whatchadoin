@@ -5,6 +5,7 @@ import LinkedMilestonesSection from './habits/LinkedMilestonesSection';
 import { useCurrency } from '../hooks/useCurrency';
 import { formatCompactDuration } from '../utils';
 import { formatAmountInWords } from '../utils/numberToWords';
+import { getVaultMemos } from '../services/vaultMemos';
 
 export interface LinkedHabitItem {
     id: string;
@@ -43,6 +44,7 @@ export default function GoalInfoModal({
     onEdit
 }: GoalInfoModalProps) {
     const { formatCurrency, currency } = useCurrency();
+    const [noteError, setNoteError] = React.useState('');
     if (!isOpen || !goal) return null;
 
     const hex = goal.color || '#1982C4';
@@ -119,6 +121,24 @@ export default function GoalInfoModal({
                         >
                             {String(goal.desc)}
                         </div>
+                    </div>
+                )}
+
+                {typeof goal.noteLink === 'string' && goal.noteLink && (
+                    <div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 'bold' }}>
+                            Linked note
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'var(--surface-light)', padding: '10px 12px', borderRadius: '8px' }}>
+                            <span style={{ flex: 1, fontSize: '14px', overflowWrap: 'anywhere' }}>{goal.noteLink.replace(/\.md$/, '')}</span>
+                            {getVaultMemos() && (
+                                <button type="button" className="secondary"
+                                        onClick={() => { setNoteError(''); getVaultMemos()?.open(goal.noteLink).catch((err) => setNoteError(err instanceof Error ? err.message : String(err))); }}>
+                                    Open
+                                </button>
+                            )}
+                        </div>
+                        {noteError && <div style={{ fontSize: '12px', color: 'var(--danger)', marginTop: '4px' }}>{noteError}</div>}
                     </div>
                 )}
 

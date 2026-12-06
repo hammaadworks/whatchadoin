@@ -20,7 +20,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
-                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "plans", "coins", "counters", "dispatch"], description: "Main center view: tasks, myday, calendar, plans, coins, counters, dispatch" },
+                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "memo", "coins", "counters", "dispatch"], description: "Main center view: tasks, myday, calendar, memos, coins, counters, dispatch" },
                     leftTab: { type: "string", enum: ["life", "money", "routine", "habits"], description: "Left sidebar view: life, money, routine, habits" }
                 }
             }
@@ -65,6 +65,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     name: { type: "string", description: "Name of the life goal" },
                     desc: { type: "string", description: "Optional description of the life goal" },
                     color: { type: "string", description: "Optional color code (e.g. #3498db)" },
@@ -83,6 +84,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     name: { type: "string", description: "Name of the routine goal" },
                     desc: { type: "string", description: "Description of the routine goal" },
                     color: { type: "string", description: "Optional color code (e.g. #3498db)" },
@@ -103,6 +105,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     name: { type: "string", description: "The name of the money goal" },
                     cost: { type: "number", description: "Target financial amount or cost" },
                     desc: { type: "string", description: "Optional description or note" },
@@ -269,14 +272,14 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "create_plan",
-            description: "Creates a new plan/document in the Plans section.",
+            name: "create_memo",
+            description: "Creates a new memo/document in the Memo tab.",
             parameters: {
                 type: "object",
                 properties: {
-                    name: { type: "string", description: "Name of the plan" },
-                    content: { type: "string", description: "Markdown content for the plan body" },
-                    isLife: { type: "boolean", description: "If true, stores it in Life plans instead of the active Routine (default false)" }
+                    name: { type: "string", description: "Name of the memo" },
+                    content: { type: "string", description: "Markdown content for the memo body" },
+                    isLife: { type: "boolean", description: "If true, stores it in Life memos instead of the active Routine (default false)" }
                 },
                 required: ["name", "content"]
             }
@@ -285,8 +288,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "read_plans",
-            description: "Reads all plan documents for both the active routine and global life plans.",
+            name: "read_memos",
+            description: "Reads all memo documents for both the active routine and global life memos.",
             parameters: {
                 type: "object",
                 properties: {}
@@ -450,6 +453,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     goalId: { type: "string", description: "ID of the goal to edit" },
                     name: { type: "string", description: "Current name of the goal to find" },
                     newName: { type: "string", description: "New name for the goal" },
@@ -479,7 +483,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_habit",
-            description: "Edits an existing habit's name, duration, description, color, or type in the active routine.",
+            description: "Edits an existing habit's name, duration, description, color, type, or carry-over in the active routine.",
             parameters: {
                 type: "object",
                 properties: {
@@ -490,7 +494,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     time: { type: "string", description: "New time display string" },
                     desc: { type: "string", description: "New description" },
                     color: { type: "string", description: "New hex color code" },
-                    type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" }
+                    type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
+                    carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." }
                 }
             }
         }
@@ -529,7 +534,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_routine",
-            description: "Edits routine metadata (name, description, start date, end date). Defaults to active routine.",
+            description: "Edits routine metadata (name, description, start date, end date) and its Daily Gist settings. Defaults to active routine.",
             parameters: {
                 type: "object",
                 properties: {
@@ -537,7 +542,9 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     name: { type: "string", description: "New name for the routine" },
                     desc: { type: "string", description: "New description for the routine" },
                     start: { type: "string", description: "New start date (YYYY-MM-DD)" },
-                    end: { type: "string", description: "New end date (YYYY-MM-DD)" }
+                    end: { type: "string", description: "New end date (YYYY-MM-DD)" },
+                    journalHabitId: { type: "string", description: "Daily Gist: id of the habit that saving the journal ticks (e.g. 'td-night-journal'); empty string clears it" },
+                    gistCounterIds: { type: "array", items: { type: "string" }, description: "Daily Gist: ids of the counters shown in the gist; empty list = show the daily counters" }
                 }
             }
         }
@@ -559,16 +566,16 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "edit_plan",
-            description: "Edits the name or markdown content of an existing plan document.",
+            name: "edit_memo",
+            description: "Edits the name or markdown content of an existing memo document.",
             parameters: {
                 type: "object",
                 properties: {
-                    planId: { type: "string", description: "ID of the plan to edit" },
-                    name: { type: "string", description: "Current name of the plan to find" },
-                    newName: { type: "string", description: "New name for the plan" },
-                    content: { type: "string", description: "New markdown content for the plan body" },
-                    isLife: { type: "boolean", description: "Whether to look in Life plans (true) or Routine plans (false)" }
+                    memoId: { type: "string", description: "ID of the memo to edit" },
+                    name: { type: "string", description: "Current name of the memo to find" },
+                    newName: { type: "string", description: "New name for the memo" },
+                    content: { type: "string", description: "New markdown content for the memo body" },
+                    isLife: { type: "boolean", description: "Whether to look in Life memos (true) or Routine memos (false)" }
                 }
             }
         }
@@ -576,14 +583,14 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "delete_plan",
-            description: "Deletes a plan document by ID or name.",
+            name: "delete_memo",
+            description: "Deletes a memo document by ID or name.",
             parameters: {
                 type: "object",
                 properties: {
-                    planId: { type: "string", description: "ID of the plan to delete" },
-                    name: { type: "string", description: "Name of the plan to delete" },
-                    isLife: { type: "boolean", description: "Whether the plan is in Life plans (true) or Routine plans (false)" }
+                    memoId: { type: "string", description: "ID of the memo to delete" },
+                    name: { type: "string", description: "Name of the memo to delete" },
+                    isLife: { type: "boolean", description: "Whether the memo is in Life memos (true) or Routine memos (false)" }
                 }
             }
         }
@@ -655,7 +662,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     counterId: { type: "string", description: "ID of the counter" },
                     name: { type: "string", description: "Name of the counter" },
                     delta: { type: "number", description: "Amount to add or subtract (e.g. 1, -1, 5, 25)" },
-                    why: { type: "string", description: "Optional note or reason for the log event" }
+                    why: { type: "string", description: "Optional note or reason for the log event" },
+                    item: { type: "string", description: "For an umbrella counter whose items are counted in any order (e.g. Workout): the item name or its 1-based number, e.g. 'Pushups'. Leave out for in-order counters (e.g. Face Zikr), where taps fill the current item." }
                 },
                 required: ["delta"]
             }
@@ -665,12 +673,13 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "reset_counter",
-            description: "Resets today's count for a counter to zero.",
+            description: "Resets today's count for a counter to zero, or with clearBacklog clears only its carried-over amount.",
             parameters: {
                 type: "object",
                 properties: {
                     counterId: { type: "string", description: "ID of the counter" },
-                    name: { type: "string", description: "Name of the counter" }
+                    name: { type: "string", description: "Name of the counter" },
+                    clearBacklog: { type: "boolean", description: "true = clear only the carried-over amount from past days (backlog to 0); today's count is kept" }
                 }
             }
         }
@@ -689,9 +698,35 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     unit: { type: "string", description: "Measurement unit (e.g. 'reps', 'pages', 'km', default 'reps')" },
                     step: { type: "number", description: "Default increment step size (default 1)" },
                     color: { type: "string", description: "Optional hex color code" },
-                    notes: { type: "string", description: "Optional notes" }
+                    notes: { type: "string", description: "Optional notes" },
+                    steps: { type: "array", items: { type: "string" }, description: "Optional named steps done in order, each with its own count, written 'Name x100' (no count = 1). Taps fill the current step, then the next (e.g. 100 SubhanAllah, then 100 Alhamdulillah). The target becomes the sum of the step counts. Add '+N' for an item's tap size (e.g. 'Pushups x52 +4')." },
+                    stepOrder: { type: "string", enum: ["in order", "any"], description: "With steps: 'in order' (default; finish one item, then the next, e.g. dhikr) or 'any' (each item counted on its own, e.g. a workout)." }
                 },
                 required: ["name"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "edit_counter",
+            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, or named steps. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
+            parameters: {
+                type: "object",
+                properties: {
+                    counterId: { type: "string", description: "ID of the counter" },
+                    name: { type: "string", description: "Current name of the counter (used to find it when counterId is not given)" },
+                    newName: { type: "string", description: "New name" },
+                    cadence: { type: "string", enum: ["daily", "weekly", "total"], description: "New cadence" },
+                    targetCount: { type: "number", description: "New target (ignored when steps are set)" },
+                    unit: { type: "string", description: "New unit" },
+                    step: { type: "number", description: "New tap step size" },
+                    color: { type: "string", description: "New hex color" },
+                    notes: { type: "string", description: "New notes; empty string clears them" },
+                    isNegative: { type: "boolean", description: "true = a limit to stay under (vice), false = a target to reach" },
+                    steps: { type: "array", items: { type: "string" }, description: "Named steps done in order, 'Name x100' each (no count = 1); the target becomes their sum. Empty array removes them" },
+                    stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." }
+                }
             }
         }
     },
@@ -744,12 +779,13 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "delete_milestone",
-            description: "Deletes a milestone on a specific calendar date (YYYY-MM-DD).",
+            description: "Deletes a milestone on a specific calendar date (YYYY-MM-DD). By default from the global calendar; pass routineId to delete from that routine's own milestones (older routines keep theirs).",
             parameters: {
                 type: "object",
                 properties: {
                     date: { type: "string", description: "Target date in YYYY-MM-DD format" },
-                    name: { type: "string", description: "Specific milestone name to remove (if omitted, clears date)" }
+                    name: { type: "string", description: "Specific milestone name to remove (if omitted, clears date)" },
+                    routineId: { type: "string", description: "Optional routine id: delete from that routine's milestones instead of the global calendar" }
                 },
                 required: ["date"]
             }
@@ -916,6 +952,35 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     routineId: { type: "string", description: "Optional specific routine ID or name to target (defaults to matching all routines, active first)" }
                 },
                 required: ["habitName"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "read_daily_gist",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, today's content dispatch slots, money this month vs target, habits carried over from earlier days (until done), the day's journal (read from the routine memo 'Journal — <Month> <YYYY>'), tomorrow's first block and special habits, and whether the day is closed.",
+            parameters: {
+                type: "object",
+                properties: {
+                    date: { type: "string", description: "Date (YYYY-MM-DD, defaults to today)" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "close_day",
+            description: "Closes a day in the Daily Gist: records the time and the habit score for that date on the active routine. Optionally saves the 3-line journal first: appended to (or replacing that day's block in) the routine memo 'Journal — <Month> <YYYY>', created if missing; this ticks the routine's journal habit, if one is set. Lines not given keep their saved text. Closing again updates it.",
+            parameters: {
+                type: "object",
+                properties: {
+                    date: { type: "string", description: "Date (YYYY-MM-DD, defaults to today)" },
+                    did: { type: "string", description: "Journal: what I did" },
+                    win: { type: "string", description: "Journal: one win" },
+                    lesson: { type: "string", description: "Journal: one lesson" }
+                }
             }
         }
     },

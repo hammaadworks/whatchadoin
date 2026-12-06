@@ -20,6 +20,7 @@ interface Goal {
     color?: string;
     completed?: boolean;
     desc?: string;
+    noteLink?: string;
     lifeGoalId?: string;
     cost?: number;
     isPublic?: boolean;
@@ -73,8 +74,9 @@ export default function LifePane({
         desc: string;
         cost: string;
         isPublic?: boolean;
-        category?: GoalCategory
-    }>({name: '', color: '', desc: '', cost: '', category: 'life'});
+        category?: GoalCategory;
+        noteLink?: string
+    }>({name: '', color: '', desc: '', cost: '', category: 'life', noteLink: ''});
     const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerLifeGoalId, setDrawerLifeGoalId] = useState<string | null>(null);
@@ -91,7 +93,7 @@ export default function LifePane({
     const openAddLifeGoal = () => {
         setEditingLifeGoalId(null);
         const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
-        setLifeGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'life'});
+        setLifeGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'life', noteLink: ''});
         setShowLifeGoalModal(true);
     };
 
@@ -104,6 +106,7 @@ export default function LifePane({
             name: goalName,
             color: goalColor,
             desc: goal.desc || '',
+            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
             cost: goal.cost ? String(goal.cost) : '',
             isPublic: !!goal.isPublic,
             category: 'life'

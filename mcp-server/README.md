@@ -1,6 +1,6 @@
 # whatchadoin MCP Server
 
-A local **Model Context Protocol (MCP)** server for **whatchadoin**. It gives any MCP client (Claude Code, Antigravity, Claude Desktop, Cursor, ...) read and write access to your planner: routines, habits, schedule, goals, tasks, counters, timelogs, plans, coins and dispatch.
+A local **Model Context Protocol (MCP)** server for **whatchadoin**. It gives any MCP client (Claude Code, Antigravity, Claude Desktop, Cursor, ...) read and write access to your planner: routines, habits, schedule, goals, tasks, counters, timelogs, memos, coins and dispatch.
 
 It talks JSON-RPC 2.0 over stdio and reads/writes one file, `routine.json`, the same file the app and the Obsidian plugin use. No browser tab needs to be open.
 
@@ -26,9 +26,11 @@ The server finds `routine.json` in this order (first match wins):
 | Option | Meaning |
 |---|---|
 | `--state <file>` | use exactly this file |
-| `--vault <vaultRoot>` | use `<vaultRoot>/data/whatchadoin/routine.json` (the Obsidian plugin's file) |
+| `--vault <vaultRoot>` | use the Obsidian plugin's *Planner data file* setting (`.obsidian/plugins/whatchadoin/data.json` → `statePath`), else `<vaultRoot>/data/whatchadoin/routine.json`: app and agents always share one file |
 | `WHATCHADOIN_STATE_PATH=<file>` | environment variable |
 | default | `<this repo>/data/routine.json` |
+
+Goals accept `noteLink` (a vault-relative `.md` path; `''` unlinks): the linked note holds the goal's why and plan, the data file keeps status and amounts. One source of truth each.
 
 `~` is expanded. If the file does not exist yet, it is created with a default routine on the first write.
 
@@ -85,7 +87,7 @@ Point tests at a copy or a scratch file, never at your real planner. `npx tsx sc
 
 ### Idempotency (all `add_*` / `create_*` tools)
 
-Retries and repeated agent runs must not create duplicates. Applies to `create_routine`, `add_life_goal`, `add_routine_goal`, `add_money_goal`, `add_habit`, `create_template`, `schedule_myday_block`, `add_quick_task`, `add_counter`, `set_milestone`, `add_timelog`, `create_plan`, `add_quote`, `add_coins_entry`, `add_dispatch_slot`.
+Retries and repeated agent runs must not create duplicates. Applies to `create_routine`, `add_life_goal`, `add_routine_goal`, `add_money_goal`, `add_habit`, `create_template`, `schedule_myday_block`, `add_quick_task`, `add_counter`, `set_milestone`, `add_timelog`, `create_memo`, `add_quote`, `add_coins_entry`, `add_dispatch_slot`.
 
 1. **`clientId` given**: it becomes the new item's id. A later call with the same `clientId` in the same scope returns that item and writes nothing. This is the safest way to make a retry safe.
 2. **No `clientId`**: if an item in the same scope already has the same normalized key, it is returned instead of creating a new one. The key is the name (trimmed, spaces collapsed, case-insensitive). Goals and quick tasks only match items that are still open, so you can re-add a task you already finished. Other keys:
@@ -122,16 +124,16 @@ The app is the source of truth (`src/types/*`, `src/hooks/useWebMCPIntegration.t
 
 Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the idempotency fields and a few aliases on top.
 
-- **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`
+- **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`, `read_daily_gist`, `close_day` (Daily Gist, design log section 33)
 - **Routines:** `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`
 - **Templates and schedule:** `create_template`, `edit_template`, `delete_template`, `map_template_to_day`, `schedule_myday_block`, `move_block`, `delete_myday_block`
 - **Habits:** `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `read_habit_bundles`, `toggle_habit_bundle`, `auto_fill_habit`, `log_partial_progress`
 - **Goals:** `add_life_goal`, `add_routine_goal`, `add_money_goal`, `edit_goal`, `delete_goal`, `toggle_goal`
 - **Quick tasks:** `read_quick_tasks`, `add_quick_task`, `toggle_quick_task`, `delete_quick_task`, `clear_completed_tasks`
-- **Counters:** `read_counters`, `add_counter`, `update_counter`, `reset_counter`, `delete_counter`
+- **Counters:** `read_counters`, `add_counter`, `update_counter`, `reset_counter`, `edit_counter`, `delete_counter`, `merge_counters` (MCP only)
 - **Calendar:** `read_milestones`, `set_milestone`, `delete_milestone`
 - **Timelogs:** `read_timelogs`, `add_timelog`, `delete_timelog`
-- **Plans:** `read_plans`, `create_plan`, `edit_plan`, `delete_plan` (`isLife: true` for Life plans)
+- **Memos:** `read_memos`, `create_memo`, `edit_memo`, `delete_memo` (`isLife: true` for Life memos)
 - **Quotes:** `read_quotes`, `add_quote`, `delete_quote`
 - **Coins:** `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`
 - **Dispatch:** `read_dispatch`, `toggle_dispatch_slot`, `add_dispatch_slot`

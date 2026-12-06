@@ -1,6 +1,7 @@
 import * as React from 'react';
 
 import { Layers, Plus, Settings, Copy, Trash2 } from 'lucide-react';
+import { isReservedRoutineName } from '../services/memoScope';
 import BaseModal from './BaseModal';
 
 export interface Routine {
@@ -133,7 +134,12 @@ export default function RoutineModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Routine Name</label>
-            <input name="auto_field_24" type="text" value={editRoutine.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
+            <input name="auto_field_24" type="text" value={editRoutine.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => { const n = e.target.value.trim(); handleUpdate({ name: isReservedRoutineName(n) ? `${n} routine` : n }); }} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
+            {isReservedRoutineName(editRoutine.name) && (
+              <div role="status" style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                "Life" and "Public" are memo words, so this routine will be saved as "{editRoutine.name.trim()} routine".
+              </div>
+            )}
           </div>
           <div>
             <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Description (optional)</label>
@@ -196,10 +202,10 @@ export default function RoutineModal({
             <button 
               onClick={() => {
                 const newId = Date.now().toString();
-                const plans = localStorage.getItem(`whatchadoin_plans_${editRoutine.id}`);
-                if (plans) localStorage.setItem(`whatchadoin_plans_${newId}`, plans);
-                const folders = localStorage.getItem(`whatchadoin_plans_folders_${editRoutine.id}`);
-                if (folders) localStorage.setItem(`whatchadoin_plans_folders_${newId}`, folders);
+                const memos = localStorage.getItem(`whatchadoin_memos_${editRoutine.id}`);
+                if (memos) localStorage.setItem(`whatchadoin_memos_${newId}`, memos);
+                const folders = localStorage.getItem(`whatchadoin_memos_folders_${editRoutine.id}`);
+                if (folders) localStorage.setItem(`whatchadoin_memos_folders_${newId}`, folders);
                 setRoutines([...routines, { ...editRoutine, id: newId, name: `${editRoutine?.name} (Copy)` }]);
                 setActiveRoutineId(newId);
                 setRoutineModalView('list');
@@ -217,8 +223,8 @@ export default function RoutineModal({
                   message: 'Are you sure you want to delete this routine?',
                   isDanger: true,
                   onConfirm: () => {
-                    localStorage.removeItem(`whatchadoin_plans_${editRoutine.id}`);
-                    localStorage.removeItem(`whatchadoin_plans_folders_${editRoutine.id}`);
+                    localStorage.removeItem(`whatchadoin_memos_${editRoutine.id}`);
+                    localStorage.removeItem(`whatchadoin_memos_folders_${editRoutine.id}`);
                     const newRoutines = routines.filter((v: Routine) => v.id !== editRoutine.id);
                     if (newRoutines.length === 0) {
                       const vanillaId = Date.now().toString();

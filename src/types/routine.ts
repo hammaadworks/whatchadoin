@@ -58,6 +58,10 @@ export interface Habit {
     linkedGoals?: string[];
     templateId?: string;
     templateIds?: string[];
+    /** Data uses `type`; `cadence` is the older name. */
+    type?: 'daily' | 'weekly' | string;
+    /** D49: a missed day carries over to the Daily Gist until done. False for time-bound habits (default true). */
+    carryOver?: boolean;
     [key: string]: unknown;
 }
 
@@ -110,7 +114,20 @@ export interface Routine {
     habitExperiences?: Record<string, Record<string, HabitExperience>>;
     habitProgress?: Record<string, Record<string, HabitProgressEntry>>;
     timeLogs?: Record<string, any>;
+    /** Daily Gist: counters pinned to the gist; empty or absent = the daily counters. */
+    gistCounterIds?: string[];
+    /** Daily Gist: the habit that saving the journal ticks (e.g. 'td-night-journal'); absent = none. */
+    journalHabitId?: string;
+    closedDays?: Record<string, ClosedDay>;
+    /** date -> habitId -> ISO time it was marked done late (the habit is also true in dailyLogs). */
+    lateDone?: Record<string, Record<string, string>>;
     [key: string]: unknown;
+}
+
+export interface ClosedDay {
+    at: string;
+    done: number;
+    total: number;
 }
 
 export interface QuickTask {

@@ -1,4 +1,5 @@
-import { App, ItemView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
+import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
+import { MEMO_KEY, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
 
 /** The whole app (one HTML file), embedded at build time so a release is just main.js + manifest.json + styles.css. */
 declare const __WCD_APP_HTML__: string;
@@ -15,20 +16,48 @@ const CONFLICT_RE = /^routine [^/]*\.json$|conflict/i;
 interface WcdSettings {
     statePath: string;
     aiConfig: string | null;
+    /** Where "+ Life memo" / "+ Routine memo" create notes (vault-relative folder). */
+    memoFolder: string;
+    /** Where the assistant drops captures and proposals (vault-relative folder). */
+    aiFolder: string;
+    /** Tapping a memo opens it in the app's editor or in Obsidian's own. */
+    editMemosIn: 'whatchadoin' | 'obsidian';
 }
-const DEFAULT_SETTINGS: WcdSettings = { statePath: DEFAULT_STATE_PATH, aiConfig: null };
+const DEFAULT_SETTINGS: WcdSettings = {
+    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', editMemosIn: 'whatchadoin',
+};
+
+/** A memo as the app lists it: metadata only, from Obsidian's cache (no file reads). */
+interface MemoMeta { path: string; name: string; scopes: string[]; ctime: number; mtime: number }
+
+/** A vault-relative folder without escaping the vault ('' = vault root). */
+const cleanFolder = (input: string, fallback: string): string => {
+    const p = normalizePath((input || '').trim() || fallback).replace(/^\/+|\/+$/g, '');
+    return p === '/' || p.split('/').some((s) => s === '..' || s === '.') ? fallback : p;
+};
 
 /** Runs inside the iframe: exposes the host the app expects and relays calls to the plugin via postMessage. */
-const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[];
+const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[],mcbs=[],ocbs=[],heldOpen=null;
+function sub(list,cb){list.push(cb);return function(){var i=list.indexOf(cb);if(i>=0)list.splice(i,1);};}
 function call(op,payload){return new Promise(function(res,rej){var id=++n;pend[id]={res:res,rej:rej};p.postMessage({wcd:1,id:id,op:op,payload:payload},'*');});}
 window.addEventListener('message',function(e){if(e.source!==p)return;var d=e.data;if(!d||d.wcd!==1)return;
 if(d.op==='change'){cbs.slice().forEach(function(f){f();});return;}
+if(d.op==='memosChanged'){mcbs.slice().forEach(function(f){f(d.payload);});return;}
+if(d.op==='openMemo'){if(ocbs.length)ocbs.slice().forEach(function(f){f(d.payload);});else heldOpen=d.payload;return;}
 var q=pend[d.id];if(!q)return;delete pend[d.id];if(d.ok)q.res(d.result);else q.rej(new Error(d.error));});
 window.__WHATCHADOIN_HOST__={kind:'obsidian',
 read:function(){return call('read');},write:function(j){return call('write',j);},
 onChange:function(cb){cbs.push(cb);return function(){cbs=cbs.filter(function(f){return f!==cb;});};},
 aiConfig:{get:function(){return call('aiGet');},set:function(j){return call('aiSet',j);}},
-http:function(r){return call('http',r);}};
+http:function(r){return call('http',r);},
+memos:{list:function(){return call('memoList');},read:function(path){return call('memoRead',path);},
+write:function(path,body){return call('memoWrite',{path:path,body:body});},
+create:function(o){return call('memoCreate',o);},setScopes:function(path,scopes){return call('memoSetScopes',{path:path,scopes:scopes});},
+unlink:function(path){return call('memoUnlink',path);},rename:function(path,name){return call('memoRename',{path:path,name:name});},
+resolve:function(link,from){return call('memoResolve',{link:link,from:from});},open:function(path){return call('memoOpen',path);},
+graph:function(path){return call('memoGraph',path);},pick:function(scopes){return call('memoPick',scopes);},
+names:function(){return call('memoNames');},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
+onChange:function(cb){return sub(mcbs,cb);},onOpen:function(cb){var u=sub(ocbs,cb);if(heldOpen){var h=heldOpen;heldOpen=null;cb(h);}return u;}}};
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
 
 /** A write must be a whole planner state; anything else (empty, truncated, other JSON) is refused so the file is never blanked. */
@@ -72,9 +101,27 @@ function customHosts(aiConfig: string | null): string[] {
 /** The iframe's postMessage target: a srcdoc frame shares the plugin's origin; an opaque origin can only be addressed with '*'. */
 const frameOrigin = () => (window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*');
 
-type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http';
+const MEMO_OPS = ['memoList', 'memoRead', 'memoWrite', 'memoCreate', 'memoSetScopes', 'memoUnlink', 'memoRename',
+    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState'] as const;
+type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number];
 interface BridgeRequest { wcd: 1; id: number; op: BridgeOp; payload?: unknown }
-const OPS = new Set<BridgeOp>(['read', 'write', 'aiGet', 'aiSet', 'http']);
+const OPS = new Set<BridgeOp>(['read', 'write', 'aiGet', 'aiSet', 'http', ...MEMO_OPS]);
+
+/** Obsidian's own fuzzy note picker; resolves with the chosen file, or null when dismissed. */
+class NotePicker extends FuzzySuggestModal<TFile> {
+    private chosen = false;
+    constructor(app: App, private done: (f: TFile | null) => void) {
+        super(app);
+        this.setPlaceholder('Pick a note');
+    }
+    getItems() { return this.app.vault.getMarkdownFiles(); }
+    getItemText(f: TFile) { return f.path.replace(/\.md$/, ''); }
+    onChooseItem(f: TFile) { this.chosen = true; this.done(f); }
+    onClose() {
+        // Obsidian closes the modal before it reports the choice, so wait a tick before calling it a dismissal.
+        window.setTimeout(() => { if (!this.chosen) this.done(null); }, 0);
+    }
+}
 
 export default class WhatchadoinPlugin extends Plugin {
     settings: WcdSettings = { ...DEFAULT_SETTINGS };
@@ -85,6 +132,11 @@ export default class WhatchadoinPlugin extends Plugin {
     /** mtime:size of the state file at the last poll; the file is re-read only when it changes. */
     private lastStatKey: string | null = null;
     private checking = false;
+    private memoListeners = new Set<() => void>();
+    private openMemoListeners = new Set<(path: string) => void>();
+    private memoTimer: number | null = null;
+    /** Markdown views showing a memo, with the "Back to Memo" button we added to them. */
+    private backButtons = new Map<MarkdownView, HTMLElement>();
 
     get statePath(): string {
         return cleanStatePath(this.settings.statePath) ?? DEFAULT_STATE_PATH;
@@ -104,6 +156,207 @@ export default class WhatchadoinPlugin extends Plugin {
         this.registerEvent(this.app.vault.on('create', onVault));
         // iCloud-delivered changes do not always raise vault events, so poll too.
         this.registerInterval(window.setInterval(() => void this.checkExternal(), POLL_MS));
+
+        // Memos: any note whose frontmatter has the memo key. Obsidian's cache tells us; the app is told to refresh.
+        const memosMayHaveChanged = () => {
+            if (this.memoTimer !== null) window.clearTimeout(this.memoTimer);
+            this.memoTimer = window.setTimeout(() => {
+                this.memoTimer = null;
+                this.memoListeners.forEach((cb) => cb());
+                this.refreshBackButtons();
+            }, 250);
+        };
+        this.registerEvent(this.app.metadataCache.on('changed', memosMayHaveChanged));
+        this.registerEvent(this.app.vault.on('rename', memosMayHaveChanged));
+        this.registerEvent(this.app.vault.on('delete', memosMayHaveChanged));
+        this.registerEvent(this.app.workspace.on('layout-change', () => this.refreshBackButtons()));
+        this.registerEvent(this.app.workspace.on('file-open', () => this.refreshBackButtons()));
+        this.app.workspace.onLayoutReady(() => this.refreshBackButtons());
+        this.register(() => { this.backButtons.forEach((el) => el.remove()); this.backButtons.clear(); });
+
+        this.addCommand({
+            id: 'link-note-as-memo',
+            name: 'Link this note as a memo',
+            checkCallback: (checking) => {
+                const f = this.app.workspace.getActiveFile();
+                if (!f || f.extension !== 'md' || this.isMemo(f)) return false;
+                if (!checking) void this.setScopes(f.path, ['life']).then(() => new Notice(`whatchadoin: "${f.basename}" is now a Life memo.`));
+                return true;
+            },
+        });
+    }
+
+    /** Adds "Back to Memo" to every open note that is a memo, and removes it from notes that no longer are. */
+    private refreshBackButtons() {
+        const seen = new Set<MarkdownView>();
+        this.app.workspace.getLeavesOfType('markdown').forEach((leaf) => {
+            const view = leaf.view;
+            if (!(view instanceof MarkdownView)) return;
+            const file = view.file;
+            if (!file || !this.isMemo(file)) return;
+            seen.add(view);
+            if (!this.backButtons.has(view)) {
+                const el = view.addAction('calendar-check', 'Back to Memo', () => { if (view.file) void this.openMemoInApp(view.file.path); });
+                this.backButtons.set(view, el);
+            }
+        });
+        this.backButtons.forEach((el, view) => { if (!seen.has(view)) { el.remove(); this.backButtons.delete(view); } });
+    }
+
+    private async openMemoInApp(path: string) {
+        await this.openView();
+        // A freshly opened view loads the app first; it picks up the request once it listens.
+        this.pendingOpen = path;
+        this.openMemoListeners.forEach((cb) => cb(path));
+    }
+
+    /** Set by "Back to Memo" before the app was listening; handed over (once) when it asks. */
+    pendingOpen: string | null = null;
+
+    onMemosChanged(cb: () => void) {
+        this.memoListeners.add(cb);
+        return () => this.memoListeners.delete(cb);
+    }
+
+    onOpenMemo(cb: (path: string) => void) {
+        this.openMemoListeners.add(cb);
+        return () => this.openMemoListeners.delete(cb);
+    }
+
+    private isMemo(f: TFile): boolean {
+        const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+        return !!fm && Object.prototype.hasOwnProperty.call(fm, MEMO_KEY);
+    }
+
+    private noteFile(path: unknown): TFile {
+        const f = typeof path === 'string' ? this.app.vault.getAbstractFileByPath(path) : null;
+        if (!(f instanceof TFile) || f.extension !== 'md') throw new Error('That note no longer exists.');
+        return f;
+    }
+
+    listMemos(): MemoMeta[] {
+        return this.app.vault.getMarkdownFiles()
+            .filter((f) => this.isMemo(f))
+            .map((f) => ({
+                path: f.path,
+                name: f.basename,
+                scopes: parseScopes(this.app.metadataCache.getFileCache(f)?.frontmatter?.[MEMO_KEY]),
+                ctime: f.stat.ctime,
+                mtime: f.stat.mtime,
+            }));
+    }
+
+    async readMemo(path: unknown): Promise<string> {
+        return splitFrontmatter(await this.app.vault.read(this.noteFile(path))).body;
+    }
+
+    /** Replaces the body only; the frontmatter block stays byte-identical (re-read inside the same atomic edit). */
+    async writeMemo(req: unknown): Promise<void> {
+        const r = req as { path?: unknown; body?: unknown };
+        if (typeof r?.body !== 'string') throw new Error('Memo text must be a string.');
+        const body = r.body;
+        await this.app.vault.process(this.noteFile(r.path), (data) => splitFrontmatter(data).frontmatter + body);
+    }
+
+    async setScopes(path: unknown, scopes: unknown): Promise<void> {
+        if (!Array.isArray(scopes)) throw new Error('Scopes must be a list.');
+        const clean = parseScopes(scopes);
+        await this.app.fileManager.processFrontMatter(this.noteFile(path), (fm) => { fm[MEMO_KEY] = clean; });
+    }
+
+    async unlinkMemo(path: unknown): Promise<void> {
+        await this.app.fileManager.processFrontMatter(this.noteFile(path), (fm) => { delete fm[MEMO_KEY]; });
+    }
+
+    /** A new note in the memo folder (or a sub-folder of it), never overwriting an existing one. */
+    async createMemo(req: unknown): Promise<string> {
+        const r = (req ?? {}) as { name?: unknown; scopes?: unknown; body?: unknown; subfolder?: unknown };
+        const parts = [cleanFolder(this.settings.memoFolder, DEFAULT_SETTINGS.memoFolder)];
+        if (typeof r.subfolder === 'string') parts.push(...r.subfolder.split('/').map(safeNoteName));
+        const dir = normalizePath(parts.filter(Boolean).join('/'));
+        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        const base = safeNoteName(typeof r.name === 'string' ? r.name : '');
+        let path = normalizePath(`${dir}/${base}.md`);
+        for (let i = 2; this.app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${dir}/${base} ${i}.md`);
+        // The frontmatter is written here, not via processFrontMatter: a body that itself starts with "---" must stay body.
+        // JSON strings are valid YAML scalars, so any routine name is quoted safely.
+        const scopes = parseScopes(Array.isArray(r.scopes) ? r.scopes : []);
+        const fm = `---\n${MEMO_KEY}: [${scopes.map((x) => JSON.stringify(x)).join(', ')}]\n---\n`;
+        const file = await this.app.vault.create(path, fm + (typeof r.body === 'string' ? r.body : ''));
+        return file.path;
+    }
+
+    /** Renames the file in place; Obsidian updates every link to it (if the user's "update links" setting is on). */
+    async renameMemo(req: unknown): Promise<string> {
+        const r = req as { path?: unknown; name?: unknown };
+        const f = this.noteFile(r?.path);
+        const base = safeNoteName(typeof r?.name === 'string' ? r.name : '');
+        if (base === f.basename) return f.path;
+        const dir = f.parent && f.parent.path !== '/' ? `${f.parent.path}/` : '';
+        const target = normalizePath(`${dir}${base}.md`);
+        if (this.app.vault.getAbstractFileByPath(target)) throw new Error(`A note named "${base}" already exists there.`);
+        await this.app.fileManager.renameFile(f, target);
+        return target;
+    }
+
+    resolveLink(req: unknown): string | null {
+        const r = req as { link?: unknown; from?: unknown };
+        if (typeof r?.link !== 'string') return null;
+        return this.app.metadataCache.getFirstLinkpathDest(r.link, typeof r.from === 'string' ? r.from : '')?.path ?? null;
+    }
+
+    async openNote(path: unknown): Promise<void> {
+        await this.app.workspace.getLeaf('tab').openFile(this.noteFile(path));
+    }
+
+    /** Obsidian's local graph for one note, beside the app. */
+    async openGraph(path: unknown): Promise<void> {
+        const f = this.noteFile(path);
+        // 'localgraph' is Obsidian's core view type; its state names the file it centres on.
+        await this.app.workspace.getLeaf('split').setViewState({ type: 'localgraph', active: true, state: { file: f.path } });
+    }
+
+    pickNote(scopes: unknown): Promise<string | null> {
+        return new Promise((resolve) => {
+            new NotePicker(this.app, (f) => {
+                if (!f) return resolve(null);
+                if (scopes === null) return resolve(f.path); // a goal link: no memo frontmatter is written
+                this.setScopes(f.path, Array.isArray(scopes) && scopes.length ? scopes : ['life'])
+                    .then(() => resolve(f.path), () => resolve(null));
+            }).open();
+        });
+    }
+
+    noteNames(): Array<{ name: string; path: string }> {
+        return this.app.vault.getMarkdownFiles().map((f) => ({ name: f.basename, path: f.path }));
+    }
+
+    memoConfig() {
+        return {
+            memoFolder: cleanFolder(this.settings.memoFolder, DEFAULT_SETTINGS.memoFolder),
+            aiFolder: cleanFolder(this.settings.aiFolder, DEFAULT_SETTINGS.aiFolder),
+            editMemosIn: this.settings.editMemosIn,
+        };
+    }
+
+    takePendingOpen(): string | null {
+        const p = this.pendingOpen;
+        this.pendingOpen = null;
+        return p;
+    }
+
+    /** A dated copy of the state file in a `backups` folder beside it; returns its path. */
+    async backupState(): Promise<string> {
+        const raw = await this.readState();
+        if (raw === null) throw new Error('There is no data file to back up yet.');
+        const base = this.statePath;
+        const dir = normalizePath(`${base.includes('/') ? base.slice(0, base.lastIndexOf('/')) : ''}/backups`);
+        if (!(await this.app.vault.adapter.exists(dir))) await this.app.vault.createFolder(dir);
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const path = normalizePath(`${dir}/routine-${stamp}.json`);
+        await this.app.vault.create(path, raw);
+        if ((await this.app.vault.adapter.read(path)) !== raw) throw new Error('Backup check failed: the copy differs.');
+        return path;
     }
 
     async saveSettings() {
@@ -111,13 +364,40 @@ export default class WhatchadoinPlugin extends Plugin {
     }
 
     /**
-     * Called after the state path changes. Open views keep their data until reopened, so a half-typed
-     * path never triggers a reload or a write into the wrong file.
+     * Called after the data-file setting changes. Moves the data so nothing is lost or duplicated:
+     * copy → verify byte for byte → remove the old file. Never overwrites a file already at the new path
+     * (then that file is used and the old one is left in place, with a notice). Open views reload.
      */
-    async onStatePathChanged() {
+    async onStatePathChanged(from: string) {
+        const to = this.statePath;
+        const a = this.app.vault.adapter;
+        try {
+            if (from !== to && (await a.exists(from))) {
+                if (await a.exists(to)) {
+                    new Notice(`whatchadoin: ${to} already exists, so it is used as is. Your old file stays at ${from}; delete it once you have checked.`, 12_000);
+                } else {
+                    const raw = await a.read(from);
+                    const dir = to.includes('/') ? to.slice(0, to.lastIndexOf('/')) : '';
+                    if (dir && !(await a.exists(dir))) await a.mkdir(dir);
+                    await a.write(to, raw);
+                    if ((await a.read(to)) !== raw) throw new Error('the copy differs from the original; nothing was removed');
+                    await a.remove(from);
+                    const oldDir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+                    // Tidy: drop the old folder only if the move left it completely empty.
+                    // Recursive is safe: the folder was just checked empty. Non-recursive rmdir fails on iCloud (EISDIR).
+                    if (oldDir) await a.list(oldDir).then((l) => (l.files.length || l.folders.length ? undefined : a.rmdir(oldDir, true))).catch(() => undefined);
+                    new Notice(`whatchadoin: data moved to ${to}.`);
+                }
+            }
+        } catch (err) {
+            // Data stays at the old path: point the setting back so the app never opens an empty planner.
+            this.settings.statePath = from;
+            await this.saveSettings();
+            new Notice(`whatchadoin: could not move the data file (${err instanceof Error ? err.message : String(err)}). Kept ${from}.`, 12_000);
+        }
         this.lastSeen = null;
         this.lastStatKey = null;
-        new Notice('whatchadoin: data file changed. Close and reopen the whatchadoin tab to load it.');
+        this.changeListeners.forEach((cb) => cb());
     }
 
     async openView() {
@@ -125,6 +405,7 @@ export default class WhatchadoinPlugin extends Plugin {
         const leaf = existing ?? this.app.workspace.getLeaf('tab');
         if (!existing) await leaf.setViewState({ type: VIEW_TYPE, active: true });
         this.app.workspace.revealLeaf(leaf);
+        this.app.workspace.setActiveLeaf(leaf, { focus: true });
     }
 
     /** The state file as Obsidian knows it (Vault API), or null when it does not exist yet. */
@@ -302,6 +583,15 @@ class WhatchadoinView extends ItemView {
         window.addEventListener('message', onMessage);
         this.cleanups.push(() => window.removeEventListener('message', onMessage));
         this.cleanups.push(this.plugin.onChange(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'change' }, frameOrigin())));
+        this.cleanups.push(this.plugin.onMemosChanged(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'memosChanged' }, frameOrigin())));
+        // Before the frame has loaded, a message would be lost: the request then stays pending and the app takes it on start.
+        let loaded = false;
+        frame.addEventListener('load', () => { loaded = true; }, { once: true });
+        this.cleanups.push(this.plugin.onOpenMemo((path) => {
+            if (!loaded) return;
+            this.plugin.pendingOpen = null;
+            frame.contentWindow?.postMessage({ wcd: 1, op: 'openMemo', payload: path }, frameOrigin());
+        }));
         this.cleanups.push(
             this.plugin.onConflicts((names) => {
                 if (names.length) setBanner(`iCloud conflict copy next to the state file: ${names.join(', ')}. Merge or delete it.`);
@@ -334,6 +624,25 @@ class WhatchadoinView extends ItemView {
                 case 'aiGet': result = await this.plugin.getAIConfig(); break;
                 case 'aiSet': await this.plugin.setAIConfig(req.payload); break;
                 case 'http': result = await this.plugin.http(req.payload); break;
+                case 'memoList': result = this.plugin.listMemos(); break;
+                case 'memoRead': result = await this.plugin.readMemo(req.payload); break;
+                case 'memoWrite': await this.plugin.writeMemo(req.payload); break;
+                case 'memoCreate': result = await this.plugin.createMemo(req.payload); break;
+                case 'memoSetScopes': {
+                    const r = req.payload as { path?: unknown; scopes?: unknown };
+                    await this.plugin.setScopes(r?.path, r?.scopes);
+                    break;
+                }
+                case 'memoUnlink': await this.plugin.unlinkMemo(req.payload); break;
+                case 'memoRename': result = await this.plugin.renameMemo(req.payload); break;
+                case 'memoResolve': result = this.plugin.resolveLink(req.payload); break;
+                case 'memoOpen': await this.plugin.openNote(req.payload); break;
+                case 'memoGraph': await this.plugin.openGraph(req.payload); break;
+                case 'memoPick': result = await this.plugin.pickNote(req.payload); break;
+                case 'memoNames': result = this.plugin.noteNames(); break;
+                case 'memoConfig': result = this.plugin.memoConfig(); break;
+                case 'memoTakeOpen': result = this.plugin.takePendingOpen(); break;
+                case 'backupState': result = await this.plugin.backupState(); break;
             }
             reply({ ok: true, result });
         } catch (err) {
@@ -353,7 +662,7 @@ class WhatchadoinSettingTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName('Planner data file')
-            .setDesc(`Vault-relative path to the JSON file that holds all your planner data. Default: ${DEFAULT_STATE_PATH}. AI agents (Claude Code, MCP) should point at the same file.`)
+            .setDesc(`Where your planner data lives (vault-relative .json path), e.g. inside your knowledge base: wiki/whatchadoin/routine.json. Changing it moves the file safely (copy, verify, then remove the old one). Default: ${DEFAULT_STATE_PATH}. The MCP server started with --vault follows this setting.`)
             .addText((t) =>
                 t.setPlaceholder(DEFAULT_STATE_PATH)
                     .setValue(this.plugin.settings.statePath)
@@ -366,11 +675,38 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                                 t.setValue(this.plugin.settings.statePath);
                                 return;
                             }
-                            if (clean === this.plugin.settings.statePath) return;
+                            const from = this.plugin.statePath;
+                            if (clean === from) return;
                             this.plugin.settings.statePath = clean;
                             await this.plugin.saveSettings();
-                            await this.plugin.onStatePathChanged();
+                            await this.plugin.onStatePathChanged(from);
+                            t.setValue(this.plugin.settings.statePath);
                         });
+                    })
+            );
+
+        const folderSetting = (name: string, desc: string, key: 'memoFolder' | 'aiFolder') =>
+            new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
+                t.setPlaceholder(DEFAULT_SETTINGS[key]).setValue(this.plugin.settings[key]).then((t) => {
+                    t.inputEl.addEventListener('change', async () => {
+                        this.plugin.settings[key] = cleanFolder(t.getValue(), DEFAULT_SETTINGS[key]);
+                        t.setValue(this.plugin.settings[key]);
+                        await this.plugin.saveSettings();
+                    });
+                })
+            );
+        folderSetting('Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are created here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.', 'memoFolder');
+        folderSetting('AI folder', 'Where the assistant leaves captures and proposals for you to review.', 'aiFolder');
+
+        new Setting(containerEl)
+            .setName('Edit memos in')
+            .setDesc('Tapping a memo opens it in the whatchadoin editor, or in Obsidian\'s own editor.')
+            .addDropdown((d) =>
+                d.addOption('whatchadoin', 'whatchadoin').addOption('obsidian', 'Obsidian')
+                    .setValue(this.plugin.settings.editMemosIn)
+                    .onChange(async (v) => {
+                        this.plugin.settings.editMemosIn = v === 'obsidian' ? 'obsidian' : 'whatchadoin';
+                        await this.plugin.saveSettings();
                     })
             );
 

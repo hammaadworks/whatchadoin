@@ -27,7 +27,10 @@ import {
     CheckCircle2,
     ChevronDown,
     ChevronRight,
+    ChevronsDownUp,
+    ChevronsUpDown,
     Download,
+    Ellipsis,
     Eye,
     EyeOff,
     Filter,
@@ -99,6 +102,7 @@ const CURRENT_MONTH = NOW.getMonth() + 1;
 const TODAY_STR = NOW.toISOString().slice(0, 10);
 const YEARS = Array.from({length: CURRENT_YEAR - CAREER_START_YEAR + 3}, (_, i) => CAREER_START_YEAR + i);
 const SOURCE_PRESETS = ["Startup", "Dividend", "Job", "Freelance", "Consulting", "Investment", "Product", "Broke / Nil", "Other"];
+const COINS_SECTIONS_KEY = "whatchadoin.coins.sections";
 const PALETTE = ["var(--money)", "var(--accent)", "#8AA9C9", "var(--danger)", "#A78BC9", "#E5A84B", "#6FA3A0", "#D97706"];
 
 function monthKey(y: number, m: number) {
@@ -175,20 +179,62 @@ export default function CoinsPane({
 
     const [coinsTargets, setTargets] = useState<Record<string, number>>({});
 
-    // Accordion states: independent open/close
-    const [openSections, setOpenSections] = useState({
-        form: false, overview: true, targets: true, ledger: true
+    // Sections: the entry form opens on demand (never remembered); the rest remember open/closed per viewer.
+    // Analytics start collapsed so Coins opens on "this month" and "Log earnings".
+    const [openSections, setOpenSections] = useState(() => {
+        const defaults = {form: false, signals: true, overview: false, targets: false, ledger: false};
+        try {
+            const saved = JSON.parse(localStorage.getItem(COINS_SECTIONS_KEY) || "null");
+            if (saved && typeof saved === "object") {
+                for (const k of ["signals", "overview", "targets", "ledger"] as const) {
+                    if (typeof saved[k] === "boolean") defaults[k] = saved[k];
+                }
+            }
+        } catch {
+            // storage unavailable: use the defaults
+        }
+        return defaults;
     });
+
+    useEffect(() => {
+        try {
+            const {form: _form, ...remembered} = openSections;
+            localStorage.setItem(COINS_SECTIONS_KEY, JSON.stringify(remembered));
+        } catch {
+            // storage unavailable: state lives for this visit only
+        }
+    }, [openSections]);
 
     const toggleSection = (key: keyof typeof openSections) => {
         setOpenSections(prev => ({...prev, [key]: !prev[key]}));
     };
 
     const setAllSections = (open: boolean) => {
-        setOpenSections({
-            form: open, overview: open, targets: open, ledger: open
-        });
+        setOpenSections(prev => ({
+            ...prev, signals: open, overview: open, targets: open, ledger: open
+        }));
     };
+
+    const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+    const toolsMenuRef = React.useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!toolsMenuOpen) return;
+        const onDown = (e: PointerEvent) => {
+            if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) setToolsMenuOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setToolsMenuOpen(false);
+                toolsMenuRef.current?.querySelector<HTMLElement>(".coins-tools-btn")?.focus();
+            }
+        };
+        document.addEventListener("pointerdown", onDown);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("pointerdown", onDown);
+            window.removeEventListener("keydown", onKey);
+        };
+    }, [toolsMenuOpen]);
 
     // Targets section view controls
     const [targetActiveTab, setTargetActiveTab] = useState<"yearly" | "wallet" | "career">("yearly");
@@ -829,9 +875,9 @@ export default function CoinsPane({
         if (stats.currentPositiveStreak > 0) {
             list.push({
                 icon: <Flame size={15} color="var(--accent)"/>,
-                tag: "CASH FLOW STREAK",
-                title: `Active ${stats.currentPositiveStreak}-Month Positive Earning Streak`,
-                desc: `Maintained continuous positive income (>${currencySymbol}0) for ${stats.currentPositiveStreak} consecutive month${stats.currentPositiveStreak === 1 ? "" : "s"} with zero dry spells. (All-time peak streak: ${stats.longestPositiveStreak} months).`,
+                tag: "STREAK",
+                title: `${stats.currentPositiveStreak} paid month${stats.currentPositiveStreak === 1 ? "" : "s"} in a row`,
+                desc: `You have earned something every month for ${stats.currentPositiveStreak} month${stats.currentPositiveStreak === 1 ? "" : "s"}. (Your best run: ${stats.longestPositiveStreak} months).`,
                 color: "var(--accent)"
             });
         } else {
@@ -865,25 +911,25 @@ export default function CoinsPane({
             if (diffPct >= 10) {
                 list.push({
                     icon: <TrendingUp size={15} color="var(--money)"/>,
-                    tag: "ACCELERATING",
-                    title: `Recent Velocity: +${diffPct}% Above 12-Mo Baseline`,
-                    desc: `Recent 3 months averaged ${formatCurrency(stats.momentum3MoAvg)}/mo, outpacing your 12-month trailing baseline of ${formatCurrency(stats.momentum12MoAvg)}/mo. Earning power is expanding.`,
+                    tag: "PICKING UP",
+                    title: `Last 3 months: ${diffPct}% above your usual`,
+                    desc: `You averaged ${formatCurrency(stats.momentum3MoAvg)} a month lately, against ${formatCurrency(stats.momentum12MoAvg)} a month over the last year.`,
                     color: "var(--money)"
                 });
             } else if (diffPct <= -10) {
                 list.push({
                     icon: <TrendingDown size={15} color="var(--money)"/>,
-                    tag: "DECELERATING",
-                    title: `Recent Velocity: ${diffPct}% Below 12-Mo Baseline`,
-                    desc: `Recent 3 months averaged ${formatCurrency(stats.momentum3MoAvg)}/mo vs your 12-month trailing baseline of ${formatCurrency(stats.momentum12MoAvg)}/mo. Cash generation has softened.`,
+                    tag: "SLOWER",
+                    title: `Last 3 months: ${Math.abs(diffPct)}% below your usual`,
+                    desc: `You averaged ${formatCurrency(stats.momentum3MoAvg)} a month lately, against ${formatCurrency(stats.momentum12MoAvg)} a month over the last year. One good month lifts this.`,
                     color: "var(--money)"
                 });
             } else {
                 list.push({
                     icon: <Activity size={15} color="#8AA9C9"/>,
-                    tag: "STABLE VELOCITY",
-                    title: `Steady Cash Generation (${formatCurrency(stats.momentum3MoAvg)}/mo)`,
-                    desc: `Your 3-month velocity matches your 12-month baseline within ±10%, indicating predictable and consistent revenue generation.`,
+                    tag: "STEADY",
+                    title: `Steady at about ${formatCurrency(stats.momentum3MoAvg)} a month`,
+                    desc: `The last 3 months are within 10% of your average for the year.`,
                     color: "#8AA9C9"
                 });
             }
@@ -894,25 +940,25 @@ export default function CoinsPane({
             if (stats.volatilityCV <= 15) {
                 list.push({
                     icon: <ShieldCheck size={15} color="var(--accent)"/>,
-                    tag: "HIGH PREDICTABILITY",
-                    title: `Low Volatility (CV: ${stats.volatilityCV}%)`,
-                    desc: `Monthly earnings exhibit tight consistency (±${formatCurrency(stats.trailing12StdDev)}), making cash flow highly dependable for long-term planning.`,
+                    tag: "PREDICTABLE",
+                    title: `Your income barely changes month to month`,
+                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)}, so you can plan ahead with confidence.`,
                     color: "var(--accent)"
                 });
             } else if (stats.volatilityCV <= 35) {
                 list.push({
                     icon: <Activity size={15} color="#8AA9C9"/>,
-                    tag: "MODERATE VARIANCE",
-                    title: `Balanced Income Variance (CV: ${stats.volatilityCV}%)`,
-                    desc: `Monthly revenue fluctuates ±${formatCurrency(stats.trailing12StdDev)} around your ${formatCurrency(stats.trailing12Mean)}/mo mean, standard for dynamic earnings.`,
+                    tag: "SOME UPS AND DOWNS",
+                    title: `Your income moves a little month to month`,
+                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)} around your average of ${formatCurrency(stats.trailing12Mean)} a month.`,
                     color: "#8AA9C9"
                 });
             } else {
                 list.push({
                     icon: <ShieldAlert size={15} color="var(--money)"/>,
-                    tag: "HIGH CYCLICALITY",
-                    title: `Lumpy / Cyclical Cash Flow (CV: ${stats.volatilityCV}%)`,
-                    desc: `Earnings swing widely (±${formatCurrency(stats.trailing12StdDev)}) between peak (${formatCurrency(stats.highest.total)}) and baseline months. Keep a robust buffer.`,
+                    tag: "BIG SWINGS",
+                    title: `Some months are much bigger than others`,
+                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)}; your best was ${formatCurrency(stats.highest.total)}. Keep some savings for the quiet months.`,
                     color: "var(--money)"
                 });
             }
@@ -933,7 +979,7 @@ export default function CoinsPane({
                 list.push({
                     icon: <CheckCircle2 size={15} color="var(--accent)"/>,
                     tag: "TARGET HIT",
-                    title: `${CURRENT_YEAR} Annual Target Achieved!`,
+                    title: `${CURRENT_YEAR} target reached`,
                     desc: `Reached ${formatCurrency(annualTarget)} (${pctMet.toFixed(0)}% funded) with ${remainingMonths} month${remainingMonths === 1 ? "" : "s"} remaining!`,
                     color: "var(--accent)"
                 });
@@ -941,17 +987,17 @@ export default function CoinsPane({
                 list.push({
                     icon: <Target size={15} color="var(--accent)"/>,
                     tag: "ON TRACK",
-                    title: `Target Pacing: ${formatCurrency(neededPerMo)}/mo Needed`,
-                    desc: `Your current velocity (${formatCurrency(stats.momentum3MoAvg)}/mo) comfortably covers the ${formatCurrency(neededPerMo)}/mo required to reach ${formatCurrency(annualTarget)}.`,
+                    title: `${formatCurrency(neededPerMo)} a month reaches this year's target`,
+                    desc: `You are averaging ${formatCurrency(stats.momentum3MoAvg)} a month lately, which covers the ${formatCurrency(neededPerMo)} needed for ${formatCurrency(annualTarget)}.`,
                     color: "var(--accent)"
                 });
             } else {
                 const boost = Math.round(((neededPerMo - stats.momentum3MoAvg) / Math.max(1, stats.momentum3MoAvg)) * 100);
                 list.push({
                     icon: <Target size={15} color="var(--money)"/>,
-                    tag: "STRETCH TARGET",
-                    title: `Requires +${boost}% Boost to ${formatCurrency(neededPerMo)}/mo`,
-                    desc: `Need ${formatCurrency(neededPerMo)}/mo over the next ${remainingMonths} months to reach your ${formatCurrency(annualTarget)} annual goal (${formatCurrency(currentYearTotal)} earned so far).`,
+                    tag: "STRETCH",
+                    title: `${formatCurrency(neededPerMo)} a month needed (${boost}% more than lately)`,
+                    desc: `${formatCurrency(currentYearTotal)} earned so far. ${formatCurrency(neededPerMo)} a month for the next ${remainingMonths} month${remainingMonths === 1 ? "" : "s"} reaches ${formatCurrency(annualTarget)}.`,
                     color: "var(--money)"
                 });
             }
@@ -964,17 +1010,17 @@ export default function CoinsPane({
             if (topPct >= 70) {
                 list.push({
                     icon: <AlertCircle size={15} color="var(--money)"/>,
-                    tag: "CONCENTRATION RISK",
-                    title: `${topPct.toFixed(0)}% Dependent on ${stats.topSource.name}`,
-                    desc: `${formatCurrency(stats.topSource.value)} of ${formatCurrency(stats.total)} comes from a single source. Developing secondary streams like Freelance, Consulting, or Dividends mitigates downside risk.`,
+                    tag: "ONE MAIN SOURCE",
+                    title: `${topPct.toFixed(0)}% comes from ${stats.topSource.name}`,
+                    desc: `${formatCurrency(stats.topSource.value)} of ${formatCurrency(stats.total)} comes from one source. A second source would make quiet months easier.`,
                     color: "var(--money)"
                 });
             } else {
                 list.push({
                     icon: <Layers size={15} color="#8AA9C9"/>,
-                    tag: "DIVERSIFIED",
-                    title: "Balanced Revenue Architecture",
-                    desc: `Top stream (${stats.topSource.name}) accounts for ${topPct.toFixed(0)}%, supplemented by ${secondary ? `${secondary.name} (${secondary.pct.toFixed(0)}%)` : "multiple streams"}.`,
+                    tag: "SPREAD OUT",
+                    title: "Your income comes from several sources",
+                    desc: `Your top source (${stats.topSource.name}) is ${topPct.toFixed(0)}%, alongside ${secondary ? `${secondary.name} (${secondary.pct.toFixed(0)}%)` : "multiple streams"}.`,
                     color: "#8AA9C9"
                 });
             }
@@ -984,9 +1030,9 @@ export default function CoinsPane({
         if (stats.lowestNonZero.total > 0 && stats.trailing12Mean > 0) {
             list.push({
                 icon: <Award size={15} color="var(--money)"/>,
-                tag: "EARNING FLOOR",
-                title: `Solid Baseline: ${formatCurrency(stats.lowestNonZero.total)} Minimum`,
-                desc: `Your non-zero monthly earnings have never dipped below ${formatCurrency(stats.lowestNonZero.total)}, establishing a dependable lower bound. Peak was ${formatCurrency(stats.highest.total)}.`,
+                tag: "LOWEST MONTH",
+                title: `Your lowest paid month was ${formatCurrency(stats.lowestNonZero.total)}`,
+                desc: `When you earn, it has never been less than ${formatCurrency(stats.lowestNonZero.total)}. Your best month was ${formatCurrency(stats.highest.total)}.`,
                 color: "var(--money)"
             });
         }
@@ -1143,6 +1189,41 @@ export default function CoinsPane({
     const currentYearTargetAnnual = currentYearTargetMonthly * 12;
     const currentYearPctMet = currentYearTargetAnnual > 0 ? (currentYearEarned / currentYearTargetAnnual) * 100 : 0;
     const missingMonthsCount = stats?.unloggedMonthsCount ?? Math.max(0, (stats?.careerMonths || 0) - (stats?.monthsLogged || 0));
+
+    // This month, from app state only (no invented numbers): earned vs this year's monthly target.
+    const thisMonthEarned = visibleEntries
+        .filter(e => e.year === CURRENT_YEAR && e.month === CURRENT_MONTH)
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const thisMonthPct = currentYearTargetMonthly > 0 ? Math.min(100, (thisMonthEarned / currentYearTargetMonthly) * 100) : 0;
+    const thisMonthLeft = Math.max(0, currentYearTargetMonthly - thisMonthEarned);
+    const daysLeftInMonth = new Date(CURRENT_YEAR, CURRENT_MONTH, 0).getDate() - new Date().getDate() + 1;
+
+    const openEntryForm = () => {
+        setMode("monthly");
+        setEntryYear(CURRENT_YEAR);
+        setEntryMonth(CURRENT_MONTH);
+        setEditingEntry(null);
+        setOpenSections(prev => ({...prev, form: true}));
+        setTimeout(() => {
+            const inputEl = document.getElementById("stream-amt-0");
+            if (inputEl) {
+                inputEl.scrollIntoView({behavior: "smooth", block: "center"});
+                inputEl.focus();
+            }
+        }, 100);
+    };
+
+    const openMonthlyTarget = () => {
+        setTargetActiveTab("yearly");
+        setOpenSections(prev => ({...prev, targets: true}));
+        setTimeout(() => {
+            const inputEl = document.getElementById("coins-target-current-year");
+            if (inputEl) {
+                inputEl.scrollIntoView({behavior: "smooth", block: "center"});
+                inputEl.focus();
+            }
+        }, 100);
+    };
 
     return (<div className="coins-pane" style={{padding: 0, flex: 1, overflowY: "auto", minHeight: 0, height: "100%"}}>
             {isPublicView && isRevealed && (<div style={{
@@ -1472,45 +1553,37 @@ export default function CoinsPane({
                         </div>
                     </div>
 
-                    <div className="header-actions" style={{display: "flex", flexDirection: "column", gap: 10}}>
-                        <div className="toolbar-btns" style={{display: "flex", gap: 6}}>
-                            <button onClick={() => setAllSections(true)} className="mono" style={{
-                                background: "var(--surface-2)",
-                                border: "1px solid var(--panel-border)",
-                                color: "var(--text-secondary)",
-                                padding: "7px 10px",
-                                borderRadius: 3,
-                                fontSize: 11,
-                                cursor: "pointer"
-                            }}>
-                                Expand all
-                            </button>
-                            <button onClick={() => setAllSections(false)} className="mono" style={{
-                                background: "var(--surface-2)",
-                                border: "1px solid var(--panel-border)",
-                                color: "var(--text-secondary)",
-                                padding: "7px 10px",
-                                borderRadius: 3,
-                                fontSize: 11,
-                                cursor: "pointer"
-                            }}>
-                                Collapse all
-                            </button>
-                            <button onClick={exportCSV} className="mono" title="Download CSV spreadsheet" style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 5,
-                                background: "var(--surface-2)",
-                                border: "1px solid var(--panel-border)",
-                                color: "var(--text-secondary)",
-                                padding: "7px 10px",
-                                borderRadius: 3,
-                                fontSize: 11,
-                                cursor: "pointer"
-                            }}>
-                                <Download size={12}/> Export CSV
-                            </button>
-                        </div>
+                    <div className="coins-tools" ref={toolsMenuRef}>
+                        <button
+                            type="button"
+                            className="coins-tools-btn"
+                            aria-label="Coins tools"
+                            aria-haspopup="menu"
+                            aria-expanded={toolsMenuOpen}
+                            onClick={() => setToolsMenuOpen(o => !o)}
+                        >
+                            <Ellipsis size={20}/>
+                        </button>
+                        {toolsMenuOpen && (<div className="coins-tools-menu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => {
+                                    setAllSections(true);
+                                    setToolsMenuOpen(false);
+                                }}>
+                                    <ChevronsUpDown size={16}/> Expand all sections
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => {
+                                    setAllSections(false);
+                                    setToolsMenuOpen(false);
+                                }}>
+                                    <ChevronsDownUp size={16}/> Collapse all sections
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => {
+                                    exportCSV();
+                                    setToolsMenuOpen(false);
+                                }}>
+                                    <Download size={16}/> Export CSV
+                                </button>
+                            </div>)}
                     </div>
                 </div>
             </div>
@@ -1518,6 +1591,37 @@ export default function CoinsPane({
             <div className="page-body"
                  style={{maxWidth: 1080, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20}}>
 
+                {/* This month first: how it is going, and the one action */}
+                <section className="coins-month" aria-labelledby="coins-month-title">
+                    <div className="coins-month-head">
+                        <h2 id="coins-month-title" className="coins-month-title">This month</h2>
+                        <span className="coins-month-name">{MONTHS[CURRENT_MONTH - 1]} {CURRENT_YEAR}</span>
+                    </div>
+                    <div className="coins-month-amount">
+                        <strong>{formatCurrency(thisMonthEarned)}</strong>
+                        {currentYearTargetMonthly > 0 && <span> of {formatCurrency(currentYearTargetMonthly)}</span>}
+                    </div>
+                    {currentYearTargetMonthly > 0 ? (<>
+                            <div className={`coins-month-bar${thisMonthPct >= 100 ? " is-met" : ""}`} role="progressbar"
+                                 aria-label="This month against target" aria-valuemin={0} aria-valuemax={100}
+                                 aria-valuenow={Math.round(thisMonthPct)}>
+                                <span style={{width: `${thisMonthPct}%`}}/>
+                            </div>
+                            <div className="coins-month-meta">
+                                {thisMonthLeft > 0
+                                    ? <span><strong>{formatCurrency(thisMonthLeft)}</strong> left</span>
+                                    : <span className="coins-month-met"><CheckCircle2 size={14}/> Target met</span>}
+                                <span>{daysLeftInMonth} {daysLeftInMonth === 1 ? "day" : "days"} left</span>
+                            </div>
+                        </>) : (<button type="button" className="coins-month-set-target" onClick={openMonthlyTarget}>
+                            <Target size={15}/> Set a monthly target
+                        </button>)}
+                    <button type="button" className="primary coins-month-log" onClick={openEntryForm}>
+                        <Plus size={18}/> Log earnings
+                    </button>
+                </section>
+
+                {openSections.form && (<>
                 {/* 1. SECTION: LOG EARNINGS (UNIFIED NON-REDUNDANT MONTHLY & RANGE FORM) */}
                 <AccordionSection
                     id="coins-entry-form"
@@ -1954,6 +2058,48 @@ export default function CoinsPane({
                             </button>
                         </form>)}
                 </AccordionSection>
+                </>)}
+
+                {/* Money signals: kind, plain-word notes on the ledger */}
+                <AccordionSection
+                    id="coins-money-signals"
+                    isOpen={openSections.signals}
+                    onToggle={() => toggleSection("signals")}
+                    icon={<Lightbulb size={16} color="var(--money)"/>}
+                    title={`MONEY SIGNALS (${smartInsights.length})`}
+                >
+                    {smartInsights.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
+                            Log your earnings to see money signals here.
+                        </div>) : (<div style={{
+                            display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12
+                        }}>
+                            {smartInsights.map((insight, idx) => (<div
+                                    key={idx}
+                                    style={{
+                                        background: "var(--surface-2)",
+                                        border: `1px solid color-mix(in srgb, ${insight.color} 45%, var(--panel-border))`,
+                                        borderRadius: 8,
+                                        padding: "12px 14px"
+                                    }}
+                                >
+                                    {/* icon + tag on one line; the title wraps freely beside or below them */}
+                                    <div style={{display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 8, rowGap: 6, marginBottom: 5}}>
+                                        {insight.icon}
+                                        <span className="mono tag-chip" style={{
+                                            background: `${insight.color}22`, color: 'var(--text-strong)', border: `1px solid ${insight.color}`, whiteSpace: 'nowrap', flexShrink: 0
+                                        }}>
+                                            {insight.tag}
+                                        </span>
+                                        <span style={{fontSize: 13, fontWeight: 600, color: "var(--text-primary)", flex: '1 1 180px', minWidth: 0}}>
+                                            {insight.title}
+                                        </span>
+                                    </div>
+                                    <div style={{fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5}}>
+                                        {insight.desc}
+                                    </div>
+                                </div>))}
+                        </div>)}
+                </AccordionSection>
 
                 {/* 2. SECTION: OVERVIEW METRICS, KEY INSIGHTS & SOURCE BREAKDOWN */}
                 <AccordionSection
@@ -1961,7 +2107,7 @@ export default function CoinsPane({
                     isOpen={openSections.overview}
                     onToggle={() => toggleSection("overview")}
                     icon={<BarChart3 size={16} color="var(--money)"/>}
-                    title="OVERVIEW METRICS, INSIGHTS & REVENUE MIX"
+                    title="OVERVIEW METRICS & REVENUE MIX"
                     badge={<span className="mono tag-chip" style={{background: "var(--panel-border)", color: "var(--money)"}}>
                             {formatCurrency(stats?.total || 0)} lifetime • {formatCurrency(stats?.avgPerCareerMonth || 0)}/mo
                         </span>}
@@ -2094,52 +2240,6 @@ export default function CoinsPane({
                                     </button>)}
                             </div>
                         </div>
-                    </div>
-
-                    {/* Money signals */}
-                    <div style={{marginBottom: 24}}>
-                        <div className="mono" style={{
-                            fontSize: 11,
-                            letterSpacing: "0.06em",
-                            color: "var(--text-secondary)",
-                            marginBottom: 12,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6
-                        }}>
-                            <Lightbulb size={13} color="var(--money)"/> MONEY SIGNALS ({smartInsights.length})
-                        </div>
-
-                        {smartInsights.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
-                                Log your monthly earnings above to generate automated financial insights.
-                            </div>) : (<div style={{
-                                display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12
-                            }}>
-                                {smartInsights.map((insight, idx) => (<div
-                                        key={idx}
-                                        style={{
-                                            background: "var(--surface-2)",
-                                            border: `1px solid color-mix(in srgb, ${insight.color} 45%, var(--panel-border))`,
-                                            borderRadius: 8,
-                                            padding: "12px 14px"
-                                        }}
-                                    >
-                                        <div style={{display: "flex", alignItems: "center", gap: 8, marginBottom: 5}}>
-                                            {insight.icon}
-                                            <span className="mono tag-chip" style={{
-                                                background: `${insight.color}22`, color: 'var(--text-strong)', border: `1px solid ${insight.color}`
-                                            }}>
-                                                {insight.tag}
-                                            </span>
-                                            <span style={{fontSize: 13, fontWeight: 600, color: "var(--text-primary)"}}>
-                                                {insight.title}
-                                            </span>
-                                        </div>
-                                        <div style={{fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5}}>
-                                            {insight.desc}
-                                        </div>
-                                    </div>))}
-                            </div>)}
                     </div>
 
                     {/* INTERWEAVED CHARTS: SOURCE PIE & ANNUAL SOURCE MIX */}
@@ -2366,6 +2466,8 @@ export default function CoinsPane({
                                                 min="0"
                                                 step="any"
                                                 placeholder={`${currencySymbol} / mo`}
+                                                id="coins-target-current-year"
+                                                aria-label={`${CURRENT_YEAR} target per month`}
                                                 value={coinsTargets[String(CURRENT_YEAR)] ?? ""}
                                                 onChange={e => {
                                                     const val = e.target.value === "" ? 0 : Number(e.target.value);

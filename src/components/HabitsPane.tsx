@@ -139,6 +139,7 @@ export default function HabitsPane({
         moneyGoalIds: string[];
         color: string;
         isPublic?: boolean;
+        carryOver?: boolean;
         templateId?: string;
         templateIds?: string[];
     }>({
@@ -851,6 +852,7 @@ export default function HabitsPane({
             moneyGoalIds: mIds,
             color: goal.color || '',
             isPublic: !!goal.isPublic,
+            carryOver: goal.carryOver !== false,
             templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
             templateIds: tIds
         });
@@ -898,6 +900,8 @@ export default function HabitsPane({
             lifeGoalIds: habitForm.lifeGoalIds,
             moneyGoalIds: habitForm.moneyGoalIds,
             isPublic: !!habitForm.isPublic,
+            // Daily Gist carry-over: default (true) is stored as absent
+            carryOver: habitForm.carryOver === false ? false : undefined,
             color: habitForm.color,
             templateId: primaryTId,
             templateIds: selectedTIds
@@ -2149,6 +2153,19 @@ export default function HabitsPane({
                         <Globe size={13}/> Public (Visible to others)
                     </span>
                     </div>
+
+                    <label className="habit-carry-toggle">
+                        <input
+                            type="checkbox"
+                            className="checkbox-square"
+                            checked={habitForm.carryOver !== false}
+                            onChange={(e) => setHabitForm({...habitForm, carryOver: e.target.checked})}
+                        />
+                        <span>
+                            <span className="habit-carry-title">Carry over if missed</span>
+                            <span className="habit-carry-hint">A missed day waits in the Daily Gist until you mark it done late. Turn off for time-bound habits that cannot be made up.</span>
+                        </span>
+                    </label>
                 </div>
 
                 <div className="modal-form-actions" style={{flexWrap: 'wrap'}}>

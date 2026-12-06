@@ -4,6 +4,7 @@ import {Copy, Globe, Palette, Star, Target, Wallet} from 'lucide-react';
 import type {GoalCategory} from '../utils/goalTransfer';
 import {useCurrency} from '../hooks/useCurrency';
 import CurrencyAmountInput from './CurrencyAmountInput';
+import {getVaultMemos} from '../services/vaultMemos';
 
 const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5'];
 
@@ -14,6 +15,7 @@ export interface GoalFormState {
     cost?: string | number;
     isPublic?: boolean;
     category?: GoalCategory;
+    noteLink?: string;
 }
 
 export interface GoalFormProps {
@@ -161,6 +163,8 @@ export default function GoalForm({
                               style={{width: '100%', minHeight: '120px', resize: 'vertical'}}
                     />
                 </div>
+                {formData.noteLink !== undefined && <NoteLinkField value={formData.noteLink}
+                                                                  onChange={(noteLink) => setFormData({...formData, noteLink})}/>}
                 <div>
                     <label style={{
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
@@ -321,4 +325,28 @@ export default function GoalForm({
                 </button>
             </div>
         </form>);
+}
+
+/** The goal's note in the vault: the app keeps status and amounts, the note keeps the why and the plan (one truth each). */
+function NoteLinkField({value, onChange}: { value: string; onChange: (v: string) => void }) {
+    const vault = getVaultMemos();
+    const label = <label style={{fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'}}>
+        Linked note <span style={{fontWeight: 400}}>(optional: the why and plan live there, not copied here)</span></label>;
+    if (!vault) {
+        return <div>{label}
+            <input type="text" placeholder="wiki/goals/My Goal.md" value={value}
+                   onChange={(e) => onChange(e.target.value)} style={{width: '100%'}}/></div>;
+    }
+    return <div>{label}
+        <div style={{display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap'}}>
+            <span style={{flex: '1 1 160px', fontSize: '13px', overflowWrap: 'anywhere', color: value ? 'var(--text-primary)' : 'var(--text-secondary)'}}>
+                {value ? value.replace(/\.md$/, '') : 'No note linked'}
+            </span>
+            <button type="button" className="secondary" onClick={async () => {
+                const picked = await vault.pick(null);
+                if (picked) onChange(picked);
+            }}>{value ? 'Change' : 'Link a note'}</button>
+            {value && <button type="button" className="secondary" onClick={() => onChange('')}>Unlink</button>}
+        </div>
+    </div>;
 }

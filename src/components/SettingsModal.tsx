@@ -635,7 +635,7 @@ export default function SettingsModal({
                     <div style={{borderTop: '1px solid var(--panel-border)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '16px'}}>
                         <h3 style={{marginTop: 0, marginBottom: '0px', color: 'var(--text-primary)'}}>Data Backup & Restore</h3>
                         <p style={{fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5}}>
-                            Export all your routines, plans, and goals, or restore from a previous full backup. This is
+                            Export all your routines, memos, and goals, or restore from a previous full backup. This is
                             useful for migrating to a new device without using Cloud Sync.
                         </p>
 
@@ -675,7 +675,7 @@ export default function SettingsModal({
                                 <Import size={16}/> Import Data Backup
                             </h4>
                             <p style={{fontSize: '12px', color: 'var(--text-secondary)', margin: 0}}>
-                                Importing merges backup data over your existing routines, plans, goals, counters, tasks, and content dispatch quotas. Existing items are preserved and new items are added.
+                                Importing merges backup data over your existing routines, memos, goals, counters, tasks, and content dispatch quotas. Existing items are preserved and new items are added.
                             </p>
                             <button
                                 onClick={() => fileInputRef.current?.click()}

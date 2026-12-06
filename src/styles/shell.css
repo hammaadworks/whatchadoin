@@ -1386,15 +1386,11 @@ input, textarea {
     }
 }
 
-/* ---------- coins: summary first, entry behind the add button ---------- */
+/* ---------- coins: this month first (see redesign 0.1.2), entry behind "Log earnings" ---------- */
 @container app (max-width: 1179px) {
     .coins-explainer,
     .coins-wallet-banner {
         display: none !important;
-    }
-
-    .coins-pane #coins-entry-form {
-        order: 5;
     }
 }
 
@@ -1432,18 +1428,18 @@ input, textarea {
     }
 }
 
-/* ---------- plans ---------- */
+/* ---------- memos ---------- */
 @container app (max-width: 1179px) {
     /* the add button already offers Life or Routine */
-    .plans-new-buttons {
+    .memos-new-buttons {
         display: none !important;
     }
 
-    .plans-filter-pills button {
+    .memos-filter-pills button {
         min-height: var(--tap);
     }
 
-    .plans-sidebar .tree-item-actions .icon-btn {
+    .memos-sidebar .tree-item-actions .icon-btn {
         min-width: var(--tap);
         min-height: var(--tap);
     }
@@ -1488,6 +1484,10 @@ input, textarea {
 .time-block:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+}
+
+.time-block[data-compact] {
+    overflow: hidden; /* text never spills into the next block */
 }
 
 .time-block[data-compact] .time-block-meta,
@@ -1751,7 +1751,7 @@ button > svg {
 }
 
 /* while any dialog or sheet is open, the + button and other floating chrome step aside (nothing floats over a dialog) */
-.layout:has(.modal-overlay, .plans-modal-overlay) .tab-btn-fab {
+.layout:has(.modal-overlay, .memos-modal-overlay) .tab-btn-fab {
     display: none;
 }
 
@@ -1779,7 +1779,837 @@ button > svg {
     }
 
     /* form fields in sheets and dialogs: a 44pt row (inline heights set `height`, so this still applies) */
-    :where(.modal-content, .plans-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea, button) {
+    :where(.modal-content, .memos-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea, button) {
         min-height: var(--tap);
     }
+}
+
+/* ---------- redesign 0.1.2 ---------- */
+/* Counters: compact rows. Collapsed = name, progress, one +step; tap the row for the rest. */
+.counters-list {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.counter-row {
+    border-bottom: 1px solid var(--hairline);
+    min-width: 0;
+    /* an opened row scrolls clear of the + button */
+    scroll-margin-bottom: 96px;
+}
+
+.counter-row-main {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 64px;
+    padding: 6px 0;
+}
+
+.counter-row-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s-2);
+    padding: var(--s-1) var(--s-1) var(--s-1) 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.counter-row-toggle:hover {
+    background: transparent;
+}
+
+.counter-row-toggle:hover .counter-row-name {
+    color: var(--accent);
+}
+
+.counter-row-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.counter-row-title {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.counter-row-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--counter-color);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--counter-color) 22%, transparent);
+}
+
+.counter-row-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text-strong);
+    transition: color var(--dur-fast) var(--ease-out);
+}
+
+.counter-row-cadence,
+.counter-row-limit {
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.counter-row-limit {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.counter-row-bar {
+    display: block;
+    height: 6px;
+    margin-left: 17px; /* under the name, past the dot */
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    overflow: hidden;
+}
+
+.counter-row-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--text-2) 70%, transparent);
+    transition: width var(--dur-med) var(--ease-out);
+}
+
+.counter-row.is-met .counter-row-bar > span {
+    background: var(--accent);
+}
+
+.counter-row.is-negative:not(.is-met) .counter-row-bar > span {
+    background: var(--danger);
+}
+
+.counter-row-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.counter-row-value strong {
+    color: var(--text-strong);
+    font-weight: 700;
+}
+
+.counter-row.is-met .counter-row-value,
+.counter-row.is-met .counter-row-value strong {
+    color: var(--accent);
+}
+
+.counter-row.is-negative:not(.is-met) .counter-row-value strong {
+    color: var(--danger);
+}
+
+.counter-step-btn {
+    flex-shrink: 0;
+    min-width: 56px;
+    height: var(--tap);
+    padding: 0 var(--s-3);
+    border-radius: var(--radius);
+    border: 1px solid var(--hairline-strong);
+    background: var(--surface);
+    color: var(--text-strong);
+    font-size: var(--fs-md);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.counter-step-btn:hover {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent);
+}
+
+.counter-step-btn:active {
+    transform: scale(0.96);
+}
+
+.counter-row.is-open .counter-row-main {
+    padding-bottom: var(--s-1);
+}
+
+.counter-row-more {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: 0 0 var(--s-4) 17px;
+    animation: counterMoreIn var(--dur-med) var(--ease-out) both;
+}
+
+@keyframes counterMoreIn {
+    from { opacity: 0; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .counter-row-more { animation: none; }
+}
+
+.counter-more-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-4);
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.counter-more-facts strong {
+    color: var(--text-strong);
+}
+
+.counter-more-facts .counter-more-met {
+    color: var(--accent);
+}
+
+.counter-more-fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.counter-more-notes {
+    flex-basis: 100%;
+    color: var(--text-2);
+}
+
+.counter-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.counter-link:hover {
+    background: transparent;
+    color: var(--accent-hover);
+}
+
+.counter-row-more .counter-btn-row .counter-icon-step {
+    flex-shrink: 0;
+    width: 44px;
+    padding: 0;
+}
+
+.counter-row-more .counter-btn-row .counter-quick-step {
+    flex: 1;
+    min-width: 44px;
+    font-weight: 700;
+    font-size: var(--fs-sm);
+}
+
+.counter-row-more .counter-btn-row .counter-icon-step:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.counter-row.is-negative .counter-reason-btn {
+    color: var(--danger);
+}
+
+.counter-row:not(.is-negative) .counter-reason-btn {
+    color: var(--accent);
+}
+
+.counter-more-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    flex-wrap: wrap;
+}
+
+.counter-logs-btn {
+    color: var(--text-2);
+    text-decoration: none;
+    font-weight: 500;
+    min-height: var(--tap);
+    padding: 0;
+}
+
+.counter-logs-btn:hover {
+    color: var(--text-strong);
+}
+
+.counter-logs-btn .is-flipped {
+    transform: rotate(180deg);
+}
+
+.counter-more-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.counter-more-icons .icon-btn {
+    color: var(--text-2);
+}
+
+.counter-more-icons .counter-delete-btn:hover {
+    color: var(--danger);
+}
+
+.counter-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 160px;
+    overflow-y: auto;
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    font-size: var(--fs-xs);
+}
+
+.counter-history-item {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.counter-history-time,
+.counter-history-empty {
+    color: var(--text-2);
+}
+
+.counter-history-why {
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-2);
+    font-style: italic;
+}
+
+/* Header: three everyday actions stay in the bar on a wide pane; everything else lives in the ⋯ menu at every width */
+.header-primary-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    flex-shrink: 0;
+}
+
+.header-menu-primary {
+    display: contents;
+}
+
+@container app (max-width: 1179px) {
+    .header-primary-actions {
+        display: none;
+    }
+}
+
+@container app (min-width: 1180px) {
+    .header-menu-primary {
+        display: none;
+    }
+
+    .header-menu-btn {
+        display: inline-flex;
+    }
+
+    .header-controls {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 40;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        width: 300px;
+        padding: var(--s-2);
+        background: var(--surface);
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        box-shadow: var(--sheet-shadow);
+        transform-origin: top right;
+    }
+
+    .header-controls.open {
+        display: flex;
+        animation: popIn var(--dur-med) var(--ease-out) both;
+    }
+
+    .header-controls .header-action,
+    .header-controls .header-mic-btn {
+        width: 100%;
+        min-height: var(--tap);
+        justify-content: flex-start;
+        gap: var(--s-3);
+    }
+
+    .header-controls .header-mic-wrap {
+        display: flex;
+        width: 100%;
+    }
+
+    .header-controls .header-action-value {
+        margin-left: auto;
+    }
+
+    .header-controls .theme-switch {
+        justify-content: space-between;
+        padding: var(--s-2) var(--s-3) var(--s-1);
+        border-top: 1px solid var(--hairline);
+        margin-top: var(--s-1);
+    }
+
+    .header-controls .theme-switch-label {
+        display: inline;
+        color: var(--text-2);
+        font-size: var(--fs-sm);
+    }
+
+    .header-controls .theme-opt {
+        height: 36px;
+        min-width: 44px;
+    }
+}
+
+/* Coins: opens on this month and "Log earnings"; tools live behind one ⋯ */
+.coins-pane .page-header .header-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--s-3);
+}
+
+.coins-tools {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.coins-tools-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius);
+    color: var(--text);
+}
+
+.coins-tools-btn:hover,
+.coins-tools-btn[aria-expanded="true"] {
+    background: var(--surface);
+    color: var(--text-strong);
+}
+
+.coins-tools-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 240px;
+    padding: var(--s-2);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    box-shadow: var(--sheet-shadow);
+    transform-origin: top right;
+    animation: popIn var(--dur-med) var(--ease-out) both;
+}
+
+.coins-tools-menu button {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 var(--s-3);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    text-align: left;
+}
+
+.coins-tools-menu button:hover {
+    background: var(--surface-2);
+    color: var(--text-strong);
+}
+
+.coins-tools-menu button svg {
+    color: var(--text-2);
+}
+
+.coins-month {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-4) var(--s-4) var(--s-4);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+}
+
+.coins-month-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-3);
+}
+
+.coins-month-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-strong);
+}
+
+.coins-month-name {
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+}
+
+.coins-month-amount {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--s-2);
+    font-size: var(--fs-md);
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.coins-month-amount strong {
+    font-size: var(--fs-xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-strong);
+}
+
+.coins-month-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    overflow: hidden;
+}
+
+.coins-month-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--money);
+    transition: width var(--dur-med) var(--ease-out);
+}
+
+.coins-month-bar.is-met > span {
+    background: var(--accent);
+}
+
+.coins-month-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-3);
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.coins-month-meta strong {
+    color: var(--text-strong);
+}
+
+.coins-month-met {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.coins-month-set-target {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--tap);
+    padding: 0 var(--s-3);
+    background: transparent;
+    border: 1px dashed var(--hairline-strong);
+    border-radius: var(--radius);
+    color: var(--accent);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+}
+
+.coins-month-set-target:hover {
+    background: var(--accent-soft);
+}
+
+.coins-month-log {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s-2);
+    min-height: var(--tap);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    border-radius: var(--radius);
+}
+
+@container app (min-width: 640px) {
+    .coins-month-log {
+        align-self: flex-start;
+        padding: 0 var(--s-5);
+    }
+}
+
+@container app (max-width: 1179px) {
+    .coins-pane .page-header {
+        padding: var(--s-4) var(--s-4) var(--s-3);
+    }
+}
+
+/* Counters with named steps (e.g. Face Zikr): "Next: ..." line and the ordered step list */
+.counter-row-next {
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.counter-row-next strong {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.counter-row-next.is-done {
+    color: var(--accent);
+}
+
+.counter-step-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.counter-step-btn:disabled:hover {
+    background: var(--surface);
+    border-color: var(--hairline-strong);
+    color: var(--text-strong);
+}
+
+.counter-step-btn svg {
+    display: block;
+    margin: 0 auto;
+}
+
+.counter-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.counter-step {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 4px var(--s-2);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+}
+
+.counter-step-mark {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--hairline-strong);
+}
+
+.counter-step.is-done {
+    color: var(--text-2);
+}
+
+.counter-step.is-done .counter-step-label {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--text-2) 50%, transparent);
+}
+
+.counter-step.is-done .counter-step-mark {
+    border-color: transparent;
+    color: var(--accent);
+}
+
+.counter-step.is-next {
+    background: var(--accent-soft);
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.counter-step.is-next .counter-step-mark {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.counter-row-next {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-2);
+}
+
+.counter-row-next strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.counter-row-next-count {
+    flex-shrink: 0;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+.counter-row-next-of {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: var(--fs-xs);
+}
+
+/* Any-order umbrellas: "3 of 9 done" always shows; the long "next: <item>" line gives way instead */
+.counter-row-next .counter-row-next-fixed { flex-shrink: 0; overflow: visible; }
+.counter-row-next-rest { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.counter-step-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.counter-step-count {
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Any-order umbrella items (e.g. Workout): each item has its own − / + */
+.counter-step-actions {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.counter-step-minus,
+.counter-step-plus {
+    min-width: 40px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.counter-step-minus { min-width: 36px; padding: 0; }
+
+/* An item's extra tools: its own +N steps, any amount, full screen; wraps onto its own line under the item */
+.counter-step.has-tools { flex-wrap: wrap; }
+.counter-step-tools {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0 4px 28px;
+}
+.counter-step-amount {
+    display: inline-flex;
+    gap: 6px;
+    margin: 0;
+}
+.counter-step-amount input {
+    width: 88px;
+    height: 36px;
+    padding: 0 10px;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+}
+.counter-step-focus { gap: 6px; font-weight: 600; }
+
+/* Full-screen clicker: item name between prev / next (any-order umbrellas) */
+.focus-item-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s-2);
+}
+.focus-item-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.focus-item-head .icon-btn { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+
+/* Rows in a scrolling list never shrink. Scroll areas are column flexboxes; with the default flex-shrink: 1,
+   a list taller than the screen squeezed every row down to its min-height (52px), so a 2-line title pushed
+   its subtitle out over the divider (iPhone, 2026-12-04). The list scrolls instead. */
+.pane-scroll > *,
+.counters-body > *,
+.counters-list > *,
+.coins-pane > *,
+.tasks-pane-container .tasks-lists > *,
+.milestones-list-scroll-container > *,
+.item-card {
+    flex-shrink: 0;
 }

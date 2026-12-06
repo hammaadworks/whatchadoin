@@ -29,6 +29,16 @@ function expandHome(p: string): string {
     return p;
 }
 
+/** The plugin's configured data path inside a vault, if it is a safe vault-relative .json path; else the default. */
+export function vaultStateRelative(vaultRoot: string): string {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(vaultRoot, '.obsidian', 'plugins', 'whatchadoin', 'data.json'), 'utf8'));
+        const p = typeof cfg?.statePath === 'string' ? cfg.statePath.trim().replace(/^\/+/, '') : '';
+        if (p.endsWith('.json') && !p.split('/').some((seg: string) => seg === '..' || seg === '.')) return p;
+    } catch { /* no plugin settings yet: use the default */ }
+    return VAULT_STATE_RELATIVE;
+}
+
 function readArg(argv: string[], flag: string): string | undefined {
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]!;
@@ -44,13 +54,14 @@ function readArg(argv: string[], flag: string): string | undefined {
 
 /**
  * Resolves the state file. Precedence: `--state <file>` > `--vault <vaultRoot>` > WHATCHADOIN_STATE_PATH > default.
- * `--vault <root>` means `<root>/data/whatchadoin/routine.json`.
+ * `--vault <root>` follows the Obsidian plugin's "Planner data file" setting (`<root>/.obsidian/plugins/whatchadoin/data.json`
+ * → statePath), so the app and every agent always share one file; without that setting it is `<root>/data/whatchadoin/routine.json`.
  */
 export function resolveStatePath(argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env): { path: string; source: 'arg:state' | 'arg:vault' | 'env' | 'default' } {
     const stateArg = readArg(argv, '--state');
     if (stateArg) return { path: path.resolve(expandHome(stateArg)), source: 'arg:state' };
     const vaultArg = readArg(argv, '--vault');
-    if (vaultArg) return { path: path.resolve(expandHome(vaultArg), VAULT_STATE_RELATIVE), source: 'arg:vault' };
+    if (vaultArg) { const root = path.resolve(expandHome(vaultArg)); return { path: path.resolve(root, vaultStateRelative(root)), source: 'arg:vault' }; }
     if (env.WHATCHADOIN_STATE_PATH) return { path: path.resolve(expandHome(env.WHATCHADOIN_STATE_PATH)), source: 'env' };
     return { path: DEFAULT_STATE_PATH, source: 'default' };
 }
@@ -197,7 +208,8 @@ export { type WhatchadoinState } from './types.ts';
 
 export function normalizeLoadedState(parsed: any): WhatchadoinState {
     const nowIso = new Date().toISOString();
-    const isNested = parsed && typeof parsed.plans === 'object' && parsed.plans.byRoutine !== undefined;
+    const memos = parsed?.plans ?? parsed?.memos; // saved as 'plans'; 'memos' read too for the later key rename (tasks/open/2026-12-02_memo-state-key-rename.md)
+    const isNested = memos && typeof memos === 'object' && memos.byRoutine !== undefined;
 
     if (isNested) {
         return {
@@ -208,10 +220,10 @@ export function normalizeLoadedState(parsed: any): WhatchadoinState {
             activeRoutineId: parsed.activeRoutineId || (parsed.routines?.[0]?.id ?? 'routine-1'),
             routines: Array.isArray(parsed.routines) ? parsed.routines : [],
             plans: {
-                byRoutine: parsed.plans?.byRoutine || {},
-                foldersByRoutine: parsed.plans?.foldersByRoutine || {},
-                lifePlans: Array.isArray(parsed.plans?.lifePlans) ? parsed.plans.lifePlans : [],
-                lifeFolders: Array.isArray(parsed.plans?.lifeFolders) ? parsed.plans.lifeFolders : []
+                byRoutine: memos.byRoutine || {},
+                foldersByRoutine: memos.foldersByRoutine || {},
+                lifePlans: Array.isArray(memos.lifePlans) ? memos.lifePlans : Array.isArray(memos.lifeMemos) ? memos.lifeMemos : [],
+                lifeFolders: Array.isArray(memos.lifeFolders) ? memos.lifeFolders : []
             },
             goals: {
                 life: Array.isArray(parsed.goals?.life) ? parsed.goals.life : [],
@@ -222,6 +234,7 @@ export function normalizeLoadedState(parsed: any): WhatchadoinState {
             },
             counters: Array.isArray(parsed.counters) ? parsed.counters : [],
             milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
+            ...(parsed.milestonesDone && typeof parsed.milestonesDone === 'object' ? { milestonesDone: parsed.milestonesDone } : {}),
             coins: {
                 entries: Array.isArray(parsed.coins?.entries) ? parsed.coins.entries : [],
                 targets: parsed.coins?.targets && typeof parsed.coins.targets === 'object' ? parsed.coins.targets : {}
@@ -539,16 +552,16 @@ class Store {
         this.save();
     }
 
-    public getPlans(routineId?: string): NoteItem[] {
+    public getMemos(routineId?: string): NoteItem[] {
         const state = this.getState();
         const rId = routineId || state.activeRoutineId;
         return state.plans.byRoutine[rId] || [];
     }
 
-    public setPlans(routineId: string, plans: NoteItem[]): void {
+    public setMemos(routineId: string, memos: NoteItem[]): void {
         const state = this.getState();
         if (!state.plans.byRoutine) state.plans.byRoutine = {};
-        state.plans.byRoutine[routineId] = plans;
+        state.plans.byRoutine[routineId] = memos;
         this.save();
     }
 

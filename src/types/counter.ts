@@ -13,6 +13,13 @@ export interface CounterEvent {
     why?: string;             // optional note/reason (e.g. "bored after lunch")
 }
 
+export interface CounterStep {
+    name: string;             // e.g. "Alhamdulillah", "Pushups"
+    target: number;           // count for this item in a period, e.g. 100
+    step?: number;            // tap size for this item (any-order umbrellas), e.g. 4
+    done?: number;            // count this period (any-order umbrellas only; in-order steps derive it from todayCount)
+}
+
 export interface CounterItem {
     id: string;
     name: string;             // e.g. "Pushups", "SubhanAllah", "Instagram Doomscroll"
@@ -24,6 +31,8 @@ export interface CounterItem {
     quickSteps?: number[];    // e.g. [1, 5, 10, 33]
     color?: string;           // accent hex code
     notes?: string;           // purpose / rules
+    steps?: CounterStep[];    // optional items under this counter (an umbrella); target = sum of item targets
+    stepOrder?: 'any';        // 'any' = each item counted on its own (Workout); absent = done in order, taps fill one item then the next (Face Zikr)
     isNegative?: boolean;     // true if tracking a vice/distraction
     startDate?: string;       // YYYY-MM-DD tracking start date
     createdAt: number;

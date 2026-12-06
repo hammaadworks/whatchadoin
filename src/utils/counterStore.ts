@@ -6,6 +6,7 @@ import type {
 } from '../types/counter';
 
 import { storageManager } from '../services/storageManager';
+import { applyStepDelta, clearStepsIfReset } from './counterSteps';
 
 export const COUNTERS_STORAGE_KEY = 'whatchadoin_counters';
 
@@ -104,6 +105,11 @@ export function getTargetForDate(counter: CounterItem, dateStr: string): number 
  * Backlog(Day N) = Backlog(Day N - 1) + Target(Day N) - Did(Day N).
  */
 export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string): CounterItem {
+    // Any-order umbrella items (e.g. Workout) start each new period at 0 along with the total.
+    return clearStepsIfReset(rolloverCounterBase(counter, todayStr));
+}
+
+function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterItem {
     if (counter.cadence === 'total') {
         return {
             ...counter,
@@ -323,7 +329,8 @@ export function recordCounterDelta(
     counters: CounterItem[],
     counterId: string,
     delta: number,
-    why?: string
+    why?: string,
+    itemIndex?: number
 ): CounterItem[] {
     const todayStr = getTodayDateStr();
     const updated = counters.map(item => {
@@ -331,6 +338,11 @@ export function recordCounterDelta(
 
         // Rollover if needed
         const rolled = rolloverCounterIfNeeded(item, todayStr);
+        // Umbrella counters: the tap lands on one item (any order) or fills items in turn (in order)
+        const stepped = applyStepDelta(rolled, delta, itemIndex);
+        if (stepped.steps && stepped.delta === 0) return { ...rolled, steps: stepped.steps };
+        delta = stepped.delta;
+        if (!why && stepped.itemName && rolled.stepOrder === 'any') why = stepped.itemName;
         // Round to 4 decimal places to prevent floating-point precision artifacts (e.g. 0.1 + 0.2 = 0.30000000000000004)
         const rawNew = (rolled.todayCount || 0) + delta;
         const newCount = Math.max(0, Math.round(rawNew * 10000) / 10000);
@@ -348,6 +360,7 @@ export function recordCounterDelta(
 
         return {
             ...rolled,
+            ...(stepped.steps ? { steps: stepped.steps } : {}),
             todayCount: newCount,
             todayEvents: [newEvent, ...(rolled.todayEvents || [])]
         };
@@ -355,6 +368,11 @@ export function recordCounterDelta(
 
     saveCounters(updated);
     return updated;
+}
+
+/** Clears only the carried-over amount from past periods; today's count is kept. */
+export function clearCounterBacklog(counter: CounterItem, todayStr: string): CounterItem {
+    return { ...rolloverCounterIfNeeded(counter, todayStr), backlog: 0 };
 }
 
 export function resetCounterDay(
@@ -365,7 +383,7 @@ export function resetCounterDay(
     const updated = counters.map(item => {
         if (item.id !== counterId) return item;
         const rolled = rolloverCounterIfNeeded(item, todayStr);
-        return {
+        return clearStepsIfReset({
             ...rolled,
             todayCount: 0,
             todayEvents: [
@@ -378,7 +396,7 @@ export function resetCounterDay(
                 },
                 ...(rolled.todayEvents || [])
             ]
-        };
+        });
     });
 
     saveCounters(updated);

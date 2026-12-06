@@ -18,6 +18,12 @@ const formatTime = (minutes: number) => {
     return `${displayH}:${m} ${ampm}`;
 };
 
+/** "4:30 – 5:00 PM": the meridiem once when both ends share it, so names keep their room on narrow screens. */
+const formatRange = (start: number, end: number) => {
+    const a = formatTime(start), b = formatTime(end);
+    return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)} – ${b}` : `${a} – ${b}`;
+};
+
 const formatTime24 = (minutes: number) => {
     const h = Math.floor(minutes / 60).toString().padStart(2, '0');
     const m = (minutes % 60).toString().padStart(2, '0');
@@ -402,7 +408,10 @@ export interface LaidOutBlock extends TemplateBlock {
     left?: number;
 }
 
-function getLayout(blocks: TemplateBlock[]): LaidOutBlock[] {
+/** Shortest a block is ever drawn, in px; also used for overlap so short blocks never draw over their neighbours. */
+const MIN_BLOCK_PX = 24;
+
+function getLayout(blocks: TemplateBlock[], zoom = 1): LaidOutBlock[] {
     if (!blocks || blocks.length === 0) return [];
 
     const processedBlocks: LaidOutBlock[] = [];
@@ -432,6 +441,8 @@ function getLayout(blocks: TemplateBlock[]): LaidOutBlock[] {
     });
 
     const sorted = [...processedBlocks].sort((a, b) => a.startTime - b.startTime || b.duration - a.duration);
+    // A block occupies at least MIN_BLOCK_PX on screen; lay out by what is drawn, not by the raw minutes.
+    const drawnEnd = (b: LaidOutBlock) => b.startTime + Math.max(b.duration, MIN_BLOCK_PX / zoom);
     const groups: LaidOutBlock[][] = [];
     let currentGroup: LaidOutBlock[] = [];
     let currentGroupEnd = 0;
@@ -439,14 +450,14 @@ function getLayout(blocks: TemplateBlock[]): LaidOutBlock[] {
     sorted.forEach(block => {
         if (currentGroup.length === 0) {
             currentGroup.push(block);
-            currentGroupEnd = block.startTime + block.duration;
+            currentGroupEnd = drawnEnd(block);
         } else if (block.startTime < currentGroupEnd) {
             currentGroup.push(block);
-            currentGroupEnd = Math.max(currentGroupEnd, block.startTime + block.duration);
+            currentGroupEnd = Math.max(currentGroupEnd, drawnEnd(block));
         } else {
             groups.push(currentGroup);
             currentGroup = [block];
-            currentGroupEnd = block.startTime + block.duration;
+            currentGroupEnd = drawnEnd(block);
         }
     });
     if (currentGroup.length > 0) groups.push(currentGroup);
@@ -460,7 +471,7 @@ function getLayout(blocks: TemplateBlock[]): LaidOutBlock[] {
                 const col = columns[i];
                 if (!col) continue;
                 const lastBlock = col[col.length - 1];
-                if (!lastBlock || lastBlock.startTime + lastBlock.duration <= block.startTime) {
+                if (!lastBlock || drawnEnd(lastBlock) <= block.startTime) {
                     col.push(block);
                     block.colIndex = i;
                     placed = true;
@@ -600,7 +611,7 @@ export default function MyDay({
     };
 
     const activeTemplate = templates.find((t: Template) => t.id === activeTemplateId);
-    const laidOutBlocks = activeTemplate ? getLayout(activeTemplate.blocks) : [];
+    const laidOutBlocks = activeTemplate ? getLayout(activeTemplate.blocks, zoomLevel) : [];
     const todayName = new Date().toLocaleDateString('en-US', {weekday: 'long'});
     const nowNext = (() => {
         if (!activeTemplate || dayMapping?.[todayName] !== activeTemplateId) return null;
@@ -1156,7 +1167,7 @@ export default function MyDay({
                         bundleFill = `linear-gradient(to bottom, ${stops.join(', ')})`;
                     }
 
-                    const minH = isExpanded ? Math.max(block.duration * zoomLevel, 60 + subBlocks.length * 24) : Math.max(block.duration * zoomLevel, 24);
+                    const minH = isExpanded ? Math.max(block.duration * zoomLevel, 60 + subBlocks.length * 24) : Math.max(block.duration * zoomLevel, MIN_BLOCK_PX);
 
                     return (<div
                         key={block.id}
@@ -1164,8 +1175,8 @@ export default function MyDay({
                         tabIndex={0}
                         role="group"
                         aria-label={isMasked ? 'Private block' : `${block.name}, ${formatTime(block.startTime)}`}
-                        data-compact={!isExpanded && (block.duration * zoomLevel < 70 || (block.width ?? 100) < 45) ? 'true' : undefined}
-                        data-crowded={!isExpanded && (block.width ?? 100) < 45 ? 'true' : undefined}
+                        data-compact={!isExpanded && (block.duration * zoomLevel < 70 || (block.width ?? 100) < 60) ? 'true' : undefined}
+                        data-crowded={!isExpanded && (block.width ?? 100) < 60 ? 'true' : undefined}
                         draggable={!isMasked}
                         onDragStart={isMasked ? undefined : (e) => {
                             e.dataTransfer.setData('source', 'timeline');
@@ -1174,7 +1185,7 @@ export default function MyDay({
                         }}
                         style={{
                             top: `${(block.startTime) * zoomLevel}px`,
-                            height: isExpanded ? 'auto' : `${Math.max(block.duration * zoomLevel, 24)}px`,
+                            height: isExpanded ? 'auto' : `${Math.max(block.duration * zoomLevel, MIN_BLOCK_PX)}px`,
                             minHeight: `${minH}px`,
                             left: `calc(10px + ${block.left}%)`,
                             width: `calc(${block.width}% - 14px)`,
@@ -1220,11 +1231,11 @@ export default function MyDay({
                                     minWidth: 0
                                 }}>
                                     {isBundleBlock && <Package size={13} style={{ color: hex, flexShrink: 0 }} />}
-                                    <span>{isBundleBlock ? `[${block.name}]` : block.name}</span>
+                                    <span style={{overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0}}>{isBundleBlock ? `[${block.name}]` : block.name}</span>
                                 </div>
 
                                 <span className="time-block-range">
-                                    {formatTime(block.startTime)} - {formatTime((block.startTime + block.duration) % 1440)}
+                                    {formatRange(block.startTime, (block.startTime + block.duration) % 1440)}
                                 </span>
 
                                 {/* Accordion toggle for bundle */}
@@ -1387,9 +1398,9 @@ export default function MyDay({
         {/* Footer */}
         <div className="pane-footer">
             <div style={{
-                display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
+                display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap'
             }}>
-                <Clock size={14} color="var(--accent)"/>
+                <Clock size={14} color="var(--accent)" style={{flexShrink: 0}}/>
                 {(() => {
                     let unallocatedMins = 24 * 60;
                     if (activeTemplate && activeTemplate.blocks) {

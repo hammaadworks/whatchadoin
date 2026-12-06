@@ -15,9 +15,14 @@ import {
     RotateCcw,
     MessageSquare,
     Hash,
-    Copy
+    Copy,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    MoreHorizontal
 } from 'lucide-react';
 import type { CounterItem, CounterCadence } from '../types/counter';
+import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
@@ -32,7 +37,8 @@ import {
     updateCounterTarget,
     recordCounterDelta,
     resetCounterDay,
-    calculateCounterStats
+    calculateCounterStats,
+    rolloverCounterIfNeeded
 } from '../utils/counterStore';
 
 const COLOR_PALETTE = [
@@ -66,6 +72,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
         quickSteps: string;
         color: string;
         notes: string;
+        steps: string;
+        stepOrder: 'order' | 'any';
         isNegative: boolean;
         backlog: number;
     }>({
@@ -78,6 +86,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
         quickSteps: '1, 5, 10, 25',
         color: '#00F5D4',
         notes: '',
+        steps: '',
+        stepOrder: 'order',
         isNegative: false,
         backlog: 0
     });
@@ -106,6 +116,17 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
 
     // Focus Fullscreen Clicker state
     const [focusClickerCounter, setFocusClickerCounter] = useState<CounterItem | null>(null);
+    // Any-order umbrellas: the item the clicker counts on
+    const [focusItem, setFocusItem] = useState(0);
+    /** Opens the clicker; any-order umbrellas land on `itemIndex`, else the first item not done. */
+    const openFocusClicker = (counter: CounterItem, itemIndex?: number) => {
+        const prog = counter.stepOrder === 'any' ? counterStepProgress(counter, counter.todayCount || 0) : null;
+        setFocusItem(itemIndex ?? (prog && !prog.allDone ? prog.index : 0));
+        setFocusClickerCounter(counter);
+    };
+    // Any-order item whose extra tools (+N, own amount, full screen) are open: `${counterId}:${index}`
+    const [itemTools, setItemTools] = useState<string | null>(null);
+    const [itemAmount, setItemAmount] = useState('');
     // Escape closes the clicker wherever focus is (the overlay may not hold focus on open).
     useEffect(() => {
         if (!focusClickerCounter) return;
@@ -114,8 +135,9 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
         return () => window.removeEventListener('keydown', onKey);
     }, [focusClickerCounter]);
 
-    // Drawer state for expanded event history per counter
-    const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+    // One row open at a time (its occasional controls), and that row's log history
+    const [openCounterId, setOpenCounterId] = useState<string | null>(null);
+    const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
 
     // Listen to updates from other windows/components
     useEffect(() => {
@@ -167,9 +189,9 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
     };
 
     // Increment / Decrement
-    const handleDelta = (counter: CounterItem, amount: number) => {
+    const handleDelta = (counter: CounterItem, amount: number, itemIndex?: number) => {
         triggerHaptic();
-        const updated = recordCounterDelta(counters, counter.id, amount);
+        const updated = recordCounterDelta(counters, counter.id, amount, undefined, itemIndex);
         setCounters(updated);
         // If focus clicker is open for this counter, update it
         if (focusClickerCounter && focusClickerCounter.id === counter.id) {
@@ -250,6 +272,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             quickSteps: '1, 5, 10, 25',
             color: COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)] || '#00F5D4',
             notes: '',
+            steps: '',
+            stepOrder: 'order',
             isNegative: false,
             backlog: 0
         });
@@ -268,6 +292,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             quickSteps: (counter.quickSteps || [1, 5, 10]).join(', '),
             color: counter.color || '#00F5D4',
             notes: counter.notes || '',
+            steps: formatCounterSteps(counter.steps),
+            stepOrder: counter.stepOrder === 'any' ? 'any' : 'order',
             isNegative: !!counter.isNegative,
             backlog: counter.backlog || 0
         });
@@ -283,8 +309,15 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             .map(s => Number(s.trim()))
             .filter(n => !isNaN(n) && n > 0);
 
+        // Named steps ("Alhamdulillah x100"): taps fill each step in turn, so the target is the sum of the step counts.
+        const parsedSteps = parseCounterSteps(counterForm.steps);
+        const hasSteps = parsedSteps.length > 0;
+        const orderField = hasSteps && counterForm.stepOrder === 'any' ? 'any' as const : undefined;
+        // Editing keeps today's progress per item (any order) or as a running total (in order)
+        const rebased = editingCounter && hasSteps ? rebaseSteps(rolloverCounterIfNeeded(editingCounter, getTodayDateStr()), parsedSteps, orderField) : null;
+        const stepsField = hasSteps ? (rebased ? rebased.steps : parsedSteps) : undefined;
         const validatedStep = Number(counterForm.step) > 0 ? Number(counterForm.step) : 1;
-        const validatedTarget = Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
+        const validatedTarget = hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
 
         if (editingCounter) {
             const isTotal = counterForm.cadence === 'total';
@@ -303,8 +336,11 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                     quickSteps: parsedQuickSteps.length > 0 ? parsedQuickSteps : [1, 5, 10],
                     color: counterForm.color,
                     notes: counterForm.notes.trim() || undefined,
+                    steps: stepsField,
+                        stepOrder: orderField,
                     isNegative: counterForm.isNegative,
-                    backlog: Number(counterForm.backlog) || 0
+                    backlog: Number(counterForm.backlog) || 0,
+                    ...(rebased ? { todayCount: rebased.todayCount, lastActiveDate: getTodayDateStr() } : {})
                 };
                 setShowCounterModal(false);
                 setTargetChangeModal({
@@ -330,8 +366,10 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         quickSteps: parsedQuickSteps.length > 0 ? parsedQuickSteps : [1, 5, 10],
                         color: counterForm.color,
                         notes: counterForm.notes.trim() || undefined,
+                        steps: stepsField,
+                        stepOrder: orderField,
                         isNegative: counterForm.isNegative,
-                        todayCount: isTotal ? (Number(counterForm.currentCount) || 0) : c.todayCount,
+                        todayCount: rebased ? rebased.todayCount : isTotal ? (Number(counterForm.currentCount) || 0) : c.todayCount,
                         backlog: isTotal ? 0 : (Number(counterForm.backlog) || 0)
                     };
                 }
@@ -353,6 +391,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                 quickSteps: parsedQuickSteps.length > 0 ? parsedQuickSteps : [1, 5, 10],
                 color: counterForm.color,
                 notes: counterForm.notes.trim() || undefined,
+                steps: stepsField,
+                        stepOrder: orderField,
                 isNegative: counterForm.isNegative,
                 createdAt: Date.now(),
                 startDate: todayStr,
@@ -577,490 +617,308 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         No counters match your search &ldquo;{searchQuery}&rdquo;.
                     </div>
                 ) : (
-                    <div className="counters-grid">
+                    <div className="counters-list">
                         {displayedCounters.map((counter, idx) => {
                             const stats = calculateCounterStats(counter, selectedDate);
                             const hexColor = counter.color || '#00F5D4';
-                            const isExpanded = expandedHistoryId === counter.id;
+                            const isOpen = openCounterId === counter.id;
+                            const isHistoryOpen = isOpen && historyOpenId === counter.id;
+                            const unit = counter.unit || 'reps';
+                            const step = counter.step || 1;
+                            const hasTarget = stats.todayTarget > 0;
+                            const cadenceLabel = counter.cadence === 'daily' ? 'Daily' : counter.cadence === 'weekly' ? 'Weekly' : null;
+                            const periodWord = counter.cadence === 'total' ? '' : counter.cadence === 'weekly' ? ' this week' : ' today';
+                            const moreId = `counter-more-${counter.id}`;
+                            const steps = parseCounterSteps(counter.steps);
+                            const hasSteps = steps.length > 0;
+                            const stepProg = hasSteps ? counterStepProgress(counter, stats.todayCount) : null;
+                            const nextStep = stepProg && !stepProg.allDone ? stepProg.name : null;
+                            const hasStepCounts = steps.some(s => s.target > 1);
+                            const anyOrder = hasSteps && counter.stepOrder === 'any';
+                            // Any-order items are counted per item for today only
+                            const isToday = selectedDate === getTodayDateStr() || counter.cadence !== 'daily';
 
                             return (
                                 <div
                                     key={counter.id}
-                                    className={`counter-card ${stats.isMet ? 'is-met' : ''} ${isExpanded ? 'is-expanded' : ''}`}
+                                    className={`counter-row${stats.isMet ? ' is-met' : ''}${counter.isNegative ? ' is-negative' : ''}${isOpen ? ' is-open' : ''}`}
+                                    style={{ '--counter-color': hexColor } as React.CSSProperties}
                                 >
-                                    {/* Card Header with OrderControls */}
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
-                                            <OrderControls
-                                                canMoveUp={idx > 0}
-                                                canMoveDown={idx < displayedCounters.length - 1}
-                                                onMoveUp={() => handleMoveCounterUp(counter, idx)}
-                                                onMoveDown={() => handleMoveCounterDown(counter, idx)}
-                                                disabled={isReorderDisabled}
-                                            />
-                                            <div style={{ flex: 1, minWidth: 0 }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
-                                                    <span style={{
-                                                        width: '9px',
-                                                        height: '9px',
-                                                        borderRadius: '50%',
-                                                        background: hexColor,
-                                                        boxShadow: `0 0 8px ${hexColor}88`,
-                                                        flexShrink: 0
-                                                    }} />
-                                                    <h3 style={{
-                                                        margin: 0,
-                                                        fontSize: '16px',
-                                                        fontWeight: '700',
-                                                        color: 'var(--text-strong)',
-                                                        whiteSpace: 'nowrap',
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis'
-                                                    }}>
-                                                        {counter.name}
-                                                    </h3>
-                                                </div>
+                                    <div className="counter-row-main">
+                                        <OrderControls
+                                            canMoveUp={idx > 0}
+                                            canMoveDown={idx < displayedCounters.length - 1}
+                                            onMoveUp={() => handleMoveCounterUp(counter, idx)}
+                                            onMoveDown={() => handleMoveCounterDown(counter, idx)}
+                                            disabled={isReorderDisabled}
+                                        />
 
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                                    <span style={{
-                                                        fontSize: '10px',
-                                                        fontWeight: '700',
-                                                        letterSpacing: '0.4px',
-                                                        textTransform: 'uppercase',
-                                                        padding: '2px 7px',
-                                                        borderRadius: '5px',
-                                                        background: counter.cadence === 'total' ? 'var(--accent-soft)' : 'color-mix(in srgb, var(--ink) 7%, transparent)',
-                                                        color: counter.cadence === 'total' ? 'var(--accent)' : 'var(--text-secondary)'
-                                                    }}>
-                                                        {counter.cadence === 'total' ? 'Plain Counter' : counter.cadence}
-                                                    </span>
+                                        {/* Tapping the row opens the occasional controls in place */}
+                                        <button
+                                            type="button"
+                                            className="counter-row-toggle"
+                                            aria-expanded={isOpen}
+                                            aria-controls={moreId}
+                                            onClick={(e) => {
+                                                const row = e.currentTarget.closest('.counter-row');
+                                                setOpenCounterId(isOpen ? null : counter.id);
+                                                setHistoryOpenId(null);
+                                                if (!isOpen && row) {
+                                                    requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+                                                }
+                                            }}
+                                        >
+                                            <span className="counter-row-title">
+                                                <span className="counter-row-dot" aria-hidden="true" />
+                                                <span className="counter-row-name">{counter.name}</span>
+                                                {counter.isNegative && <span className="counter-row-limit">Limit</span>}
+                                                {cadenceLabel && <span className="counter-row-cadence">{cadenceLabel}</span>}
+                                                <span className="counter-row-value">
+                                                    {stats.isMet && hasTarget && <CheckCircle2 size={13} aria-label="Target met" />}
+                                                    <strong>{stats.todayCount}</strong>
+                                                    {hasTarget ? ` / ${stats.todayTarget}` : ''} {unit}
+                                                </span>
+                                            </span>
+                                            {hasSteps && (
+                                                <span className={`counter-row-next${nextStep ? '' : ' is-done'}`}>
+                                                    {anyOrder && stepProg
+                                                        ? (stepProg.allDone
+                                                            ? <>All {steps.length} done{periodWord}</>
+                                                            : <><strong className="counter-row-next-fixed">{stepProg.finished} of {steps.length}</strong> done<span className="counter-row-next-of counter-row-next-rest">next: {nextStep} {stepProg.done}/{stepProg.target}</span></>)
+                                                        : stepProg && nextStep
+                                                        ? <>
+                                                            <strong>{nextStep}</strong>
+                                                            {stepProg.target > 1 && <span className="counter-row-next-count">{stepProg.done} / {stepProg.target}</span>}
+                                                            <span className="counter-row-next-of">step {stepProg.index + 1} of {steps.length}</span>
+                                                        </>
+                                                        : <>All {steps.length} done{periodWord}</>}
+                                                </span>
+                                            )}
+                                            {hasTarget && (
+                                                <span className="counter-row-bar" aria-hidden="true">
+                                                    <span style={{ width: `${Math.min(100, stats.percentage)}%` }} />
+                                                </span>
+                                            )}
+                                        </button>
 
-                                                    {counter.isNegative && (
-                                                        <span style={{
-                                                            fontSize: '10px',
-                                                            fontWeight: '700',
-                                                            letterSpacing: '0.4px',
-                                                            padding: '2px 7px',
-                                                            borderRadius: '5px',
-                                                            background: 'color-mix(in srgb, var(--danger) 15%, transparent)',
-                                                            color: 'var(--danger)'
-                                                        }}>
-                                                            Distraction / Limit
-                                                        </span>
-                                                    )}
-
-                                                    {counter.notes && (
-                                                        <span style={{
-                                                            fontSize: '11px',
-                                                            color: 'var(--text-secondary)',
-                                                            whiteSpace: 'nowrap',
-                                                            overflow: 'hidden',
-                                                            textOverflow: 'ellipsis',
-                                                            maxWidth: '180px'
-                                                        }}>
-                                                            {counter.notes}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Actions: Focus, Duplicate, Edit, Delete */}
-                                        <div className="counter-actions">
-                                            <button
-                                                type="button"
-                                                className="icon-btn tap-target"
-                                                aria-label="Focus fullscreen clicker"
-                                                onClick={() => setFocusClickerCounter(counter)}
-                                                title="Focus Fullscreen Clicker"
-                                            >
-                                                <Maximize2 size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-btn tap-target counter-action-more"
-                                                aria-label="Duplicate counter"
-                                                onClick={() => handleDuplicateCounter(counter)}
-                                                title="Duplicate Counter"
-                                            >
-                                                <Copy size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-btn tap-target"
-                                                aria-label="Edit counter"
-                                                onClick={() => handleOpenEditCounter(counter)}
-                                                title="Edit Counter"
-                                            >
-                                                <Pencil size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-btn tap-target counter-action-more"
-                                                aria-label="Delete counter"
-                                                onClick={() => handleDeleteCounter(counter.id)}
-                                                title="Delete Counter"
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
-                                        </div>
+                                        {anyOrder ? (
+                                        <button
+                                            type="button"
+                                            className="counter-step-btn"
+                                            onClick={() => setOpenCounterId(isOpen ? null : counter.id)}
+                                            aria-expanded={isOpen}
+                                            aria-controls={moreId}
+                                            aria-label={isOpen ? `Close ${counter.name} items` : `Open ${counter.name} items to count them`}
+                                        >
+                                            <ChevronDown size={18} aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-fast) var(--ease-out)' }} />
+                                        </button>
+                                        ) : (
+                                        <button
+                                            type="button"
+                                            className="counter-step-btn"
+                                            onClick={() => handleDelta(counter, step)}
+                                            aria-label={nextStep ? `Add ${step} to ${nextStep}` : `Add ${step} ${unit} to ${counter.name}`}
+                                        >
+                                            {hasSteps && !hasStepCounts ? <CheckCircle2 size={18} aria-hidden="true" /> : <>+{step}</>}
+                                        </button>
+                                        )}
                                     </div>
 
-                                    {/* Prominent Unified Count & Pacing Card */}
-                                    <div className="counter-summary" style={{
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '10px'
-                                    }}>
-                                        {/* Count & Status Row */}
-                                        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}>
-                                            <div>
-                                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                                                    <span style={{
-                                                        fontSize: '32px',
-                                                        fontWeight: '800',
-                                                        color: stats.isMet ? 'var(--accent)' : 'var(--text-strong)',
-                                                        lineHeight: 1,
-                                                        fontVariantNumeric: 'tabular-nums'
-                                                    }}>
-                                                        {stats.todayCount}
-                                                    </span>
-                                                    <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '500' }}>
-                                                        {counter.unit || 'reps'}
-                                                    </span>
-                                                </div>
-                                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                                    {isOpen && (
+                                        <div className="counter-row-more" id={moreId}>
+                                            {/* Status, target and pacing */}
+                                            <div className="counter-more-facts">
+                                                <span>
                                                     {counter.cadence === 'total'
-                                                        ? 'Counted so far' // the target is shown once, in the progress row below
+                                                        ? 'Counted so far'
                                                         : counter.cadence === 'weekly'
                                                             ? 'Logged this week'
                                                             : `Logged on ${formatDisplayDate(selectedDate)}`}
+                                                    {hasTarget && (stats.isMet
+                                                        ? <> · <strong className="counter-more-met">target met</strong></>
+                                                        : <> · <strong>{stats.remainingToday}</strong> to go ({stats.percentage}%)</>)}
                                                 </span>
-                                            </div>
-
-                                            <div style={{ textAlign: 'right' }}>
-                                                {stats.isMet ? (
-                                                    <div style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '5px',
-                                                        padding: '3px 9px',
-                                                        borderRadius: '20px',
-                                                        background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
-                                                        color: 'var(--accent)',
-                                                        fontSize: '11px',
-                                                        fontWeight: '700'
-                                                    }}>
-                                                        <CheckCircle2 size={13} />
-                                                        <span>Target Met!</span>
-                                                    </div>
-                                                ) : (
-                                                    <div style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px',
-                                                        padding: '3px 9px',
-                                                        borderRadius: '20px',
-                                                        background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
-                                                        fontSize: '11px',
-                                                        fontWeight: '600'
-                                                    }}>
-                                                        <span style={{ color: 'var(--text-strong)', fontWeight: '700' }}>
-                                                            {stats.remainingToday}
-                                                        </span>
-                                                        <span style={{ color: 'var(--text-secondary)' }}>to go ({stats.percentage}%)</span>
-                                                    </div>
+                                                <span className="counter-more-fact">
+                                                    {counter.cadence === 'weekly' ? 'Week target' : 'Target'}: <strong>{stats.todayTarget}</strong> {unit}
+                                                    {counter.cadence === 'weekly' && stats.dailyPace ? <> (~{stats.dailyPace}/day)</> : null}
+                                                    <button type="button" className="counter-link" onClick={() => handleOpenChangeTarget(counter)}>
+                                                        Change
+                                                    </button>
+                                                </span>
+                                                {counter.cadence !== 'total' && (
+                                                    <span className="counter-more-fact">
+                                                        Backlog:{' '}
+                                                        <strong style={{ color: stats.backlog > 0 ? 'var(--due)' : 'var(--accent)' }}>
+                                                            {stats.backlog > 0 ? `+${stats.backlog}` : stats.backlog}
+                                                        </strong>
+                                                        <button type="button" className="counter-link" onClick={() => handleOpenEditBacklog(counter)}>
+                                                            Adjust
+                                                        </button>
+                                                    </span>
                                                 )}
+                                                {counter.notes && <span className="counter-more-notes">{counter.notes}</span>}
                                             </div>
-                                        </div>
 
-                                        {/* Progress Bar */}
-                                        <div style={{
-                                            width: '100%',
-                                            height: '6px',
-                                            borderRadius: '999px',
-                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
-                                            overflow: 'hidden'
-                                        }}>
-                                            <div style={{
-                                                width: `${Math.min(100, stats.percentage)}%`,
-                                                height: '100%',
-                                                background: 'var(--accent)',
-                                                borderRadius: '999px',
-                                                transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
-                                            }} />
-                                        </div>
-
-                                        {/* Target & Backlog Footer Strip */}
-                                        <div style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: '8px',
-                                            fontSize: '11px',
-                                            paddingTop: '6px',
-                                            borderTop: '1px solid color-mix(in srgb, var(--ink) 6%, transparent)',
-                                            color: 'var(--text-secondary)',
-                                            whiteSpace: 'nowrap'
-                                        }}>
-                                            {counter.cadence === 'total' ? (
-                                                <>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span>Target: <strong style={{ color: 'var(--text-strong)' }}>{counter.targetCount}</strong> <span>{counter.unit || 'reps'}</span></span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenChangeTarget(counter)}
-                                                            style={{
-                                                                background: 'transparent',
-                                                                border: 'none',
-                                                                color: 'var(--accent)',
-                                                                cursor: 'pointer',
-                                                                padding: '0 2px',
-                                                                fontSize: '11px',
-                                                                fontWeight: '600',
-                                                                textDecoration: 'underline'
-                                                            }}
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                    </div>
-                                                    <div style={{ color: stats.isMet ? 'var(--accent)' : 'var(--text-secondary)', fontWeight: '600' }}>
-                                                        {stats.isMet ? 'Target reached! 🎯' : `${stats.percentage}% done`}
-                                                    </div>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span>
-                                                            {counter.cadence === 'weekly' ? 'Week Target' : 'Target'}:{' '}
-                                                            <strong style={{ color: 'var(--text-strong)' }}>{stats.todayTarget}</strong>{' '}
-                                                            <span>{counter.unit || 'reps'}</span>
-                                                            {counter.cadence === 'weekly' && stats.dailyPace ? (
-                                                                <span style={{ opacity: 0.6, fontSize: '10px', marginLeft: '3px' }}>
-                                                                    (~{stats.dailyPace}/d)
+                                            {hasSteps && (
+                                                <ol className="counter-steps" aria-label={`${counter.name} steps`}>
+                                                    {steps.map((s, i) => {
+                                                        const did = stepProg?.perStep[i] ?? 0;
+                                                        const isDone = did >= s.target;
+                                                        const state = isDone ? 'is-done' : i === stepProg?.index ? 'is-next' : '';
+                                                        const toolsKey = `${counter.id}:${i}`;
+                                                        const toolsOpen = anyOrder && isToday && itemTools === toolsKey;
+                                                        const itemStep = s.step || 1;
+                                                        const amount = Number(itemAmount);
+                                                        const addAmount = () => {
+                                                            if (!Number.isFinite(amount) || amount === 0) return;
+                                                            handleDelta(counter, amount, i);
+                                                            setItemAmount('');
+                                                        };
+                                                        return (
+                                                            <li key={`${i}-${s.name}`} className={`counter-step ${state}${toolsOpen ? ' has-tools' : ''}`}>
+                                                                <span className="counter-step-mark" aria-hidden="true">
+                                                                    {isDone ? <CheckCircle2 size={14} /> : i + 1}
                                                                 </span>
-                                                            ) : null}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenChangeTarget(counter)}
-                                                            style={{
-                                                                background: 'transparent',
-                                                                border: 'none',
-                                                                color: 'var(--accent)',
-                                                                cursor: 'pointer',
-                                                                padding: '0 2px',
-                                                                fontSize: '11px',
-                                                                fontWeight: '600',
-                                                                textDecoration: 'underline'
-                                                            }}
-                                                            title="Change Target (Prompt scope)"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                    </div>
-
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span>
-                                                            Backlog:{' '}
-                                                            <strong style={{
-                                                                color: stats.backlog > 0 ? 'var(--due)' : (stats.backlog === 0 ? 'var(--accent)' : '#00F5D4')
-                                                            }}>
-                                                                {stats.backlog > 0 ? `+${stats.backlog}` : stats.backlog}
-                                                            </strong>
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenEditBacklog(counter)}
-                                                            style={{
-                                                                background: 'transparent',
-                                                                border: 'none',
-                                                                color: 'var(--accent)',
-                                                                cursor: 'pointer',
-                                                                padding: '0 2px',
-                                                                fontSize: '11px',
-                                                                fontWeight: '600',
-                                                                textDecoration: 'underline'
-                                                            }}
-                                                            title="Edit Backlog"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                    </div>
-                                                </>
+                                                                <span className="counter-step-label">{s.name}</span>
+                                                                {s.target > 1 && <span className="counter-step-count">{did} / {s.target}</span>}
+                                                                {isDone && <span className="sr-only"> (done)</span>}
+                                                                {anyOrder && isToday && (
+                                                                    <span className="counter-step-actions">
+                                                                        <button type="button" className="secondary counter-step-minus" disabled={did <= 0}
+                                                                            onClick={() => handleDelta(counter, -itemStep, i)}
+                                                                            aria-label={`Minus ${itemStep} ${s.name}`}>
+                                                                            <Minus size={14} aria-hidden="true" />
+                                                                        </button>
+                                                                        <button type="button" className="secondary counter-step-plus"
+                                                                            onClick={() => handleDelta(counter, itemStep, i)}
+                                                                            aria-label={`Add ${itemStep} ${s.name}`}>
+                                                                            +{itemStep}
+                                                                        </button>
+                                                                        <button type="button" className="secondary counter-step-minus"
+                                                                            aria-expanded={toolsOpen}
+                                                                            aria-label={`More for ${s.name}: add any amount, full screen`}
+                                                                            onClick={() => { setItemTools(toolsOpen ? null : toolsKey); setItemAmount(''); }}>
+                                                                            <MoreHorizontal size={16} aria-hidden="true" />
+                                                                        </button>
+                                                                    </span>
+                                                                )}
+                                                                {toolsOpen && (
+                                                                    <span className="counter-step-tools">
+                                                                        {(counter.quickSteps || [1, 5, 10]).filter(q => q !== itemStep).map(q => (
+                                                                            <button key={q} type="button" className="secondary counter-step-plus"
+                                                                                onClick={() => handleDelta(counter, q, i)}
+                                                                                aria-label={`Add ${q} ${s.name}`}>
+                                                                                +{q}
+                                                                            </button>
+                                                                        ))}
+                                                                        <form className="counter-step-amount" onSubmit={e => { e.preventDefault(); addAmount(); }}>
+                                                                            <input type="number" inputMode="decimal" step="any" value={itemAmount} placeholder="Amount"
+                                                                                aria-label={`Amount to add to ${s.name} (negative takes off)`}
+                                                                                onChange={e => setItemAmount(e.target.value)} />
+                                                                            <button type="submit" className="primary counter-step-plus" disabled={!Number.isFinite(amount) || amount === 0}>Add</button>
+                                                                        </form>
+                                                                        <button type="button" className="secondary counter-step-plus counter-step-focus"
+                                                                            onClick={() => openFocusClicker(counter, i)}
+                                                                            aria-label={`Full screen for ${s.name}`}>
+                                                                            <Maximize2 size={14} aria-hidden="true" /> Full screen
+                                                                        </button>
+                                                                    </span>
+                                                                )}
+                                                            </li>
+                                                        );
+                                                    })}
+                                                </ol>
                                             )}
-                                        </div>
-                                    </div>
 
-                                    {/* Quick Play Controls */}
-                                    <div className="counter-btn-row">
-                                        {/* Decrement Button */}
-                                        <button
-                                            type="button"
-                                            className="secondary"
-                                            onClick={() => handleDelta(counter, -(counter.step || 1))}
-                                            disabled={stats.todayCount <= 0}
-                                            title={`Minus ${counter.step || 1}`}
-                                            aria-label={`Minus ${counter.step || 1}`}
-                                            style={{
-                                                padding: 0,
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                width: '38px',
-                                                height: '38px',
-                                                borderRadius: '8px',
-                                                opacity: stats.todayCount <= 0 ? 0.35 : 1,
-                                                cursor: stats.todayCount <= 0 ? 'not-allowed' : 'pointer',
-                                                flexShrink: 0
-                                            }}
-                                        >
-                                            <Minus size={15} />
-                                        </button>
-
-                                        {/* Quick Step Increment Buttons */}
-                                        {(counter.quickSteps || [1, 5, 10]).map(step => (
-                                            <button
-                                                key={step}
-                                                type="button"
-                                                className="secondary"
-                                                onClick={() => handleDelta(counter, step)}
-                                                style={{
-                                                    flex: 1,
-                                                    minWidth: '44px',
-                                                    height: '38px',
-                                                    borderRadius: '8px',
-                                                    fontWeight: '700',
-                                                    fontSize: '13px',
-                                                    cursor: 'pointer'
-                                                }}
-                                            >
-                                                +{step}
-                                            </button>
-                                        ))}
-
-                                        {/* Distraction / Reason Log button */}
-                                        <button
-                                            type="button"
-                                            className="secondary"
-                                            onClick={() => handleOpenReasonModal(counter, counter.step || 1)}
-                                            title="Add with a reason (when and why)"
-                                            aria-label="Add with a reason"
-                                            style={{
-                                                padding: 0,
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                width: '38px',
-                                                height: '38px',
-                                                borderRadius: '8px',
-                                                color: counter.isNegative ? 'var(--danger)' : 'var(--accent)',
-                                                cursor: 'pointer',
-                                                flexShrink: 0
-                                            }}
-                                        >
-                                            <MessageSquare size={15} />
-                                        </button>
-
-                                        {/* Reset Count Button */}
-                                        <button
-                                            type="button"
-                                            className="icon-btn"
-                                            onClick={() => handleResetDay(counter)}
-                                            title={counter.cadence === 'total' ? 'Reset count to 0' : 'Reset period count to 0'}
-                                            style={{
-                                                width: '36px',
-                                                height: '38px',
-                                                padding: '6px',
-                                                borderRadius: '8px',
-                                                color: 'var(--text-secondary)',
-                                                cursor: 'pointer',
-                                                flexShrink: 0,
-                                                opacity: 0.8
-                                            }}
-                                        >
-                                            <RotateCcw size={15} />
-                                        </button>
-                                    </div>
-
-                                    {/* Bottom Links: History */}
-                                    <div style={{
-                                        display: 'flex',
-                                        justifyContent: 'flex-start',
-                                        alignItems: 'center'
-                                    }}>
-                                        <button className="hit-44"
-                                            type="button"
-                                            onClick={() => setExpandedHistoryId(isExpanded ? null : counter.id)}
-                                            style={{
-                                                background: 'transparent',
-                                                border: 'none',
-                                                color: 'var(--text-secondary)',
-                                                cursor: 'pointer',
-                                                padding: 0,
-                                                fontSize: '11px',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '4px'
-                                            }}
-                                        >
-                                            <Clock size={12} />
-                                            <span>
-                                                {stats.events.length} {stats.events.length === 1 ? 'log' : 'logs'}{counter.cadence === 'total' ? '' : counter.cadence === 'weekly' ? ' this week' : ' today'} {isExpanded ? '▲' : '▼'}
-                                            </span>
-                                        </button>
-                                    </div>
-
-                                    {/* Expanded History List */}
-                                    {isExpanded && (
-                                        <div style={{
-                                            background: 'color-mix(in srgb, var(--ink) 12%, transparent)',
-                                            borderRadius: '8px',
-                                            padding: '8px 10px',
-                                            maxHeight: '140px',
-                                            overflowY: 'auto',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: '6px'
-                                        }}>
-                                            {stats.events.length === 0 ? (
-                                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                                                    {counter.cadence === 'total' ? 'No entries recorded yet.' : counter.cadence === 'weekly' ? 'No entries recorded this week.' : 'No entries recorded for this date.'}
-                                                </span>
-                                            ) : (
-                                                stats.events.map(ev => (
-                                                    <div
-                                                        key={ev.id}
-                                                        style={{
-                                                            display: 'flex',
-                                                            justifyContent: 'space-between',
-                                                            alignItems: 'center',
-                                                            fontSize: '11px'
-                                                        }}
+                                            {/* Quick play controls (any-order umbrellas count on each item instead) */}
+                                            {!anyOrder && <div className="counter-btn-row">
+                                                <button
+                                                    type="button"
+                                                    className="secondary counter-icon-step"
+                                                    onClick={() => handleDelta(counter, -step)}
+                                                    disabled={stats.todayCount <= 0}
+                                                    title={`Minus ${step}`}
+                                                    aria-label={`Minus ${step}`}
+                                                >
+                                                    <Minus size={15} />
+                                                </button>
+                                                {/* Steps of 1 move one named step at a time, so no +5/+10 jumps there */}
+                                                {(!hasSteps || hasStepCounts) && (counter.quickSteps || [1, 5, 10]).map(qs => (
+                                                    <button
+                                                        key={qs}
+                                                        type="button"
+                                                        className="secondary counter-quick-step"
+                                                        onClick={() => handleDelta(counter, qs)}
                                                     >
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                            <span style={{ color: 'var(--text-secondary)' }}>{ev.timeStr}</span>
-                                                            <span style={{
-                                                                fontWeight: '700',
-                                                                color: ev.amount >= 0 ? 'var(--accent)' : 'var(--danger)'
-                                                            }}>
-                                                                {ev.amount >= 0 ? `+${ev.amount}` : ev.amount}
-                                                            </span>
-                                                        </div>
-                                                        {ev.why && (
-                                                            <span style={{
-                                                                color: 'var(--accent)',
-                                                                fontStyle: 'italic',
-                                                                maxWidth: '180px',
-                                                                whiteSpace: 'nowrap',
-                                                                overflow: 'hidden',
-                                                                textOverflow: 'ellipsis'
-                                                            }}>
-                                                                "{ev.why}"
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ))
+                                                        +{qs}
+                                                    </button>
+                                                ))}
+                                                <button
+                                                    type="button"
+                                                    className="secondary counter-icon-step counter-reason-btn"
+                                                    onClick={() => handleOpenReasonModal(counter, step)}
+                                                    title="Add with a reason (when and why)"
+                                                    aria-label="Add with a reason"
+                                                >
+                                                    <MessageSquare size={15} />
+                                                </button>
+                                            </div>}
+
+                                            {/* Occasional actions */}
+                                            <div className="counter-more-actions">
+                                                <button
+                                                    type="button"
+                                                    className="counter-link counter-logs-btn"
+                                                    aria-expanded={isHistoryOpen}
+                                                    onClick={() => setHistoryOpenId(isHistoryOpen ? null : counter.id)}
+                                                >
+                                                    <Clock size={13} />
+                                                    {stats.events.length} {stats.events.length === 1 ? 'log' : 'logs'}{periodWord}
+                                                    <ChevronDown size={13} className={isHistoryOpen ? 'is-flipped' : ''} />
+                                                </button>
+                                                <span className="counter-more-icons">
+                                                    <button type="button" className="icon-btn" aria-label="Focus fullscreen clicker" title="Focus clicker" onClick={() => openFocusClicker(counter)}>
+                                                        <Maximize2 size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="icon-btn"
+                                                        aria-label={counter.cadence === 'total' ? 'Reset count to 0' : 'Reset period count to 0'}
+                                                        title={counter.cadence === 'total' ? 'Reset count to 0' : 'Reset period count to 0'}
+                                                        onClick={() => handleResetDay(counter)}
+                                                    >
+                                                        <RotateCcw size={15} />
+                                                    </button>
+                                                    <button type="button" className="icon-btn" aria-label="Duplicate counter" title="Duplicate" onClick={() => handleDuplicateCounter(counter)}>
+                                                        <Copy size={15} />
+                                                    </button>
+                                                    <button type="button" className="icon-btn" aria-label="Edit counter" title="Edit" onClick={() => handleOpenEditCounter(counter)}>
+                                                        <Pencil size={15} />
+                                                    </button>
+                                                    <button type="button" className="icon-btn counter-delete-btn" aria-label="Delete counter" title="Delete" onClick={() => handleDeleteCounter(counter.id)}>
+                                                        <Trash2 size={15} />
+                                                    </button>
+                                                </span>
+                                            </div>
+
+                                            {isHistoryOpen && (
+                                                <div className="counter-history">
+                                                    {stats.events.length === 0 ? (
+                                                        <span className="counter-history-empty">
+                                                            {counter.cadence === 'total' ? 'No entries recorded yet.' : counter.cadence === 'weekly' ? 'No entries recorded this week.' : 'No entries recorded for this date.'}
+                                                        </span>
+                                                    ) : (
+                                                        stats.events.map(ev => (
+                                                            <div key={ev.id} className="counter-history-item">
+                                                                <span className="counter-history-time">{ev.timeStr}</span>
+                                                                <strong style={{ color: ev.amount >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
+                                                                    {ev.amount >= 0 ? `+${ev.amount}` : ev.amount}
+                                                                </strong>
+                                                                {ev.why && <span className="counter-history-why">"{ev.why}"</span>}
+                                                            </div>
+                                                        ))
+                                                    )}
+                                                </div>
                                             )}
                                         </div>
                                     )}
@@ -1119,7 +977,9 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     type="number"
                                     min="0.0001"
                                     step="any"
-                                    value={counterForm.targetCount}
+                                    value={counterStepsTotal(counterForm.steps) || counterForm.targetCount}
+                                    disabled={parseCounterSteps(counterForm.steps).length > 0}
+                                    title={parseCounterSteps(counterForm.steps).length > 0 ? 'The sum of the step counts' : undefined}
                                     onChange={e => setCounterForm(prev => ({ ...prev, targetCount: Number(e.target.value) || 0 }))}
                                     style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}
                                 />
@@ -1194,6 +1054,38 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                     />
                                 ))}
                             </div>
+                        </div>
+
+                        <div>
+                            <label htmlFor="counter-steps-input" style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                Steps in order (optional, one per line, count after x)
+                            </label>
+                            <textarea
+                                id="counter-steps-input"
+                                value={counterForm.steps}
+                                onChange={e => setCounterForm(prev => ({ ...prev, steps: e.target.value }))}
+                                placeholder={'e.g.\nSubhanAllah x33\nAlhamdulillah x33\nAllahu Akbar x34'}
+                                rows={parseCounterSteps(counterForm.steps).length > 3 ? 6 : 3}
+                                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px', resize: 'vertical', fontFamily: 'inherit' }}
+                            />
+                            {parseCounterSteps(counterForm.steps).length > 0 && (
+                                <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginTop: '4px' }}>
+                                    {parseCounterSteps(counterForm.steps).length} items, {counterStepsTotal(counterForm.steps)} in total. Add +N for an item's tap size (Pushups x52 +4).
+                                </span>
+                            )}
+                            {parseCounterSteps(counterForm.steps).length > 0 && (
+                                <div role="radiogroup" aria-label="How items are counted" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                                    {([['order', 'In order', 'Finish one, then the next (dhikr)'], ['any', 'Any order', 'Count each item on its own (workout)']] as const).map(([val, label, hint]) => (
+                                        <button key={val} type="button" role="radio" aria-checked={counterForm.stepOrder === val}
+                                            className={counterForm.stepOrder === val ? 'primary' : 'secondary'}
+                                            onClick={() => setCounterForm(prev => ({ ...prev, stepOrder: val }))}
+                                            style={{ flex: 1, padding: '8px', borderRadius: '8px', fontSize: '13px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                            <strong>{label}</strong>
+                                            <span style={{ fontSize: '11px', opacity: 0.8 }}>{hint}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
                         <div>
@@ -1687,6 +1579,17 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             {focusClickerCounter && (() => {
                 const stats = calculateCounterStats(focusClickerCounter, selectedDate);
                 const hexColor = focusClickerCounter.color || '#00F5D4';
+                const focusSteps = parseCounterSteps(focusClickerCounter.steps);
+                const focusProg = focusSteps.length ? counterStepProgress(focusClickerCounter, stats.todayCount) : null;
+                const showStep = !!focusProg && !focusProg.allDone;
+                // Any-order umbrellas count on one chosen item (switch with prev/next); in-order ones follow the current step
+                const anyFocus = focusClickerCounter.stepOrder === 'any' && focusSteps.length > 0;
+                const fi = Math.min(Math.max(0, focusItem), focusSteps.length - 1);
+                const item = anyFocus ? focusSteps[fi]! : null;
+                const itemDid = item ? focusProg!.perStep[fi] ?? 0 : 0;
+                const tapSize = item ? item.step || 1 : focusClickerCounter.step || 1;
+                const tap = (n: number) => (item ? handleDelta(focusClickerCounter, n, fi) : handleDelta(focusClickerCounter, n));
+                const switchItem = (by: number) => setFocusItem((fi + by + focusSteps.length) % focusSteps.length);
 
                 // Portalled to the app root (like BaseModal) so its scrim covers the header, tab bar and + button.
                 return createPortal(
@@ -1738,23 +1641,40 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                 </button>
                             </div>
 
-                            <div>
-                                <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: 'var(--text-strong)' }}>
-                                    {focusClickerCounter.name}
-                                </h2>
-                                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                                    Target: {stats.todayTarget} {focusClickerCounter.unit || 'reps'}
-                                </span>
+                            <div className="focus-item-head">
+                                {item && focusSteps.length > 1 && (
+                                    <button type="button" className="icon-btn" aria-label="Previous item" onClick={() => switchItem(-1)}>
+                                        <ChevronLeft size={22} aria-hidden="true" />
+                                    </button>
+                                )}
+                                <div className="focus-item-title">
+                                    <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: 'var(--text-strong)' }} aria-live="polite">
+                                        {item ? item.name : showStep ? focusProg!.name : focusClickerCounter.name}
+                                    </h2>
+                                    <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                                        {item
+                                            ? `${focusClickerCounter.name} · item ${fi + 1} of ${focusSteps.length}`
+                                            : showStep
+                                            ? `${focusClickerCounter.name} · step ${focusProg!.index + 1} of ${focusSteps.length}`
+                                            : `Target: ${stats.todayTarget} ${focusClickerCounter.unit || 'reps'}`}
+                                    </span>
+                                </div>
+                                {item && focusSteps.length > 1 && (
+                                    <button type="button" className="icon-btn" aria-label="Next item" onClick={() => switchItem(1)}>
+                                        <ChevronRight size={22} aria-hidden="true" />
+                                    </button>
+                                )}
                             </div>
 
                             {/* Huge Tap Surface */}
                             <button
-                                onClick={() => handleDelta(focusClickerCounter, focusClickerCounter.step || 1)}
+                                onClick={() => tap(tapSize)}
+                                aria-label={item ? `Add ${tapSize} ${item.name}` : `Add ${tapSize}`}
                                 style={{
                                     width: '200px',
                                     height: '200px',
                                     borderRadius: '50%',
-                                    background: stats.isMet
+                                    background: (item ? itemDid >= item.target : stats.isMet)
                                         ? 'radial-gradient(circle, var(--accent) 0%, #059669 100%)'
                                         : `radial-gradient(circle, ${hexColor} 0%, rgba(0,0,0,0.6) 100%)`,
                                     border: '4px solid color-mix(in srgb, var(--ink) 20%, transparent)',
@@ -1775,19 +1695,34 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                 onTouchStart={e => (e.currentTarget.style.transform = 'scale(0.96)')}
                                 onTouchEnd={e => (e.currentTarget.style.transform = 'scale(1)')}
                             >
-                                <span style={{ fontSize: '48px', fontWeight: '900', lineHeight: 1 }}>
-                                    {stats.todayCount}
+                                <span style={{ fontSize: '48px', fontWeight: '900', lineHeight: 1 }} aria-live="polite">
+                                    {item ? itemDid : showStep ? focusProg!.done : stats.todayCount}
                                 </span>
+                                {(item ? item.target > 1 : showStep && focusProg!.target > 1) && (
+                                    <span style={{ fontSize: '15px', fontWeight: '700', marginTop: '2px', opacity: 0.85 }}>/ {item ? item.target : focusProg!.target}</span>
+                                )}
                                 <span style={{ fontSize: '13px', fontWeight: '700', marginTop: '6px' }}>
-                                    TAP (+{focusClickerCounter.step || 1})
+                                    TAP (+{tapSize})
                                 </span>
                             </button>
 
                             {/* Sub Status */}
                             <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                                {stats.isMet ? (
+                                {item ? (
+                                    <span>
+                                        {itemDid >= item.target
+                                            ? <strong style={{ color: 'var(--accent)' }}>{item.name} done</strong>
+                                            : <>{Math.round((item.target - itemDid) * 10000) / 10000} to go</>}
+                                        {' · '}{stats.todayCount} / {stats.todayTarget} in total
+                                    </span>
+                                ) : stats.isMet ? (
                                     <span style={{ color: 'var(--accent)', fontWeight: '700' }}>
                                         🎉 Target Met! ({stats.todayCount} / {stats.todayTarget})
+                                    </span>
+                                ) : showStep ? (
+                                    <span>
+                                        {focusSteps[focusProg!.index + 1] ? <>Then: <strong>{focusSteps[focusProg!.index + 1]!.name}</strong> · </> : null}
+                                        {stats.todayCount} / {stats.todayTarget} in total
                                     </span>
                                 ) : (
                                     <span>
@@ -1800,17 +1735,17 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
                                 <button
                                     className="secondary"
-                                    onClick={() => handleDelta(focusClickerCounter, -(focusClickerCounter.step || 1))}
-                                    disabled={stats.todayCount <= 0}
+                                    onClick={() => tap(-tapSize)}
+                                    disabled={item ? itemDid <= 0 : stats.todayCount <= 0}
                                     style={{ flex: 1, padding: '10px', borderRadius: '10px' }}
                                 >
-                                    -{focusClickerCounter.step || 1}
+                                    -{tapSize}
                                 </button>
                                 {(focusClickerCounter.quickSteps || [1, 5, 10]).map(step => (
                                     <button
                                         key={step}
                                         className="primary"
-                                        onClick={() => handleDelta(focusClickerCounter, step)}
+                                        onClick={() => tap(step)}
                                         style={{
                                             flex: 1,
                                             padding: '10px',

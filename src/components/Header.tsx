@@ -1,6 +1,6 @@
 import {useState, useEffect, useRef} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import {ArrowDownUp, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
+import {ArrowDownUp, Command, Ellipsis, Globe, ListChecks, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
 import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
@@ -28,6 +28,7 @@ interface HeaderProps {
     onWalletClick?: () => void;
     activeCenterTab?: string;
     onOpenDispatch?: () => void;
+    onOpenGist?: () => void;
 }
 
 export default function Header({
@@ -40,7 +41,8 @@ export default function Header({
     isPublicView,
     setIsPublicView,
     activeCenterTab,
-    onOpenDispatch
+    onOpenDispatch,
+    onOpenGist
 }: HeaderProps) {
     const {formatCurrency, currencySymbol} = useCurrency();
     const syncState = useSyncStatus();
@@ -139,6 +141,73 @@ export default function Header({
         {id: 'dark', label: 'Dark', Icon: Moon}
     ];
 
+    // The everyday actions. Wide: inline in the header. Narrow: the top of the ⋯ menu.
+    const primaryActions = () => (
+        <>
+            {onOpenGist && (
+                <button
+                    type="button"
+                    className="header-action header-gist-btn"
+                    onClick={() => {
+                        setMenuOpen(false);
+                        onOpenGist();
+                    }}
+                    title="Daily Gist: tick everything for today and close the day"
+                >
+                    <ListChecks size={16}/>
+                    <span className="header-btn-text">Daily Gist</span>
+                </button>
+            )}
+            <button
+                type="button"
+                className="header-action"
+                onClick={() => {
+                    setMenuOpen(false);
+                    setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'));
+                }}
+                title="Open the AI assistant (add your key in Settings → AI)"
+            >
+                <Sparkles size={16}/>
+                <span className="header-btn-text">Assistant</span>
+            </button>
+
+            {walletTotal !== undefined && (
+                <button
+                    type="button"
+                    className="header-action header-wallet-btn"
+                    onClick={() => {
+                        setMenuOpen(false);
+                        onWalletClick?.();
+                    }}
+                    title={`Wallet goal: ${money(walletTotal)}`}
+                >
+                    <Wallet size={16}/>
+                    <span className="header-btn-text">Wallet goal</span>
+                    <span className="header-action-value header-wallet-amount-full">{money(walletTotal)}</span>
+                    <span className="header-action-value header-wallet-amount-compact">
+                        {walletTotal >= 1000000
+                            ? `${currencySymbol}${(walletTotal / 1000000).toFixed(walletTotal % 1000000 === 0 ? 0 : 1)}M`
+                            : walletTotal >= 10000
+                                ? `${currencySymbol}${(walletTotal / 1000).toFixed(walletTotal % 1000 === 0 ? 0 : 1)}k`
+                                : money(walletTotal)}
+                    </span>
+                </button>
+            )}
+
+            <button
+                type="button"
+                className="header-action"
+                onClick={() => setIsPublicView(prev => !prev)}
+                aria-pressed={isPublicView}
+                title={isPublicView ? 'Public mode: private items are hidden' : 'Private mode: showing everything'}
+            >
+                {isPublicView ? <Globe size={16}/> : <Lock size={16}/>}
+                <span className="header-btn-text">{isPublicView ? 'Public mode' : 'Private mode'}</span>
+                <span className="header-action-value header-action-hint">{isPublicView ? 'private hidden' : 'all shown'}</span>
+            </button>
+        </>
+    );
+
     return (
         <header className="header" ref={headerRef}>
             <div className="header-left-group">
@@ -173,6 +242,10 @@ export default function Header({
                 />
             </div>
 
+            <div className="header-primary-actions" role="group" aria-label="Main actions">
+                {primaryActions()}
+            </div>
+
             <button
                 type="button"
                 className="header-menu-btn"
@@ -185,6 +258,10 @@ export default function Header({
             </button>
 
             <div id="header-controls" className={`header-controls ${menuOpen ? 'open' : ''}`} role="group" aria-label="Tools and settings">
+                <div className="header-menu-primary">
+                    {primaryActions()}
+                </div>
+
                 <button
                     type="button"
                     className={`header-action ${activeCenterTab === 'dispatch' ? 'active' : ''}`}
@@ -201,18 +278,6 @@ export default function Header({
 
                 <button
                     type="button"
-                    className="header-action"
-                    onClick={() => setIsPublicView(prev => !prev)}
-                    aria-pressed={isPublicView}
-                    title={isPublicView ? 'Public mode: private items are hidden' : 'Private mode: showing everything'}
-                >
-                    {isPublicView ? <Globe size={16}/> : <Lock size={16}/>}
-                    <span className="header-btn-text">{isPublicView ? 'Public mode' : 'Private mode'}</span>
-                    <span className="header-action-value header-action-hint">{isPublicView ? 'private hidden' : 'all shown'}</span>
-                </button>
-
-                <button
-                    type="button"
                     className={`header-action header-reorder-btn ${reorder ? 'active' : ''}`}
                     aria-pressed={reorder}
                     onClick={() => setReorder(r => !r)}
@@ -221,39 +286,6 @@ export default function Header({
                     <ArrowDownUp size={16}/>
                     <span className="header-btn-text">Reorder lists</span>
                     <span className="header-action-value header-action-hint">{reorder ? 'on' : 'off'}</span>
-                </button>
-
-                {walletTotal !== undefined && (
-                    <button
-                        type="button"
-                        className="header-action header-wallet-btn"
-                        onClick={() => {
-                            setMenuOpen(false);
-                            onWalletClick?.();
-                        }}
-                        title={`Wallet goal: ${money(walletTotal)}`}
-                    >
-                        <Wallet size={16}/>
-                        <span className="header-btn-text">Wallet goal</span>
-                        <span className="header-action-value header-wallet-amount-full">{money(walletTotal)}</span>
-                        <span className="header-action-value header-wallet-amount-compact">
-                            {walletTotal >= 1000000
-                                ? `${currencySymbol}${(walletTotal / 1000000).toFixed(walletTotal % 1000000 === 0 ? 0 : 1)}M`
-                                : walletTotal >= 10000
-                                    ? `${currencySymbol}${(walletTotal / 1000).toFixed(walletTotal % 1000 === 0 ? 0 : 1)}k`
-                                    : money(walletTotal)}
-                        </span>
-                    </button>
-                )}
-
-                <button
-                    type="button"
-                    className="header-action"
-                    onClick={() => setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'))}
-                    title="Open the AI assistant (add your key in Settings → AI)"
-                >
-                    <Sparkles size={16}/>
-                    <span className="header-btn-text">Assistant</span>
                 </button>
 
                 <WebMCPVoiceMic className="header-action"/>

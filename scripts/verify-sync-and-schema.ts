@@ -34,9 +34,11 @@ assert(typeof state.version === 'number', 'state.version must be a number');
 assert(typeof state.updatedAt === 'string', 'state.updatedAt must be an ISO string');
 assert(Array.isArray(state.routines), 'state.routines must be an array');
 assert(typeof state.activeRoutineId === 'string', 'state.activeRoutineId must be a string');
-assert(state.plans && typeof state.plans === 'object', 'state.plans must be an object');
-assert(state.plans.byRoutine && typeof state.plans.byRoutine === 'object', 'state.plans.byRoutine must exist');
-assert(Array.isArray(state.plans.lifePlans), 'state.plans.lifePlans must be an array');
+// Memos are saved under 'plans' until the key rename (tasks/open/2026-12-02_memo-state-key-rename.md); either key is valid.
+const memos = state.plans ?? state.memos;
+assert(memos && typeof memos === 'object', 'state.plans (memos) must be an object');
+assert(memos.byRoutine && typeof memos.byRoutine === 'object', 'state.plans.byRoutine must exist');
+assert(Array.isArray(memos.lifePlans ?? memos.lifeMemos), 'state.plans.lifePlans must be an array');
 assert(state.goals && Array.isArray(state.goals.life), 'state.goals.life must be an array');
 assert(state.goals && Array.isArray(state.goals.money), 'state.goals.money must be an array');
 assert(state.tasks && Array.isArray(state.tasks.quick), 'state.tasks.quick must be an array');

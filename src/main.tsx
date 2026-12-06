@@ -5,6 +5,7 @@ import './styles/tokens.css'
 import './index.css'
 import App from './App'
 import './styles/shell.css'
+import './styles/gist.css'
 import {initTheme} from './hooks/useTheme'
 const AIAgentApp = React.lazy(() => import('./components/AIAgentApp'))
 import {storageManager} from './services/storageManager'

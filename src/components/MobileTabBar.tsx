@@ -22,14 +22,14 @@ const PRIMARY_TABS = [
 const MORE_TABS = [
     {id: 'counters', icon: Hash, label: 'Counters', hint: 'Daily counts and targets'},
     {id: 'coins', icon: TrendingUp, label: 'Coins', hint: 'Earnings and the month so far'},
-    {id: 'plans', icon: BookOpen, label: 'Plans', hint: 'Notes and plans'}
+    {id: 'memo', icon: BookOpen, label: 'Memo', hint: 'Notes you come back to'}
 ];
 
 const FAB_EVENTS: Record<string, string> = {
     tasks: 'fab:add-task',
     coins: 'fab:add-coins',
     counters: 'fab:add-counter',
-    plans: 'fab:add-plan',
+    memo: 'fab:add-memo',
     myday: 'fab:add-myday',
     calendar: 'fab:add-habits'
 };
@@ -39,7 +39,7 @@ const FAB_LABELS: Record<string, string> = {
     tasks: 'Add task',
     coins: 'Log earnings',
     counters: 'Add counter',
-    plans: 'Add plan',
+    memo: 'Add memo',
     myday: 'Add block'
 };
 
@@ -88,7 +88,7 @@ export default function MobileTabBar({
                 setCalendarSubTab?.('mark_goals');
             } else if (activeTab === 'tasks' || activeTab === 'coins' || activeTab === 'counters') {
                 setCalendarSubTab?.('timelog');
-            } else if (activeTab === 'plans') {
+            } else if (activeTab === 'memo') {
                 setCalendarSubTab?.('milestones');
             }
         }

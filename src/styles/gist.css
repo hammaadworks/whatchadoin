@@ -1,0 +1,386 @@
+/* Daily Gist (design log D48, section 33): one end-of-day screen. Paper tokens only; light and dark come from tokens.css. */
+
+.gist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    min-width: 0;
+}
+
+.gist-score {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+}
+
+.gist-date {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+}
+
+.gist-score-line {
+    font-family: var(--font-serif);
+    font-size: var(--fs-lg);
+    color: var(--text);
+}
+
+.gist-score-line strong {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+.gist-bar {
+    display: block;
+    height: 6px;
+    margin-top: var(--s-1);
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+
+.gist-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: inherit;
+    transition: width var(--dur-med) var(--ease-out);
+}
+
+.gist-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    min-width: 0;
+}
+
+.gist-section h3 {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+
+.gist-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+}
+
+.gist-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--hairline);
+}
+
+.gist-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+    min-height: var(--tap);
+    padding: 0;
+    border-bottom: 1px solid var(--hairline);
+    min-width: 0;
+}
+
+.gist-counter {
+    padding: var(--s-1) 0;
+}
+
+.gist-check {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex: 1 1 12rem;
+    min-width: 0;
+    min-height: var(--tap);
+    cursor: pointer;
+}
+
+.gist-check .checkbox-square {
+    flex-shrink: 0;
+}
+
+.gist-name {
+    min-width: 0;
+    color: var(--text);
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+}
+
+.gist-row.is-done .gist-name {
+    color: var(--text-3);
+}
+
+.gist-meta {
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.gist-row > .gist-meta {
+    margin-left: auto;
+    text-align: right;
+}
+
+.gist-meta.is-late {
+    color: var(--due);
+}
+
+.gist-meta strong {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.gist-tag {
+    color: var(--text-2);
+}
+
+.gist-upcoming .gist-name {
+    flex: 1 1 12rem;
+}
+
+.gist-hint,
+.gist-empty {
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    padding: var(--s-1) 0;
+}
+
+/* links that act (choose, show more) */
+button.gist-link {
+    align-self: flex-start;
+    min-height: 32px;
+    padding: 0 var(--s-1);
+    background: transparent;
+    color: var(--accent);
+    font-weight: 500;
+    font-size: var(--fs-xs);
+}
+
+button.gist-link:hover {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* counters */
+.gist-counter-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.gist-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+    margin-left: auto;
+}
+
+button.gist-step {
+    min-width: 40px;
+    min-height: 36px;
+    padding: 0 var(--s-2);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+button.gist-step:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.gist-chooser {
+    padding: var(--s-2) var(--s-3);
+    background: var(--surface-2);
+    border-radius: var(--radius);
+}
+
+.gist-chooser-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0 var(--s-3);
+}
+
+/* carried over */
+.gist-carry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-2) 0;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.gist-carry > .gist-name {
+    flex: 1 1 10rem;
+}
+
+.gist-chips {
+    flex: 0 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+}
+
+button.gist-chip {
+    min-height: 32px;
+    padding: 0 var(--s-3);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--hairline-strong);
+    font-weight: 500;
+    font-size: var(--fs-xs);
+}
+
+button.gist-chip:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+button.gist-chip.is-done {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.gist-chip-note {
+    font-weight: 400;
+}
+
+/* money, journal, close */
+.gist-money-row,
+.gist-journal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+}
+
+.gist-money-row .gist-meta {
+    font-size: var(--fs-sm);
+}
+
+button.gist-action {
+    min-height: 40px;
+    margin-left: auto;
+}
+
+button.gist-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.gist-journal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+}
+
+.gist-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+.gist-field textarea {
+    width: 100%;
+    min-height: 2.75rem;
+    resize: vertical;
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+}
+
+.gist-close {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding-top: var(--s-2);
+}
+
+.gist-closed {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    color: var(--accent);
+    font-size: var(--fs-sm);
+}
+
+.gist-closed svg {
+    flex-shrink: 0;
+}
+
+button.gist-close-btn {
+    width: 100%;
+    min-height: var(--tap);
+    font-size: var(--fs-md);
+}
+
+/* habit edit form: Daily Gist carry-over toggle */
+.habit-carry-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-3);
+    margin-top: var(--s-4);
+    cursor: pointer;
+}
+
+.habit-carry-toggle .checkbox-square {
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.habit-carry-toggle > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.habit-carry-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-strong);
+}
+
+.habit-carry-hint {
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+
+/* today's habits, grouped by time of day; two columns when the sheet is wide */
+.gist-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    margin-top: var(--s-2);
+}
+
+.gist-group-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-3);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+@media (min-width: 600px) {
+    .gist-list.gist-habits {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: var(--s-5);
+    }
+}

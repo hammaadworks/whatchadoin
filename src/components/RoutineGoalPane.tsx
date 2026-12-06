@@ -58,8 +58,9 @@ export default function RoutineGoalPane({
         desc: string;
         cost: string;
         isPublic?: boolean;
-        category?: GoalCategory
-    }>({name: '', color: '', desc: '', cost: '', isPublic: false, category: 'routine'});
+        category?: GoalCategory;
+        noteLink?: string
+    }>({name: '', color: '', desc: '', cost: '', isPublic: false, category: 'routine', noteLink: ''});
     const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerRoutineGoalId, setDrawerRoutineGoalId] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export default function RoutineGoalPane({
     const openAddRoutineGoal = () => {
         setEditingRoutineGoalId(null);
         const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#1982C4';
-        setRoutineGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'routine'});
+        setRoutineGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'routine', noteLink: ''});
         setShowRoutineGoalModal(true);
     };
 
@@ -87,6 +88,7 @@ export default function RoutineGoalPane({
             name: goalName,
             color: goalColor,
             desc: (goal.desc as string) || '',
+            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
             cost: goal.cost ? String(goal.cost) : '',
             isPublic: !!goal.isPublic,
             category: 'routine'
@@ -390,7 +392,8 @@ export default function RoutineGoalPane({
                         desc: data.desc,
                         cost: String(data.cost ?? ''),
                         isPublic: data.isPublic,
-                        category: data.category
+                        category: data.category,
+                        noteLink: data.noteLink
                     })}
                     onSubmit={saveRoutineGoal}
                     onCancel={() => setShowRoutineGoalModal(false)}

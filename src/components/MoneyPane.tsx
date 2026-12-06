@@ -22,6 +22,7 @@ export interface MoneyGoal {
     createdAt?: string;
     completedAt?: string;
     desc?: string;
+    noteLink?: string;
     type?: string;
     isPublic?: boolean;
 }
@@ -72,8 +73,9 @@ export default function MoneyPane({
         cost: string,
         desc: string,
         isPublic?: boolean,
-        category?: GoalCategory
-    }>({name: '', color: '', cost: '', desc: '', category: 'money'});
+        category?: GoalCategory;
+        noteLink?: string
+    }>({name: '', color: '', cost: '', desc: '', category: 'money', noteLink: ''});
     const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerMoneyGoalId, setDrawerMoneyGoalId] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export default function MoneyPane({
         setEditingMoneyGoalId(null);
         setEditingGoalType('money');
         const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
-        setMoneyGoalForm({name: '', isPublic: true, color: randomColor, cost: '', desc: '', category: 'money'});
+        setMoneyGoalForm({name: '', isPublic: true, color: randomColor, cost: '', desc: '', category: 'money', noteLink: ''});
         setShowMoneyGoalModal(true);
     };
 
@@ -111,6 +113,7 @@ export default function MoneyPane({
             color: goalColor,
             cost: goal.cost !== undefined && goal.cost !== null ? String(goal.cost) : '',
             desc: goal.desc || '',
+            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
             isPublic: !!goal.isPublic,
             category: cat
         });

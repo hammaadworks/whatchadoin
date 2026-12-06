@@ -9,6 +9,8 @@ export interface TransferGoalParams {
     isDuplicate?: boolean;
     formData: {
         name: string; color: string; desc?: string; cost?: string | number; isPublic?: boolean; category?: GoalCategory;
+        /** Vault path of the note that holds this goal's why and plan ('' clears it; absent leaves it untouched). */
+        noteLink?: string;
     };
     originalGoal?: any;
     setLifeGoals?: React.Dispatch<React.SetStateAction<any[]>> | ((goals: any[]) => void);
@@ -51,7 +53,8 @@ export function moveOrSaveGoal({
         desc: formData.desc || '',
         cost: costValue,
         isPublic: !!formData.isPublic,
-        type: targetCategory
+        type: targetCategory,
+        ...(formData.noteLink !== undefined ? {noteLink: formData.noteLink.trim() || undefined} : {})
     };
 
     const addGoalToCategory = (cat: GoalCategory, goal: any) => {

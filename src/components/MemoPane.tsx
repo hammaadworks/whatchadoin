@@ -15,6 +15,7 @@ import {
     ChevronLeft,
     ChevronRight,
     Copy,
+    ExternalLink,
     FilePlus,
     FileText,
     Folder,
@@ -22,15 +23,20 @@ import {
     HelpCircle,
     Info,
     Lightbulb,
+    Link2,
+    Network,
     PanelLeftClose,
     PanelLeftOpen,
     Search,
     Trash2,
+    Unlink,
     X
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import {getAllGoalsForMention, normalizeListNewlines, sanitizeEntities} from '../utils';
 import { storageManager } from '../services/storageManager';
+import {moveToRoutine, parseWikiLink, placeMemo, safeNoteName, switchScope} from '../services/memoScope';
+import {getVaultMemos, OPEN_MEMO_EVENT, takeRequestedMemo, type VaultMemoConfig, type VaultMemoMeta} from '../services/vaultMemos';
 
 interface Note {
     id: string;
@@ -39,6 +45,10 @@ interface Note {
     folderId: string | null;
     createdAt: string;
     isLife: boolean;
+    /** Vault memos only (plugin mode): the frontmatter scopes and where they place the memo. */
+    scopes?: string[];
+    needsRoutine?: boolean;
+    isPublic?: boolean;
 }
 
 interface FolderType {
@@ -57,7 +67,7 @@ interface ConfirmConfig {
     onCancel: () => void;
 }
 
-interface PlansPaneProps {
+interface MemoPaneProps {
     isPublicView?: boolean;
     routineGoals: any[];
     habits: any[];
@@ -162,19 +172,24 @@ function MarkdownCode({inline, className, children, ...props}: any) {
     );
 }
 
-export default function PlansPane({
-    isPublicView, routineGoals, habits, lifeGoals, moneyGoals, activeRoutineId}: PlansPaneProps) {
+export default function MemoPane({
+    isPublicView, routineGoals, habits, lifeGoals, moneyGoals, activeRoutineId}: MemoPaneProps) {
+
+    /** Plugin mode: memos are vault notes and this pane only points to them (D37). Null in the web app (JSON memos). */
+    const vault = React.useMemo(() => getVaultMemos(), []);
 
     const [notes, setNotes] = useState<Note[]>(() => {
-        const plansData = storageManager.getPlans(activeRoutineId);
-        const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
-        const lNotes = sanitizeEntities<Note>(plansData.lifePlans || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
+        if (getVaultMemos()) return [];
+        const memosData = storageManager.getMemos(activeRoutineId);
+        const rNotes = sanitizeEntities<Note>(memosData.routineMemos || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+        const lNotes = sanitizeEntities<Note>(memosData.lifeMemos || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
         return [...lNotes, ...rNotes];
     });
     const [folders, setFolders] = useState<FolderType[]>(() => {
-        const plansData = storageManager.getPlans(activeRoutineId);
-        const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
-        const lFolders = (plansData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
+        if (getVaultMemos()) return [];
+        const memosData = storageManager.getMemos(activeRoutineId);
+        const rFolders = (memosData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
+        const lFolders = (memosData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
         return [...lFolders, ...rFolders];
     });
 
@@ -185,13 +200,15 @@ export default function PlansPane({
         return notes.length > 0 ? notes[0]?.id || null : null;
     });
     const [searchQuery, setSearchQuery] = useState('');
-    const [planCategoryFilter, setPlanCategoryFilter] = useState<'all' | 'life' | 'routine'>('all');
-    const [showAddPlanModal, setShowAddPlanModal] = useState(false);
+    const [memoCategoryFilter, setMemoCategoryFilter] = useState<'all' | 'life' | 'routine'>('all');
+    const [showAddMemoModal, setShowAddMemoModal] = useState(false);
 
     const [showMentionMenu, setShowMentionMenu] = useState(false);
     const [mentionQuery, setMentionQuery] = useState('');
     const [mentionCoords, setMentionCoords] = useState({top: 0, left: 0});
     const [mentionIndex, setMentionIndex] = useState(0);
+    /** The pop-up menu lists goals after "@", or vault notes after "[[" (plugin mode). */
+    const [menuMode, setMenuMode] = useState<'mention' | 'wiki'>('mention');
     const [activeBlockIdx, setActiveBlockIdx] = useState<number | null>(null);
     const [isDocBarCollapsed, setIsDocBarCollapsed] = useState(false);
     const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
@@ -206,13 +223,14 @@ export default function PlansPane({
 
     const currentRoutineIdRef = useRef(activeRoutineId);
 
-    // Reload routine plans and folders when activeRoutineId changes, without overwriting
+    // Reload routine memos and folders when activeRoutineId changes, without overwriting
     useEffect(() => {
+        if (vault) return;
         if (currentRoutineIdRef.current !== activeRoutineId) {
             currentRoutineIdRef.current = activeRoutineId;
-            const plansData = storageManager.getPlans(activeRoutineId);
-            const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
-            const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
+            const memosData = storageManager.getMemos(activeRoutineId);
+            const rNotes = sanitizeEntities<Note>(memosData.routineMemos || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+            const rFolders = (memosData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
 
             setNotes(prev => {
                 const lNotes = prev.filter(n => n.isLife);
@@ -227,33 +245,325 @@ export default function PlansPane({
     }, [activeRoutineId]);
 
     useEffect(() => {
+        if (vault) return;
         if (currentRoutineIdRef.current === activeRoutineId) {
             const rNotes = notes.filter(n => !n.isLife);
             const lNotes = notes.filter(n => n.isLife);
-            storageManager.updatePlans(activeRoutineId, rNotes);
-            storageManager.updateLifePlans(lNotes);
+            storageManager.updateMemos(activeRoutineId, rNotes);
+            storageManager.updateLifeMemos(lNotes);
         }
     }, [notes, activeRoutineId]);
 
     useEffect(() => {
+        if (vault) return;
         if (currentRoutineIdRef.current === activeRoutineId) {
             const rFolders = folders.filter(f => !f.isLife);
             const lFolders = folders.filter(f => f.isLife);
             const currentRNotes = notes.filter(n => !n.isLife);
             const currentLNotes = notes.filter(n => n.isLife);
-            storageManager.updatePlans(activeRoutineId, currentRNotes, rFolders);
-            storageManager.updateLifePlans(currentLNotes, lFolders);
+            storageManager.updateMemos(activeRoutineId, currentRNotes, rFolders);
+            storageManager.updateLifeMemos(currentLNotes, lFolders);
         }
     }, [folders, notes, activeRoutineId]);
 
+    // ---------- Vault memos (plugin mode) ----------
+    const routines = storageManager.getState().routines;
+    const routineNames = routines.map(r => r.name);
+    const routineNamesKey = routineNames.join('\n');
+    const activeRoutineName = routines.find(r => r.id === activeRoutineId)?.name || '';
+    const [vaultMeta, setVaultMeta] = useState<VaultMemoMeta[]>([]);
+    const [vaultConfig, setVaultConfig] = useState<VaultMemoConfig | null>(null);
+    const [vaultMessage, setVaultMessage] = useState<string | null>(null);
+    /** A linked note opened inside the app that is not a memo shown here (or not a memo at all). */
+    const [openedNote, setOpenedNote] = useState<Note | null>(null);
+    const [noteNames, setNoteNames] = useState<Array<{ name: string; path: string }> | null>(null);
+    /** Body of each note as last read from or written to disk; undefined = not loaded yet (never write then). */
+    const diskBodies = useRef<Record<string, string>>({});
+    const pendingWrite = useRef<{ path: string; body: string } | null>(null);
+    const writingPath = useRef<string | null>(null);
+    const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const activeIdRef = useRef<string | null>(null);
+    const notesRef = useRef<Note[]>(notes);
+    notesRef.current = notes;
+    /** Path whose title is being typed: list refreshes must not reset it mid-word. */
+    const titleEditing = useRef<string | null>(null);
+    const failMessage = (what: string, err: unknown) => setVaultMessage(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+
+    const flushWrite = useCallback(async () => {
+        if (writeTimer.current) {
+            clearTimeout(writeTimer.current);
+            writeTimer.current = null;
+        }
+        const p = pendingWrite.current;
+        if (!vault || !p) return;
+        pendingWrite.current = null;
+        writingPath.current = p.path;
+        try {
+            await vault.write(p.path, p.body);
+            diskBodies.current[p.path] = p.body;
+        } catch (err) {
+            failMessage('Could not save the note', err);
+        } finally {
+            writingPath.current = null;
+        }
+    }, [vault]);
+
+    /** Reads a note's body into the pane. Unsaved typing always wins over the disk copy. */
+    const loadBody = useCallback(async (path: string, force = false) => {
+        if (!vault) return;
+        if (!force && diskBodies.current[path] !== undefined) return;
+        if (pendingWrite.current?.path === path || writingPath.current === path) return;
+        const body = await vault.read(path);
+        if (pendingWrite.current?.path === path || writingPath.current === path) return;
+        const before = diskBodies.current[path];
+        diskBodies.current[path] = body;
+        if (before === body) return;
+        setNotes(prev => prev.map(n => n.id === path ? {...n, content: body} : n));
+        setOpenedNote(prev => prev && prev.id === path ? {...prev, content: body} : prev);
+    }, [vault]);
+
+    const refreshVault = useCallback(async () => {
+        if (!vault) return;
+        try {
+            setVaultMeta(await vault.list());
+            const active = activeIdRef.current;
+            if (active && diskBodies.current[active] !== undefined) await loadBody(active, true);
+        } catch (err) {
+            failMessage('Could not read your memos', err);
+        }
+    }, [vault, loadBody]);
+
+    // The data file still drives routine names and the "still in the data file" count: redraw when it changes.
+    const [, setStateTick] = useState(0);
+    useEffect(() => (vault ? storageManager.subscribe(() => setStateTick(t => t + 1)) : undefined), [vault]);
+
+    useEffect(() => {
+        if (!vault) return;
+        void refreshVault();
+        void vault.config().then(setVaultConfig, () => {});
+        return vault.onChange(() => void refreshVault());
+    }, [vault, refreshVault]);
+
+    // Memos of this routine and Life memos, from the vault listing; text already in the pane is kept.
+    useEffect(() => {
+        if (!vault) return;
+        const names = routineNamesKey ? routineNamesKey.split('\n') : [];
+        setNotes(prev => {
+            const byId = new Map(prev.map(n => [n.id, n]));
+            return [...vaultMeta].sort((a, b) => a.ctime - b.ctime).flatMap((m): Note[] => {
+                const place = placeMemo(m.scopes, activeRoutineName, names);
+                if (!place.isLife && !place.inActiveRoutine && !place.needsRoutine) return [];
+                const old = byId.get(m.path);
+                return [{
+                    id: m.path,
+                    name: old && titleEditing.current === m.path ? old.name : m.name,
+                    content: old?.content ?? diskBodies.current[m.path] ?? '',
+                    folderId: null,
+                    createdAt: new Date(m.ctime).toISOString(),
+                    isLife: place.isLife,
+                    scopes: m.scopes,
+                    needsRoutine: place.needsRoutine,
+                    isPublic: place.isPublic,
+                }];
+            });
+        });
+    }, [vault, vaultMeta, activeRoutineName, routineNamesKey]);
+
+    // A linked note that became a memo here is now in the list.
+    useEffect(() => {
+        if (openedNote && notes.some(n => n.id === openedNote.id)) setOpenedNote(null);
+    }, [notes, openedNote]);
+
+    /** Opens any vault note inside the pane: a memo from the list, or a linked note shown on its own. */
+    const openNotePath = useCallback(async (path: string) => {
+        if (!vault) return;
+        await flushWrite();
+        try {
+            const body = await vault.read(path);
+            diskBodies.current[path] = body;
+            if (notesRef.current.some(n => n.id === path)) {
+                setNotes(prev => prev.map(n => n.id === path ? {...n, content: body} : n));
+            } else {
+                const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+                setOpenedNote({id: path, name, content: body, folderId: null, createdAt: new Date().toISOString(), isLife: true, scopes: []});
+            }
+            setActiveNoteId(path);
+            if (isMobile) setIsDocBarCollapsed(true);
+        } catch (err) {
+            failMessage('Could not open the note', err);
+        }
+    }, [vault, flushWrite, isMobile]);
+
+    // "Back to Memo" from a memo note in Obsidian.
+    useEffect(() => {
+        if (!vault) return;
+        const open = () => {
+            const p = takeRequestedMemo();
+            if (p) void openNotePath(p);
+        };
+        open();
+        window.addEventListener(OPEN_MEMO_EVENT, open);
+        return () => window.removeEventListener(OPEN_MEMO_EVENT, open);
+    }, [vault, openNotePath]);
+
+    const setScopesOf = async (path: string, scopes: string[]) => {
+        if (!vault) return;
+        try {
+            await vault.setScopes(path, scopes);
+            setVaultMeta(prev => prev.some(m => m.path === path)
+                ? prev.map(m => m.path === path ? {...m, scopes} : m)
+                : [...prev, {path, name: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''), scopes, ctime: Date.now(), mtime: Date.now()}]);
+        } catch (err) {
+            failMessage('Could not update the memo', err);
+        }
+    };
+
+    const linkNote = async (isLife: boolean) => {
+        if (!vault) return;
+        try {
+            const scopes = [isLife ? 'life' : activeRoutineName, ...(isPublicView ? ['public'] : [])];
+            const path = await vault.pick(scopes);
+            if (!path) return;
+            setVaultMeta(prev => prev.some(m => m.path === path) ? prev : [...prev, {path, name: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''), scopes, ctime: Date.now(), mtime: Date.now()}]);
+            await openNotePath(path);
+        } catch (err) {
+            failMessage('Could not link the note', err);
+        }
+    };
+
+    const followWikiLink = async (target: string) => {
+        if (!vault) return;
+        try {
+            const path = await vault.resolve(target, activeIdRef.current ?? '');
+            if (!path) {
+                setVaultMessage(`No note named "${target}" in this vault.`);
+                return;
+            }
+            if (isPublicView && !notesRef.current.some(n => n.id === path && n.isPublic)) return;
+            await openNotePath(path);
+        } catch (err) {
+            failMessage('Could not open the link', err);
+        }
+    };
+
+    const renameActiveNote = async (path: string, typed: string) => {
+        if (!vault) return;
+        const currentName = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+        const revert = () => {
+            setNotes(prev => prev.map(n => n.id === path ? {...n, name: currentName} : n));
+            setOpenedNote(prev => prev && prev.id === path ? {...prev, name: currentName} : prev);
+        };
+        if (!typed.trim() || safeNoteName(typed) === currentName) return revert();
+        await flushWrite();
+        try {
+            const newPath = await vault.rename(path, typed);
+            const newName = newPath.slice(newPath.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+            diskBodies.current[newPath] = diskBodies.current[path] ?? '';
+            delete diskBodies.current[path];
+            setVaultMeta(prev => prev.map(m => m.path === path ? {...m, path: newPath, name: newName} : m));
+            setNotes(prev => prev.map(n => n.id === path ? {...n, id: newPath, name: newName} : n));
+            setOpenedNote(prev => prev && prev.id === path ? {...prev, id: newPath, name: newName} : prev);
+            setActiveNoteId(newPath);
+        } catch (err) {
+            revert();
+            failMessage('Could not rename the note', err);
+        }
+    };
+
+    const jsonMemoCount = (() => {
+        if (!vault) return 0;
+        const m = storageManager.getState().plans;
+        return m.lifePlans.length + Object.values(m.byRoutine || {}).reduce((sum, list) => sum + (list?.length || 0), 0);
+    })();
+
+    /** Moves every JSON memo into a vault note: backup first, and a memo leaves the data file only after its note reads back identical. */
+    const moveJsonMemosToVault = async () => {
+        if (!vault) return;
+        const state = storageManager.getState();
+        const memos = state.plans;
+        const folderPath = (list: any[], id: string | null | undefined) => {
+            const parts: string[] = [];
+            const seen = new Set<string>();
+            for (let cur = id; cur && !seen.has(cur);) {
+                seen.add(cur);
+                const f = list.find(x => x.id === cur);
+                if (!f) break;
+                parts.unshift(String(f.name || '').replace(/\[public\]/gi, '').trim() || 'Folder');
+                cur = f.parentId;
+            }
+            return parts.join('/');
+        };
+        const jobs = [
+            ...memos.lifePlans.map(n => ({n, scope: 'life', folders: memos.lifeFolders as any[], rId: null as string | null})),
+            ...Object.entries(memos.byRoutine || {}).flatMap(([rId, list]) => (list || []).map(n => ({
+                n,
+                scope: state.routines.find(r => r.id === rId)?.name || `routine ${rId}`,
+                folders: (memos.foldersByRoutine?.[rId] || []) as any[],
+                rId
+            })))
+        ];
+        let backup: string;
+        try {
+            backup = await vault.backupState();
+        } catch (err) {
+            return failMessage('Nothing was moved, the backup failed', err);
+        }
+        const moved = new Set<string>();
+        const problems: string[] = [];
+        for (const j of jobs) {
+            const name = j.n.name || j.n.title || 'Untitled memo';
+            const content = j.n.content || '';
+            const isPublic = /\[public\]/i.test(name) || content.includes('[public]');
+            try {
+                const path = await vault.create({name, scopes: [j.scope, ...(isPublic ? ['public'] : [])], body: content, subfolder: folderPath(j.folders, j.n.folderId) || undefined});
+                if ((await vault.read(path)) === content) moved.add(j.n.id);
+                else problems.push(`"${name}": the note's text differs, so it stays in the data file too (${path})`);
+            } catch (err) {
+                problems.push(`"${name}": ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        const lifeLeft = memos.lifePlans.filter(n => !moved.has(n.id));
+        storageManager.updateLifeMemos(lifeLeft, lifeLeft.length ? memos.lifeFolders : []);
+        Object.entries(memos.byRoutine || {}).forEach(([rId, list]) => {
+            const left = (list || []).filter(n => !moved.has(n.id));
+            if (left.length !== (list || []).length) storageManager.updateMemos(rId, left, left.length ? (memos.foldersByRoutine?.[rId] || []) : []);
+        });
+        setVaultMessage(`Moved ${moved.size} of ${jobs.length} memos to ${vaultConfig?.memoFolder || 'the memo folder'}. Backup of the data file: ${backup}.${problems.length ? ' Not moved: ' + problems.join('; ') : ''}`);
+        void refreshVault();
+    };
+
+    const confirmMoveToVault = () => setConfirmConfig({
+        title: 'Move memos to the vault',
+        message: `Each of your ${jsonMemoCount} memos becomes a note in "${vaultConfig?.memoFolder || 'whatchadoin_memo'}". The data file is backed up first, and a memo leaves it only after its note reads back identical.`,
+        isDanger: false,
+        onConfirm: () => {
+            setConfirmConfig(null);
+            void moveJsonMemosToVault();
+        },
+        onCancel: () => setConfirmConfig(null)
+    });
+
     const createNote = useCallback((folderId: string | null = null, isLife = false) => {
+        if (vault) {
+            const scopes = [isLife ? 'life' : activeRoutineName, ...(isPublicView ? ['public'] : [])];
+            const name = isLife ? 'Untitled life memo' : 'Untitled routine memo';
+            void flushWrite().then(() => vault.create({name, scopes})).then((path) => {
+                diskBodies.current[path] = '';
+                const now = Date.now();
+                setVaultMeta(prev => [...prev, {path, name: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''), scopes, ctime: now, mtime: now}]);
+                setActiveNoteId(path);
+                if (isMobile) setIsDocBarCollapsed(true);
+                setTimeout(() => (document.getElementById('memo-note-title-input') as HTMLInputElement | null)?.select(), 150);
+            }, (err) => failMessage('Could not create the memo', err));
+            return;
+        }
         if (folderId) {
             const folder = folders.find(f => f.id === folderId);
             if (folder) isLife = folder.isLife;
         }
         const defaultName = isLife
-            ? (isPublicView ? 'Untitled Life Plan [public]' : 'Untitled Life Plan')
-            : (isPublicView ? 'Untitled Routine Plan [public]' : 'Untitled Routine Plan');
+            ? (isPublicView ? 'Untitled Life Memo [public]' : 'Untitled Life Memo')
+            : (isPublicView ? 'Untitled Routine Memo [public]' : 'Untitled Routine Memo');
         const newNote: Note = {
             id: Date.now().toString(),
             name: defaultName,
@@ -267,39 +577,60 @@ export default function PlansPane({
         if (isMobile) {
             setIsDocBarCollapsed(true);
         }
-    }, [folders, isMobile, isPublicView]);
+    }, [folders, isMobile, isPublicView, vault, activeRoutineName, flushWrite]);
 
     useEffect(() => {
-        const handleFabAddPlan = () => {
+        const handleFabAddMemo = () => {
             if (isMobile) {
-                if (planCategoryFilter === 'life') {
+                if (memoCategoryFilter === 'life') {
                     createNote(null, true);
-                } else if (planCategoryFilter === 'routine') {
+                } else if (memoCategoryFilter === 'routine') {
                     createNote(null, false);
                 } else {
-                    setShowAddPlanModal(true);
+                    setShowAddMemoModal(true);
                     return;
                 }
             } else {
                 createNote(null, false);
             }
             setTimeout(() => {
-                const titleInput = document.getElementById('plan-note-title-input');
+                const titleInput = document.getElementById('memo-note-title-input');
                 if (titleInput) {
                     titleInput.focus();
                     (titleInput as HTMLInputElement).select?.();
                 }
             }, 100);
         };
-        window.addEventListener('fab:add-plan', handleFabAddPlan);
-        return () => window.removeEventListener('fab:add-plan', handleFabAddPlan);
-    }, [createNote, isMobile, planCategoryFilter]);
+        window.addEventListener('fab:add-memo', handleFabAddMemo);
+        return () => window.removeEventListener('fab:add-memo', handleFabAddMemo);
+    }, [createNote, isMobile, memoCategoryFilter]);
 
-    const isPlanPublic = (n: Note) => (n.name || '').includes('[public]') || (n.content || '').includes('[public]');
-    const visibleNotes = isPublicView ? notes.filter(isPlanPublic) : notes;
+    // Vault memos are public only through frontmatter (D38); JSON memos keep the [public] text rule.
+    const isMemoPublic = (n: Note) => vault ? !!n.isPublic : (n.name || '').includes('[public]') || (n.content || '').includes('[public]');
+    const visibleNotes = isPublicView ? notes.filter(isMemoPublic) : notes;
     const activeNote = activeNoteId
-        ? (visibleNotes.find(n => n.id === activeNoteId) || null)
+        ? (visibleNotes.find(n => n.id === activeNoteId) || (openedNote?.id === activeNoteId ? openedNote : null))
         : (!isMobile && visibleNotes.length > 0 ? visibleNotes[0] : null);
+    activeIdRef.current = activeNote?.id ?? null;
+    /** Vault mode shows a note's text only once it is read, so nothing is typed over an unloaded note. */
+    const bodyReady = !vault || !activeNote || diskBodies.current[activeNote.id] !== undefined;
+
+    useEffect(() => {
+        if (vault && activeNote && diskBodies.current[activeNote.id] === undefined) {
+            loadBody(activeNote.id).catch(err => failMessage('Could not read the note', err));
+        }
+    }, [vault, activeNote?.id, loadBody]);
+
+    // Typing saves to the note after a short pause; switching notes or leaving saves at once.
+    useEffect(() => {
+        if (!vault || !activeNote) return;
+        const disk = diskBodies.current[activeNote.id];
+        if (disk === undefined || activeNote.content === disk) return;
+        pendingWrite.current = {path: activeNote.id, body: activeNote.content};
+        if (writeTimer.current) clearTimeout(writeTimer.current);
+        writeTimer.current = setTimeout(() => void flushWrite(), 600);
+    }, [vault, activeNote?.id, activeNote?.content, flushWrite]);
+    useEffect(() => () => void flushWrite(), [activeNote?.id, flushWrite]);
 
     const createFolder = (parentId: string | null = null, isLife = false) => {
         if (parentId) isLife = folders.find(f => f.id === parentId)?.isLife || false;
@@ -346,18 +677,19 @@ export default function PlansPane({
     };
 
     useEffect(() => {
+        if (vault) return;
         const handleUpdate = () => {
-            const plansData = storageManager.getPlans(activeRoutineId);
-            const rNotes = sanitizeEntities<Note>(plansData.routinePlans || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
-            const lNotes = sanitizeEntities<Note>(plansData.lifePlans || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
+            const memosData = storageManager.getMemos(activeRoutineId);
+            const rNotes = sanitizeEntities<Note>(memosData.routineMemos || []).map((n: any) => ({...n, isLife: false, content: normalizeListNewlines(n.content || '')}));
+            const lNotes = sanitizeEntities<Note>(memosData.lifeMemos || []).map((n: any) => ({...n, isLife: true, content: normalizeListNewlines(n.content || '')}));
             const merged = [...lNotes, ...rNotes];
             setNotes(prev => {
                 if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
                 return merged;
             });
 
-            const rFolders = (plansData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
-            const lFolders = (plansData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
+            const rFolders = (memosData.routineFolders || []).map((f: any) => ({...f, isLife: false}));
+            const lFolders = (memosData.lifeFolders || []).map((f: any) => ({...f, isLife: true}));
             const mergedFolders = [...lFolders, ...rFolders];
             setFolders(prev => {
                 if (JSON.stringify(prev) === JSON.stringify(mergedFolders)) return prev;
@@ -365,23 +697,43 @@ export default function PlansPane({
             });
         };
         const unsub = storageManager.subscribe(() => handleUpdate());
-        window.addEventListener('whatchadoin_plans_updated', handleUpdate);
+        window.addEventListener('whatchadoin_memos_updated', handleUpdate);
         return () => {
             unsub();
-            window.removeEventListener('whatchadoin_plans_updated', handleUpdate);
+            window.removeEventListener('whatchadoin_memos_updated', handleUpdate);
         };
     }, [activeRoutineId]);
 
     const updateActiveNote = (updates: Partial<Note>) => {
         const targetId = activeNote?.id;
         if (!targetId) return;
+        if (openedNote?.id === targetId) {
+            setOpenedNote(prev => prev ? {...prev, ...updates} : prev);
+            return;
+        }
         setNotes(prevNotes => prevNotes.map(n => n.id === targetId ? {...n, ...updates} : n));
     };
 
     const deleteNote = (id: string) => {
+        if (vault) {
+            setConfirmConfig({
+                title: 'Remove from Memo',
+                message: 'The note stays in your vault; it just stops being a memo.',
+                isDanger: false,
+                onConfirm: () => {
+                    setConfirmConfig(null);
+                    void flushWrite().then(() => vault.unlink(id)).then(() => {
+                        setVaultMeta(prev => prev.filter(m => m.path !== id));
+                        if (activeNoteId === id) setActiveNoteId(null);
+                    }, err => failMessage('Could not remove the memo', err));
+                },
+                onCancel: () => setConfirmConfig(null)
+            });
+            return;
+        }
         setConfirmConfig({
-            title: 'Delete Plan',
-            message: 'Are you sure you want to delete this plan?',
+            title: 'Delete Memo',
+            message: 'Are you sure you want to delete this memo?',
             isDanger: true,
             onConfirm: () => {
                 const newNotes = notes.filter(n => n.id !== id);
@@ -399,7 +751,7 @@ export default function PlansPane({
         const noteToCopy = notes.find(n => n.id === id);
         if (!noteToCopy) return;
 
-        const currentName = noteToCopy.name || 'Plan';
+        const currentName = noteToCopy.name || 'Memo';
         const newNote: Note = {
             ...noteToCopy,
             id: Date.now().toString(),
@@ -416,15 +768,14 @@ export default function PlansPane({
         if (showMentionMenu) {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setMentionIndex(prev => (prev + 1) % filteredGoals.length);
+                setMentionIndex(prev => (prev + 1) % Math.max(menuItems.length, 1));
             } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                setMentionIndex(prev => (prev - 1 + filteredGoals.length) % filteredGoals.length);
+                setMentionIndex(prev => (prev - 1 + menuItems.length) % Math.max(menuItems.length, 1));
             } else if (e.key === 'Enter') {
                 e.preventDefault();
-                if (filteredGoals.length > 0) {
-                    insertMention(filteredGoals[mentionIndex], idx);
-                }
+                const item = menuItems[mentionIndex];
+                if (item) insertMenuItem(item, idx);
             } else if (e.key === 'Escape') {
                 setShowMentionMenu(false);
             }
@@ -707,9 +1058,13 @@ export default function PlansPane({
         const cursor = target.selectionStart;
         const textBeforeCursor = val.slice(0, cursor);
 
-        const match = textBeforeCursor.match(/(?:^|\s)@(\S*)$/);
+        const wiki = vault ? textBeforeCursor.match(/\[\[([^\]\n|#]*)$/) : null;
+        const match = wiki || textBeforeCursor.match(/(?:^|\s)@(\S*)$/);
         if (match) {
             const query = match[1] || '';
+            setMenuMode(wiki ? 'wiki' : 'mention');
+            // Fresh names each time a "[[" menu opens (notes may have been added or renamed since); the old list shows meanwhile.
+            if (wiki && vault && !(showMentionMenu && menuMode === 'wiki')) vault.names().then(setNoteNames, () => {});
             setMentionQuery(query);
             setShowMentionMenu(true);
             setMentionIndex(0);
@@ -728,7 +1083,7 @@ export default function PlansPane({
 
     const handleBlur = () => {
         setActiveBlockIdx(null);
-        if (activeNote) {
+        if (activeNote && !vault) {
             const normalized = normalizeListNewlines(activeNote.content || '');
             if (normalized !== activeNote.content) {
                 updateActiveNote({content: normalized});
@@ -795,6 +1150,37 @@ export default function PlansPane({
         }
         setShowMentionMenu(false);
     };
+
+    /** Replaces the typed "[[query" with a full link; a name used by two notes links by path instead. */
+    const insertWikiLink = (item: { id: string; name: string }, idx: number) => {
+        const ref = textareaRefs.current[idx];
+        if (!ref || !activeNote) return;
+        const cursor = ref.selectionStart;
+        const blocks = activeNote.content.split('\n\n');
+        const blockContent = blocks[idx] || '';
+        const m = blockContent.slice(0, cursor).match(/\[\[([^\]\n|#]*)$/);
+        if (m) {
+            const start = cursor - m[0].length;
+            const shared = (noteNames || []).filter(n => n.name.toLowerCase() === item.name.toLowerCase()).length > 1;
+            const linkText = shared ? item.id.replace(/\.md$/i, '') : item.name;
+            blocks[idx] = blockContent.slice(0, start) + `[[${linkText}]]` + blockContent.slice(cursor).replace(/^\]\]/, '');
+            updateActiveNote({content: blocks.join('\n\n')});
+            setTimeout(() => {
+                const el = textareaRefs.current[idx];
+                if (el) {
+                    el.selectionStart = el.selectionEnd = start + linkText.length + 4;
+                    el.focus();
+                }
+            }, 0);
+        }
+        setShowMentionMenu(false);
+    };
+
+    const wikiItems = menuMode === 'wiki' && noteNames
+        ? noteNames.filter(n => n.name.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8).map(n => ({id: n.path, name: n.name, type: n.path.replace(/\.md$/i, '')}))
+        : [];
+    const menuItems: any[] = menuMode === 'wiki' ? wikiItems : filteredGoals;
+    const insertMenuItem = (item: any, idx: number) => menuMode === 'wiki' ? insertWikiLink(item, idx) : insertMention(item, idx);
 
     useEffect(() => {
         if (activeBlockIdx !== null && textareaRefs.current[activeBlockIdx]) {
@@ -1111,12 +1497,20 @@ export default function PlansPane({
                 );
             }
             if (text.startsWith('§WIKI§') && text.endsWith('§WIKI§')) {
-                const noteName = text.slice(6, -6);
+                const {target, label} = parseWikiLink(text.slice(6, -6));
+                const noteName = label;
                 return (
                     <span
+                        role="link"
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); if (vault) void followWikiLink(target); } }}
                         onClick={(e) => {
                             e.stopPropagation();
-                            const targetNote = notes.find(n => (n.name || '').toLowerCase() === noteName.toLowerCase());
+                            if (vault) {
+                                void followWikiLink(target);
+                                return;
+                            }
+                            const targetNote = notes.find(n => (n.name || '').toLowerCase() === target.toLowerCase());
                             if (targetNote) {
                                 setActiveNoteId(targetNote.id);
                             }
@@ -1135,7 +1529,7 @@ export default function PlansPane({
                             border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
                             transition: 'all 0.15s ease'
                         }}
-                        title={`Go to note: ${noteName}`}
+                        title={`Open note: ${target}`}
                     >
                         <FileText size={12} />
                         {noteName}
@@ -1184,13 +1578,15 @@ export default function PlansPane({
         return (n.name || '').toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q);
     });
 
-    const renderTree = (parentId: string | null = null, level = 0, isLife = false) => {
+    /** `needsGroup`: the routine memos whose routine no longer exists ("Needs a routine", vault mode). */
+    const renderTree = (parentId: string | null = null, level = 0, isLife = false, needsGroup = false) => {
+        const inGroup = (n: Note) => n.isLife === isLife && (isLife || !!n.needsRoutine === needsGroup);
         const childFolders = folders.filter(f => f.parentId === parentId && f.isLife === isLife && isFolderVisible(f));
-        let childNotes = visibleNotes.filter(n => (n.folderId || null) === parentId && n.isLife === isLife);
+        let childNotes = visibleNotes.filter(n => (n.folderId || null) === parentId && inGroup(n));
 
         if (searchQuery) {
             if (parentId !== null) return null;
-            childNotes = filteredNotes.filter(n => n.isLife === isLife);
+            childNotes = filteredNotes.filter(inGroup);
         } else {
             childNotes = childNotes.filter(n => filteredNotes.some(fn => fn.id === n.id));
         }
@@ -1236,7 +1632,7 @@ export default function PlansPane({
                             </div>
                             <div style={{display: 'flex', gap: '4px', flexShrink: 0}} className="tree-item-actions">
                                 <button className="icon-btn" onClick={() => createNote(f.id)} style={{padding: '6px'}}
-                                        title="New Plan here"><FilePlus size={14}/></button>
+                                        title="New Memo here"><FilePlus size={14}/></button>
                                 <button className="icon-btn" onClick={() => createFolder(f.id)} style={{padding: '6px'}}
                                         title="New Subfolder"><FolderPlus size={14}/></button>
                                 <button className="icon-btn" onClick={() => deleteFolder(f.id)} style={{padding: '6px'}}
@@ -1247,11 +1643,17 @@ export default function PlansPane({
                     </div>))}
                 {childNotes.map(n => {
                     const isActive = n.id === activeNoteId;
-                    const snippet = (n.content || '').split('\n').find(l => l.trim().length > 0)?.trim() || 'No additional text'; // whole first line; CSS ellipsis trims it to the space available
+                    const firstLine = (n.content || '').split('\n').find(l => l.trim().length > 0)?.trim();
+                    // Vault notes are read only when opened, so the list shows where the note lives instead.
+                    const snippet = firstLine || (vault ? (n.id.includes('/') ? n.id.slice(0, n.id.lastIndexOf('/')) : 'Vault root') : 'No additional text'); // whole first line; CSS ellipsis trims it to the space available
                     const date = new Date(n.createdAt).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
                     return (<div
                             key={n.id}
                             onClick={() => {
+                                if (vault && vaultConfig?.editMemosIn === 'obsidian') {
+                                    vault.open(n.id).catch(err => failMessage('Could not open the note', err));
+                                    return;
+                                }
                                 setActiveNoteId(n.id);
                                 if (isMobile) setIsDocBarCollapsed(true);
                             }}
@@ -1278,8 +1680,24 @@ export default function PlansPane({
                     textOverflow: 'ellipsis',
                     color: isActive ? 'var(--on-accent)' : 'var(--text-primary)'
                 }}>
-                  {n.name || 'Untitled Plan'}
+                  {n.name || 'Untitled Memo'}
                 </span>
+                                {vault ? (
+                                    <div style={{display: 'flex', gap: '4px', flexShrink: 0}} className="tree-item-actions">
+                                        <button
+                                            className="icon-btn"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                deleteNote(n.id);
+                                            }}
+                                            style={{padding: '4px', color: isActive ? 'var(--on-accent)' : 'inherit'}}
+                                            title="Remove from Memo (the note stays)"
+                                            aria-label={`Remove ${n.name} from Memo`}
+                                        >
+                                            <Unlink size={14}/>
+                                        </button>
+                                    </div>
+                                ) : (
                                 <div style={{display: 'flex', gap: '4px', flexShrink: 0}} className="tree-item-actions">
                                     <button
                                         className="icon-btn"
@@ -1288,7 +1706,7 @@ export default function PlansPane({
                                             duplicateNote(n.id);
                                         }}
                                         style={{padding: '4px', color: isActive ? 'var(--on-accent)' : 'inherit'}}
-                                        title="Duplicate Plan"
+                                        title="Duplicate Memo"
                                     >
                                         <Copy size={14}/>
                                     </button>
@@ -1299,11 +1717,12 @@ export default function PlansPane({
                                             deleteNote(n.id);
                                         }}
                                         style={{padding: '4px', color: isActive ? 'var(--on-accent)' : 'var(--danger)'}}
-                                        title="Delete Plan"
+                                        title="Delete Memo"
                                     >
                                         <Trash2 size={14}/>
                                     </button>
                                 </div>
+                                )}
                             </div>
                             <div style={{
                                 display: 'flex',
@@ -1317,6 +1736,8 @@ export default function PlansPane({
                                 <span style={{
                                     fontSize: '10px',
                                     fontWeight: '700',
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0,
                                     padding: '1px 5px',
                                     borderRadius: '4px',
                                     textTransform: 'uppercase',
@@ -1328,12 +1749,40 @@ export default function PlansPane({
                                         ? 'var(--on-accent)'
                                         : n.isLife ? 'var(--accent)' : '#93C5FD'
                                 }}>
-                                    {n.isLife ? 'Life' : 'Routine'}
+                                    {n.isLife ? 'Life' : n.needsRoutine ? 'No routine' : 'Routine'}
                                 </span>
                                 <span style={{whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0}}>
                   {snippet}
                 </span>
                             </div>
+                            {n.needsRoutine && activeRoutineName && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        void setScopesOf(n.id, moveToRoutine(n.scopes || [], routineNames, activeRoutineName));
+                                    }}
+                                    style={{
+                                        alignSelf: 'flex-start',
+                                        marginTop: '4px',
+                                        padding: '6px 10px',
+                                        minHeight: '32px',
+                                        borderRadius: '6px',
+                                        border: '1px solid var(--panel-border)',
+                                        background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
+                                        color: isActive ? 'var(--on-accent)' : 'var(--text-primary)',
+                                        fontSize: '12px',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        maxWidth: '100%',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap'
+                                    }}
+                                >
+                                    Move to {activeRoutineName}
+                                </button>
+                            )}
                         </div>);
                 })}
             </div>);
@@ -1342,9 +1791,11 @@ export default function PlansPane({
     const showSidebar = isMobile ? !activeNote : !isDocBarCollapsed;
     const showEditor = isMobile ? !!activeNote : true;
     const lifeNotesCount = visibleNotes.filter(n => n.isLife).length;
-    const routineNotesCount = visibleNotes.filter(n => !n.isLife).length;
+    const needsRoutineCount = visibleNotes.filter(n => !n.isLife && n.needsRoutine).length;
+    const routineNotesCount = visibleNotes.filter(n => !n.isLife).length - needsRoutineCount;
+    const smallBtn: React.CSSProperties = {padding: '6px', minWidth: '32px', minHeight: '32px'};
 
-    return (<div className="plans-pane-container"
+    return (<div className="memos-pane-container"
                  style={{display: 'flex', flexDirection: 'row', width: '100%', height: '100%'}}>
             <style>{`
         .tree-item-actions { opacity: 0; transition: opacity 0.2s; }
@@ -1352,8 +1803,8 @@ export default function PlansPane({
         .tree-item:hover:not(.active) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
       `}</style>
 
-            {/* Sidebar for Plans */}
-            {showSidebar && (<div className="plans-sidebar" style={{
+            {/* Sidebar for Memos */}
+            {showSidebar && (<div className="memos-sidebar" style={{
                     borderRight: '1px solid var(--panel-border)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -1371,7 +1822,7 @@ export default function PlansPane({
                             alignItems: 'center',
                             gap: '8px'
                         }}>
-                            <div className="plans-new-buttons" style={{
+                            <div className="memos-new-buttons" style={{
                                 display: 'grid',
                                 gridTemplateColumns: '1fr 1fr',
                                 gap: '8px',
@@ -1395,9 +1846,9 @@ export default function PlansPane({
                                         minHeight: '40px',
                                         whiteSpace: 'nowrap'
                                     }}
-                                    title="Add Life Plan"
+                                    title="Add Life Memo"
                                 >
-                                    <FilePlus size={15}/> + Life Plan
+                                    <FilePlus size={15}/> + Life Memo
                                 </button>
                                 <button
                                     onClick={() => createNote(null, false)}
@@ -1417,9 +1868,9 @@ export default function PlansPane({
                                         minHeight: '40px',
                                         whiteSpace: 'nowrap'
                                     }}
-                                    title="Add Routine Plan"
+                                    title="Add Routine Memo"
                                 >
-                                    <FilePlus size={15}/> + Routine Plan
+                                    <FilePlus size={15}/> + Routine Memo
                                 </button>
                             </div>
                             {!isMobile && (
@@ -1438,6 +1889,76 @@ export default function PlansPane({
                                 </button>
                             )}
                         </div>
+                        {vault && !isPublicView && (
+                            <button
+                                type="button"
+                                onClick={() => void linkNote(memoCategoryFilter !== 'routine')}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '6px',
+                                    minHeight: '40px',
+                                    padding: '8px 10px',
+                                    borderRadius: '8px',
+                                    border: '1px dashed var(--panel-border)',
+                                    background: 'transparent',
+                                    color: 'var(--text-primary)',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer'
+                                }}
+                                title="Pick any note in your vault and keep it here as a memo"
+                            >
+                                <Link2 size={15}/> Link a note
+                            </button>
+                        )}
+                        {vault && !isPublicView && jsonMemoCount > 0 && (
+                            <div role="status" style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '8px',
+                                padding: '10px 12px',
+                                borderRadius: '8px',
+                                background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+                                border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
+                                fontSize: '12px',
+                                color: 'var(--text-primary)'
+                            }}>
+                                <span>{jsonMemoCount === 1 ? '1 memo is' : `${jsonMemoCount} memos are`} still in the data file, not in your vault.</span>
+                                <button type="button" onClick={confirmMoveToVault} style={{
+                                    alignSelf: 'flex-start',
+                                    minHeight: '36px',
+                                    padding: '6px 12px',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    background: 'var(--accent)',
+                                    color: 'var(--on-accent)',
+                                    fontWeight: 600,
+                                    fontSize: '12px',
+                                    cursor: 'pointer'
+                                }}>Move memos to vault</button>
+                            </div>
+                        )}
+                        {vaultMessage && (
+                            <div role="status" style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '8px',
+                                padding: '8px 10px',
+                                borderRadius: '8px',
+                                background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
+                                border: '1px solid var(--panel-border)',
+                                fontSize: '12px',
+                                color: 'var(--text-primary)',
+                                overflowWrap: 'anywhere'
+                            }}>
+                                <span style={{flex: 1}}>{vaultMessage}</span>
+                                <button type="button" className="icon-btn" onClick={() => setVaultMessage(null)} style={smallBtn} aria-label="Dismiss">
+                                    <X size={14}/>
+                                </button>
+                            </div>
+                        )}
                         <div style={{position: 'relative'}}>
                             <Search size={14} style={{
                                 position: 'absolute',
@@ -1450,7 +1971,7 @@ export default function PlansPane({
                                 type="text"
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search plans..."
+                                placeholder="Search memos..."
                                 style={{
                                     width: '100%',
                                     background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
@@ -1465,7 +1986,7 @@ export default function PlansPane({
                             />
                         </div>
                         {/* Category Filter Pills */}
-                        <div className="plans-filter-pills" style={{
+                        <div className="memos-filter-pills" style={{
                             display: 'flex',
                             gap: '4px',
                             background: 'color-mix(in srgb, var(--ink) 4%, transparent)',
@@ -1474,7 +1995,7 @@ export default function PlansPane({
                         }}>
                             <button
                                 type="button"
-                                onClick={() => setPlanCategoryFilter('all')}
+                                onClick={() => setMemoCategoryFilter('all')}
                                 style={{
                                     flex: 1,
                                     padding: '6px 4px',
@@ -1483,8 +2004,8 @@ export default function PlansPane({
                                     fontSize: '11px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
-                                    background: planCategoryFilter === 'all' ? 'color-mix(in srgb, var(--ink) 15%, transparent)' : 'transparent',
-                                    color: planCategoryFilter === 'all' ? 'var(--text-strong)' : 'var(--text-secondary)',
+                                    background: memoCategoryFilter === 'all' ? 'color-mix(in srgb, var(--ink) 15%, transparent)' : 'transparent',
+                                    color: memoCategoryFilter === 'all' ? 'var(--text-strong)' : 'var(--text-secondary)',
                                     transition: 'all 0.15s ease'
                                 }}
                             >
@@ -1492,7 +2013,7 @@ export default function PlansPane({
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setPlanCategoryFilter('life')}
+                                onClick={() => setMemoCategoryFilter('life')}
                                 style={{
                                     flex: 1,
                                     padding: '6px 4px',
@@ -1501,8 +2022,8 @@ export default function PlansPane({
                                     fontSize: '11px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
-                                    background: planCategoryFilter === 'life' ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : 'transparent',
-                                    color: planCategoryFilter === 'life' ? 'var(--accent)' : 'var(--text-secondary)',
+                                    background: memoCategoryFilter === 'life' ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : 'transparent',
+                                    color: memoCategoryFilter === 'life' ? 'var(--accent)' : 'var(--text-secondary)',
                                     transition: 'all 0.15s ease'
                                 }}
                             >
@@ -1510,7 +2031,7 @@ export default function PlansPane({
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setPlanCategoryFilter('routine')}
+                                onClick={() => setMemoCategoryFilter('routine')}
                                 style={{
                                     flex: 1,
                                     padding: '6px 4px',
@@ -1519,8 +2040,8 @@ export default function PlansPane({
                                     fontSize: '11px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
-                                    background: planCategoryFilter === 'routine' ? 'rgba(59, 130, 246, 0.25)' : 'transparent',
-                                    color: planCategoryFilter === 'routine' ? '#60A5FA' : 'var(--text-secondary)',
+                                    background: memoCategoryFilter === 'routine' ? 'rgba(59, 130, 246, 0.25)' : 'transparent',
+                                    color: memoCategoryFilter === 'routine' ? '#60A5FA' : 'var(--text-secondary)',
                                     transition: 'all 0.15s ease'
                                 }}
                             >
@@ -1528,8 +2049,8 @@ export default function PlansPane({
                             </button>
                         </div>
                     </div>
-                    <div className="plans-sidebar-content" style={{flex: 1, overflowY: 'auto', padding: '8px 0'}}>
-                        {(!searchQuery && (planCategoryFilter === 'all' || planCategoryFilter === 'life')) && (<div style={{
+                    <div className="memos-sidebar-content" style={{flex: 1, overflowY: 'auto', padding: '8px 0', paddingBottom: isMobile ? '96px' : '8px'}}>
+                        {(!searchQuery && (memoCategoryFilter === 'all' || memoCategoryFilter === 'life')) && (<div style={{
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
@@ -1547,23 +2068,30 @@ export default function PlansPane({
                                     alignItems: 'center',
                                     gap: '6px'
                                 }}>
-                                    <span style={{ color: 'var(--accent)' }}>★</span> Life Plans ({lifeNotesCount})
+                                    <span style={{ color: 'var(--accent)' }}>★</span> Life Memos ({lifeNotesCount})
                                 </h3>
                                 <div style={{display: 'flex', gap: '4px'}}>
+                                    {vault ? (!isPublicView && (
+                                        <button className="icon-btn" onClick={() => void linkNote(true)} style={smallBtn}
+                                                title="Link a note as a Life memo" aria-label="Link a note as a Life memo">
+                                            <Link2 size={16}/>
+                                        </button>
+                                    )) : (
                                     <button className="icon-btn" onClick={() => createFolder(null, true)}
                                             style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Life Folder">
                                         <FolderPlus size={16}/>
                                     </button>
+                                    )}
                                     <button className="icon-btn" onClick={() => createNote(null, true)}
-                                            style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Life Plan">
+                                            style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Life Memo">
                                         <FilePlus size={16}/>
                                     </button>
                                 </div>
                             </div>)}
 
-                        {(planCategoryFilter === 'all' || planCategoryFilter === 'life') && renderTree(null, 0, true)}
+                        {(memoCategoryFilter === 'all' || memoCategoryFilter === 'life') && renderTree(null, 0, true)}
 
-                        {(!searchQuery && (planCategoryFilter === 'all' || planCategoryFilter === 'routine')) && (<>
+                        {(!searchQuery && (memoCategoryFilter === 'all' || memoCategoryFilter === 'routine')) && (<>
                                 <div
                                     style={{margin: '16px 12px 8px 12px', borderTop: '1px solid var(--panel-border)'}}/>
                                 <div style={{
@@ -1583,22 +2111,52 @@ export default function PlansPane({
                                         alignItems: 'center',
                                         gap: '6px'
                                     }}>
-                                        <span style={{ color: '#60A5FA' }}>⚡</span> Routine Plans ({routineNotesCount})
+                                        <span style={{ color: '#60A5FA' }}>⚡</span> Routine Memos ({routineNotesCount})
                                     </h3>
                                     <div style={{display: 'flex', gap: '4px'}}>
+                                        {vault ? (!isPublicView && (
+                                            <button className="icon-btn" onClick={() => void linkNote(false)} style={smallBtn}
+                                                    title="Link a note as a Routine memo" aria-label="Link a note as a Routine memo">
+                                                <Link2 size={16}/>
+                                            </button>
+                                        )) : (
                                         <button className="icon-btn" onClick={() => createFolder(null, false)}
                                                 style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Routine Folder">
                                             <FolderPlus size={16}/>
                                         </button>
+                                        )}
                                         <button className="icon-btn" onClick={() => createNote(null, false)}
-                                                style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Routine Plan">
+                                                style={{padding: '6px', minWidth: '32px', minHeight: '32px'}} title="Add Routine Memo">
                                             <FilePlus size={16}/>
                                         </button>
                                     </div>
                                 </div>
                             </>)}
 
-                        {(planCategoryFilter === 'all' || planCategoryFilter === 'routine') && renderTree(null, 0, false)}
+                        {(memoCategoryFilter === 'all' || memoCategoryFilter === 'routine') && renderTree(null, 0, false)}
+
+                        {vault && needsRoutineCount > 0 && (memoCategoryFilter === 'all' || memoCategoryFilter === 'routine') && (<>
+                            {!searchQuery && (
+                                <div style={{padding: '0 12px', margin: '16px 0 8px'}}>
+                                    <h3 style={{
+                                        margin: 0,
+                                        fontSize: '11px',
+                                        color: 'var(--text-secondary)',
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.05em',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '6px'
+                                    }}>
+                                        <AlertTriangle size={12}/> Needs a routine ({needsRoutineCount})
+                                    </h3>
+                                    <p style={{margin: '4px 0 0', fontSize: '12px', color: 'var(--text-secondary)'}}>
+                                        These memos name a routine that no longer exists.
+                                    </p>
+                                </div>
+                            )}
+                            {renderTree(null, 0, false, true)}
+                        </>)}
 
                         {visibleNotes.length === 0 && folders.length === 0 && !searchQuery && (<div style={{
                                 padding: '30px 20px',
@@ -1614,10 +2172,12 @@ export default function PlansPane({
                                     <BookOpen size={24} />
                                 </div>
                                 <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                                    {isPublicView ? 'No public plans found' : 'No plans yet'}
+                                    {isPublicView ? 'No public memos found' : 'No memos yet'}
                                 </div>
                                 <div>
-                                    {isPublicView ? 'Mark a plan name with [public] to display it here.' : 'Use + Life Plan or + Routine Plan above to create your first note.'}
+                                    {vault
+                                        ? (isPublicView ? 'Add public to a note\'s whatchadoin-memo list to show it here.' : 'Use + Life Memo, + Routine Memo or Link a note. Any note becomes a memo once its frontmatter has whatchadoin-memo.')
+                                        : (isPublicView ? 'Mark a memo name with [public] to display it here.' : 'Use + Life Memo or + Routine Memo above to create your first note.')}
                                 </div>
                             </div>)}
                         {searchQuery && filteredNotes.length === 0 && (<div style={{
@@ -1632,7 +2192,7 @@ export default function PlansPane({
                 </div>)}
 
             {/* Editor Area */}
-            {showEditor && (<div className={`plans-editor-wrapper ${!activeNote ? 'empty-state' : ''}`} style={{
+            {showEditor && (<div className={`memos-editor-wrapper ${!activeNote ? 'empty-state' : ''}`} style={{
                     flex: 1,
                     display: 'flex',
                     flexDirection: 'column',
@@ -1668,10 +2228,10 @@ export default function PlansPane({
                                                 minHeight: '40px',
                                                 borderRadius: '6px'
                                             }}
-                                            aria-label="Back to plans list"
+                                            aria-label="Back to Memo list"
                                         >
                                             <ChevronLeft size={22} style={{marginLeft: '-4px'}}/>
-                                            <span style={{fontSize: '15px', fontWeight: 600}}>Plans</span>
+                                            <span style={{fontSize: '15px', fontWeight: 600}}>Memo</span>
                                         </button>
                                     ) : isDocBarCollapsed && (
                                         <button className="icon-btn" onClick={() => setIsDocBarCollapsed(false)}
@@ -1682,12 +2242,45 @@ export default function PlansPane({
                                     )}
                                 </div>
 
+                                {vault ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <button
+                                        className="icon-btn"
+                                        onClick={() => void flushWrite().then(() => vault.open(activeNote.id)).catch(err => failMessage('Could not open the note', err))}
+                                        style={{ padding: '6px', minWidth: '34px', minHeight: '34px' }}
+                                        title="Open in Obsidian"
+                                        aria-label="Open in Obsidian"
+                                    >
+                                        <ExternalLink size={16} />
+                                    </button>
+                                    <button
+                                        className="icon-btn"
+                                        onClick={() => void vault.graph(activeNote.id).catch(err => failMessage('Could not open the graph', err))}
+                                        style={{ padding: '6px', minWidth: '34px', minHeight: '34px' }}
+                                        title="Show in graph"
+                                        aria-label="Show in graph"
+                                    >
+                                        <Network size={16} />
+                                    </button>
+                                    {notes.some(n => n.id === activeNote.id) && !isPublicView && (
+                                        <button
+                                            className="icon-btn"
+                                            onClick={() => deleteNote(activeNote.id)}
+                                            style={{ padding: '6px', minWidth: '34px', minHeight: '34px' }}
+                                            title="Remove from Memo (the note stays)"
+                                            aria-label="Remove from Memo"
+                                        >
+                                            <Unlink size={16} />
+                                        </button>
+                                    )}
+                                </div>
+                                ) : (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                     <button
                                         className="icon-btn"
                                         onClick={() => duplicateNote(activeNote.id)}
                                         style={{ padding: '6px', minWidth: '34px', minHeight: '34px' }}
-                                        title="Duplicate Plan"
+                                        title="Duplicate Memo"
                                     >
                                         <Copy size={16} />
                                     </button>
@@ -1695,14 +2288,15 @@ export default function PlansPane({
                                         className="icon-btn"
                                         onClick={() => deleteNote(activeNote.id)}
                                         style={{ padding: '6px', minWidth: '34px', minHeight: '34px', color: 'var(--danger)' }}
-                                        title="Delete Plan"
+                                        title="Delete Memo"
                                     >
                                         <Trash2 size={16} />
                                     </button>
                                 </div>
+                                )}
                             </div>
 
-                            <div className="plans-editor-scroll" style={{
+                            <div className="memos-editor-scroll" style={{
                                 flex: 1,
                                 display: 'flex',
                                 flexDirection: 'column',
@@ -1714,6 +2308,38 @@ export default function PlansPane({
                                 {/* Single Pane Obsidian-style Blocks */}
                                 <div style={{maxWidth: '800px', margin: '0 auto', width: '100%', position: 'relative'}}>
                                     
+                                    {vault && openedNote?.id === activeNote.id && (
+                                        <div role="status" style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            flexWrap: 'wrap',
+                                            gap: '8px',
+                                            padding: '8px 12px',
+                                            marginBottom: '12px',
+                                            borderRadius: '8px',
+                                            background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                                            border: '1px solid var(--panel-border)',
+                                            fontSize: '12px',
+                                            color: 'var(--text-secondary)'
+                                        }}>
+                                            <span>{vaultMeta.some(m => m.path === activeNote.id) ? 'A memo of another routine. Edits save to the note.' : 'A linked note, not a memo. Edits save to the note.'}</span>
+                                            {!vaultMeta.some(m => m.path === activeNote.id) && !isPublicView && (
+                                                <button type="button" onClick={() => void setScopesOf(activeNote.id, ['life'])} style={{
+                                                    minHeight: '32px',
+                                                    padding: '4px 10px',
+                                                    borderRadius: '6px',
+                                                    border: '1px solid var(--panel-border)',
+                                                    background: 'transparent',
+                                                    color: 'var(--text-primary)',
+                                                    fontWeight: 600,
+                                                    fontSize: '12px',
+                                                    cursor: 'pointer'
+                                                }}>Keep as a Life memo</button>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* Note Metadata Header: Scope Switcher + Timestamp */}
                                     <div style={{
                                         display: 'flex',
@@ -1726,8 +2352,14 @@ export default function PlansPane({
                                             type="button"
                                             onClick={() => {
                                                 const nextIsLife = !activeNote.isLife;
+                                                if (vault) {
+                                                    if (openedNote?.id === activeNote.id) return;
+                                                    void setScopesOf(activeNote.id, switchScope(activeNote.scopes || [], nextIsLife, activeRoutineName));
+                                                    return;
+                                                }
                                                 updateActiveNote({ isLife: nextIsLife });
                                             }}
+                                            disabled={!!vault && (openedNote?.id === activeNote.id || !activeRoutineName)}
                                             style={{
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
@@ -1745,10 +2377,10 @@ export default function PlansPane({
                                                 letterSpacing: '0.04em',
                                                 transition: 'all 0.15s ease'
                                             }}
-                                            title={`Currently a ${activeNote.isLife ? 'Life' : 'Routine'} Plan. Click to switch to ${activeNote.isLife ? 'Routine' : 'Life'} Plan.`}
+                                            title={`Currently a ${activeNote.isLife ? 'Life' : 'Routine'} Memo. Click to switch to ${activeNote.isLife ? 'Routine' : 'Life'} Memo.`}
                                         >
                                             <span>{activeNote.isLife ? '★' : '⚡'}</span>
-                                            <span>{activeNote.isLife ? 'Life Plan' : 'Routine Plan'}</span>
+                                            <span>{activeNote.isLife ? 'Life Memo' : 'Routine Memo'}</span>
                                             <span style={{ fontSize: '10px', opacity: 0.65, marginLeft: '2px' }}>⇄ Switch</span>
                                         </button>
 
@@ -1763,12 +2395,18 @@ export default function PlansPane({
 
                                     {/* Big, Uncluttered, Full-Width Document Title */}
                                     <input
-                                        id="plan-note-title-input"
+                                        id="memo-note-title-input"
                                         type="text"
                                         value={activeNote.name || ''}
                                         onChange={e => updateActiveNote({name: e.target.value})}
-                                        onBlur={e => updateActiveNote({name: e.target.value.trim()})}
-                                        placeholder="Untitled Plan"
+                                        onFocus={() => { titleEditing.current = activeNote.id; }}
+                                        onBlur={e => {
+                                            titleEditing.current = null;
+                                            if (vault) void renameActiveNote(activeNote.id, e.target.value);
+                                            else updateActiveNote({name: e.target.value.trim()});
+                                        }}
+                                        onKeyDown={e => { if (vault && e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                                        placeholder="Untitled Memo"
                                         style={{
                                             width: '100%',
                                             background: 'transparent',
@@ -1785,7 +2423,8 @@ export default function PlansPane({
                                             fontFamily: 'inherit'
                                         }}
                                     />
-                                    {(activeNote.content || '').split('\n\n').map((block, idx) => {
+                                    {!bodyReady && <div role="status" style={{color: 'var(--text-secondary)', fontSize: '14px'}}>Opening the note…</div>}
+                                    {bodyReady && (activeNote.content || '').split('\n\n').map((block, idx) => {
                                         const isActive = activeBlockIdx === idx;
 
                                         return (<div
@@ -1806,7 +2445,7 @@ export default function PlansPane({
                                                         onChange={e => handleInput(e, idx)}
                                                         onKeyDown={e => handleKeyDown(e, idx)}
                                                         onBlur={handleBlur}
-                                                        placeholder={idx === 0 && !block ? "Start typing your plan... (Use @ to tag goals)" : ""}
+                                                        placeholder={idx === 0 && !block ? (vault ? "Start typing your memo... (@ tags goals, [[ links a note)" : "Start typing your memo... (Use @ to tag goals)") : ""}
                                                         style={{
                                                             width: '100%',
                                                             resize: 'none',
@@ -1833,7 +2472,7 @@ export default function PlansPane({
                                     })}
 
                                     {/* Empty space at bottom to allow clicking to add new blocks */}
-                                    <div
+                                    {bodyReady && <div
                                         style={{height: '60vh', cursor: 'text'}}
                                         onClick={() => {
                                             const blocks = (activeNote.content || '').split('\n\n');
@@ -1842,10 +2481,10 @@ export default function PlansPane({
                                             }
                                             setActiveBlockIdx(blocks.length);
                                         }}
-                                    />
+                                    />}
 
                                     {/* Mention Menu Overlay */}
-                                    {showMentionMenu && filteredGoals.length > 0 && (<div
+                                    {showMentionMenu && menuItems.length > 0 && (<div
                                             style={{
                                                 position: 'absolute',
                                                 top: mentionCoords.top + 'px',
@@ -1860,12 +2499,12 @@ export default function PlansPane({
                                                 minWidth: '250px'
                                             }}
                                         >
-                                            {filteredGoals.map((g, i) => (<div
+                                            {menuItems.map((g, i) => (<div
                                                     key={String(g.id || i)}
                                                     onMouseDown={(e) => {
                                                         e.preventDefault();
                                                         if (activeBlockIdx !== null) {
-                                                            insertMention(g, activeBlockIdx);
+                                                            insertMenuItem(g, activeBlockIdx);
                                                         }
                                                     }}
                                                     onMouseEnter={() => setMentionIndex(i)}
@@ -1912,8 +2551,8 @@ export default function PlansPane({
                                 color: 'var(--text-secondary)'
                             }}>
                                 {isPublicView
-                                    ? 'No public plan selected. Plans without [public] in their title are hidden in Public Mode.'
-                                    : 'Select or create a plan to start writing'}
+                                    ? 'No public memo selected. Memos without [public] in their title are hidden in Public Mode.'
+                                    : 'Select or create a memo to start writing'}
                             </div>
                         </div>)}
                 </div>)}
@@ -1927,11 +2566,11 @@ export default function PlansPane({
                     onCancel={confirmConfig.onCancel}
                 />)}
 
-            {/* Add Plan Modal for Mobile */}
-            {showAddPlanModal && createPortal(
+            {/* Add Memo Modal for Mobile */}
+            {showAddMemoModal && createPortal(
                 <div
-                    className="plans-modal-overlay"
-                    onClick={() => setShowAddPlanModal(false)}
+                    className="memos-modal-overlay"
+                    onClick={() => setShowAddMemoModal(false)}
                     style={{
                         position: 'fixed',
                         inset: 0,
@@ -1960,22 +2599,22 @@ export default function PlansPane({
                         }}
                     >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text-strong)' }}>Create New Plan</h3>
+                            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text-strong)' }}>Create New Memo</h3>
                             <button
                                 className="icon-btn"
-                                onClick={() => setShowAddPlanModal(false)}
+                                onClick={() => setShowAddMemoModal(false)}
                                 style={{ padding: '6px', minWidth: '32px', minHeight: '32px' }}
                             >
                                 <X size={18} />
                             </button>
                         </div>
                         <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                            Choose where this plan belongs:
+                            Choose where this memo belongs:
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                             <button
                                 onClick={() => {
-                                    setShowAddPlanModal(false);
+                                    setShowAddMemoModal(false);
                                     createNote(null, false);
                                 }}
                                 style={{
@@ -1995,13 +2634,13 @@ export default function PlansPane({
                                     <BookOpen size={20} />
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: '14px' }}>Routine Plan</div>
+                                    <div style={{ fontWeight: 600, fontSize: '14px' }}>Routine Memo</div>
                                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Attached to current active routine</div>
                                 </div>
                             </button>
                             <button
                                 onClick={() => {
-                                    setShowAddPlanModal(false);
+                                    setShowAddMemoModal(false);
                                     createNote(null, true);
                                 }}
                                 style={{
@@ -2021,7 +2660,7 @@ export default function PlansPane({
                                     <FilePlus size={20} />
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--accent)' }}>Life Plan</div>
+                                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--accent)' }}>Life Memo</div>
                                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Global long-term vision & goals</div>
                                 </div>
                             </button>

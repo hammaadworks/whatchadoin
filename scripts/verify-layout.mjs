@@ -3,7 +3,7 @@
  * Layout + accessibility sweep (Playwright + axe-core).
  *
  *   node scripts/verify-layout.mjs [--url http://localhost:5190] [--widths 320,390,1280]
- *        [--themes light,dark] [--panes myday,goals,tasks,calendar,counters,coins,plans]
+ *        [--themes light,dark] [--panes myday,goals,tasks,calendar,counters,coins,memo]
  *        [--shots docs/design-shots/p3/run] [--landscape] [--zoom]
  *
  * Point it at a SCRATCH dev server (WHATCHADOIN_STATE_PATH=<copy> pnpm dev --port 5190),
@@ -21,7 +21,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const URL_ = arg('url', 'http://localhost:5190');
 const WIDTHS = String(arg('widths', '320,360,390,430,768,1024,1440')).split(',').map(Number);
 const THEMES = String(arg('themes', 'light,dark')).split(',');
-const PANES = String(arg('panes', 'myday,goals,tasks,calendar,counters,coins,plans')).split(',');
+const PANES = String(arg('panes', 'myday,goals,tasks,calendar,counters,coins,memo')).split(',');
 const SHOTS = arg('shots', '');
 const LANDSCAPE = process.argv.includes('--landscape');
 const ZOOM = process.argv.includes('--zoom');
@@ -98,7 +98,7 @@ async function openPane(page, pane, width) {
     const nav = page.locator('nav.mobile-tab-bar');
     if (labelOf[pane]) { await nav.getByRole('button', { name: labelOf[pane] }).first().click(); }
     else {
-        await nav.getByRole('button', { name: /More|Counters|Coins|Plans/ }).last().click();
+        await nav.getByRole('button', { name: /More|Counters|Coins|Memo/ }).last().click();
         await page.getByRole('menuitem', { name: new RegExp(`^${pane}`, 'i') }).click();
     }
     await page.waitForTimeout(350);

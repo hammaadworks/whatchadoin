@@ -36,6 +36,7 @@ export interface Habit {
     linkedGoals?: string[];
     templateId?: string;
     templateIds?: string[];
+    carryOver?: boolean;
     [key: string]: unknown;
 }
 
@@ -192,6 +193,8 @@ export interface CounterItem {
     quickSteps?: number[];
     color?: string;
     notes?: string;
+    steps?: { name: string; target: number; step?: number; done?: number }[];
+    stepOrder?: 'any';
     isNegative?: boolean;
     startDate?: string;
     createdAt?: number;
@@ -254,7 +257,7 @@ export interface AIConfig {
     [key: string]: unknown;
 }
 
-export interface PlansState {
+export interface MemosState {
     byRoutine: Record<string, NoteItem[]>;
     foldersByRoutine: Record<string, FolderItem[]>;
     lifePlans: NoteItem[];
@@ -287,11 +290,13 @@ export interface WhatchadoinState {
     lineage?: string;
     activeRoutineId: string;
     routines: Routine[];
-    plans: PlansState;
+    plans: MemosState;
     goals: GoalsState;
     tasks: TasksState;
     counters: CounterItem[];
     milestones: Record<string, string>;
+    /** Daily Gist: milestone key (date#hash of the block text, utils/dailyGist milestoneKey) -> ISO time marked done. */
+    milestonesDone?: Record<string, string>;
     coins: CoinsState;
     quotes: QuoteItem[];
     settings: SettingsState;

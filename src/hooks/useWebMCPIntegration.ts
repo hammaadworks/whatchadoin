@@ -4,11 +4,16 @@ import {getAllWalletGoals, parseDuration, sanitizeEntities} from '../utils';
 import {
     loadCounters,
     saveCounters,
+    clearCounterBacklog,
     getTodayDateStr,
     recordCounterDelta,
     resetCounterDay,
-    calculateCounterStats
+    calculateCounterStats,
+    rolloverCounterIfNeeded,
+    updateCounterTarget,
+    getTargetForDate
 } from '../utils/counterStore';
+import {parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgress, findStepIndex, rebaseSteps} from '../utils/counterSteps';
 import {
     loadDispatchData,
     getResolvedPlatformSlots,
@@ -78,6 +83,11 @@ export function formatDate(date: Date): string {
 }
 
 import { AI_TOOL_DEFINITIONS, STRICT_PROMPT } from '../features/ai/toolDefinitions';
+import { isReservedRoutineName } from '../services/memoScope';
+import { storageManager } from '../services/storageManager';
+import { buildDailyGist, closeDay, readJournal, saveJournal } from '../utils/dailyGist';
+
+const getToolDescription = (name: string) => AI_TOOL_DEFINITIONS.find(t => t.function.name === name)?.function.description || name;
 
 const getToolSchema = (name: string) => {
     const def = AI_TOOL_DEFINITIONS.find(t => t.function.name === name);
@@ -103,8 +113,8 @@ const navigateAppSchema = getToolSchema('navigate_app');
 const readStateSchema = getToolSchema('read_state');
 const addQuickTaskSchema = getToolSchema('add_quick_task');
 const readQuickTasksSchema = getToolSchema('read_quick_tasks');
-const createPlanSchema = getToolSchema('create_plan');
-const readPlansSchema = getToolSchema('read_plans');
+const createMemoSchema = getToolSchema('create_memo');
+const readMemosSchema = getToolSchema('read_memos');
 const readQuotesSchema = getToolSchema('read_quotes');
 const addQuoteSchema = getToolSchema('add_quote');
 const toggleQuickTaskSchema = getToolSchema('toggle_quick_task');
@@ -119,8 +129,8 @@ const toggleHabitLogSchema = getToolSchema('toggle_habit_log');
 const deleteTemplateSchema = getToolSchema('delete_template');
 const editRoutineSchema = getToolSchema('edit_routine');
 const deleteRoutineSchema = getToolSchema('delete_routine');
-const editPlanSchema = getToolSchema('edit_plan');
-const deletePlanSchema = getToolSchema('delete_plan');
+const editMemoSchema = getToolSchema('edit_memo');
+const deleteMemoSchema = getToolSchema('delete_memo');
 const deleteQuoteSchema = getToolSchema('delete_quote');
 const deleteCoinsEntrySchema = getToolSchema('delete_coins_entry');
 const setCoinsTargetSchema = getToolSchema('set_coins_target');
@@ -129,6 +139,7 @@ const updateCounterSchema = getToolSchema('update_counter');
 const resetCounterSchema = getToolSchema('reset_counter');
 const addCounterSchema = getToolSchema('add_counter');
 const deleteCounterSchema = getToolSchema('delete_counter');
+const editCounterSchema = getToolSchema('edit_counter');
 const readMilestonesSchema = getToolSchema('read_milestones');
 const setMilestoneSchema = getToolSchema('set_milestone');
 const deleteMilestoneSchema = getToolSchema('delete_milestone');
@@ -406,6 +417,7 @@ export function useWebMCPIntegration({
     // 1. Create Routine
     const handleCreateRoutine = useCallback(async (inputs: any) => {
         if (!inputs.name) throw new Error("Invalid parameters: name is required");
+        if (isReservedRoutineName(inputs.name)) throw new Error(`"${inputs.name}" is a memo word (life, public); pick another routine name.`);
         const defaultTemplateId = crypto.randomUUID();
         const newRoutine = {
             id: crypto.randomUUID(),
@@ -1116,7 +1128,7 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'navigate_app',
-        description: 'Switch between different tabs and views: centerTab (myday, tasks, calendar, plans, coins, counters, dispatch) and leftTab (life, money, routine, habits).',
+        description: 'Switch between different tabs and views: centerTab (myday, tasks, calendar, memo, coins, counters, dispatch) and leftTab (life, money, routine, habits).',
         inputSchema: navigateAppSchema,
         execute: handleNavigate,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
@@ -1177,20 +1189,20 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
-    // 14. Read Plans
-    const handleReadPlans = useCallback(async () => {
+    // 14. Read Memos
+    const handleReadMemos = useCallback(async () => {
         let rNotes: any[] = [];
         let lNotes: any[] = [];
         try {
-            const rSaved = localStorage.getItem(`whatchadoin_plans_${activeRoutine?.id}`);
+            const rSaved = localStorage.getItem(`whatchadoin_memos_${activeRoutine?.id}`);
             rNotes = rSaved ? sanitizeEntities(JSON.parse(rSaved)).map((n: any) => ({ ...n, isLife: false })) : [];
-            const lSaved = localStorage.getItem(`whatchadoin_life_plans`);
+            const lSaved = localStorage.getItem(`whatchadoin_life_memos`);
             lNotes = lSaved ? sanitizeEntities(JSON.parse(lSaved)).map((n: any) => ({ ...n, isLife: true })) : [];
         } catch {}
         return {
-            plans: [...lNotes, ...rNotes].map((n: any) => ({
+            memos: [...lNotes, ...rNotes].map((n: any) => ({
                 id: n.id,
-                name: n.name || 'Untitled Plan',
+                name: n.name || 'Untitled Memo',
                 content: n.content || '',
                 isLife: Boolean(n.isLife)
             }))
@@ -1198,21 +1210,21 @@ export function useWebMCPIntegration({
     }, [activeRoutine?.id]);
 
     useWebMCP({
-        name: 'read_plans',
-        description: 'Read all plans and their content.',
-        inputSchema: readPlansSchema,
-        execute: handleReadPlans,
+        name: 'read_memos',
+        description: 'Read all memos and their content.',
+        inputSchema: readMemosSchema,
+        execute: handleReadMemos,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
 
-    // 15. Create Plan
-    const handleCreatePlan = useCallback(async (inputs: any) => {
-        const planName = (inputs.name || '').trim();
-        if (!planName || !inputs.content) {
+    // 15. Create Memo
+    const handleCreateMemo = useCallback(async (inputs: any) => {
+        const memoName = (inputs.name || '').trim();
+        if (!memoName || !inputs.content) {
             throw new Error("Invalid parameters: name and content are required.");
         }
         const isLife = Boolean(inputs.isLife);
-        const storageKey = isLife ? 'whatchadoin_life_plans' : `whatchadoin_plans_${activeRoutine?.id}`;
+        const storageKey = isLife ? 'whatchadoin_life_memos' : `whatchadoin_memos_${activeRoutine?.id}`;
         let existingNotes: any[] = [];
         try {
             const raw = localStorage.getItem(storageKey);
@@ -1220,7 +1232,7 @@ export function useWebMCPIntegration({
         } catch {}
         const newNote = {
             id: crypto.randomUUID(),
-            name: planName,
+            name: memoName,
             content: inputs.content,
             folderId: null,
             createdAt: new Date().toISOString(),
@@ -1228,15 +1240,15 @@ export function useWebMCPIntegration({
         };
         const updated = [...existingNotes, newNote];
         localStorage.setItem(storageKey, JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_plans_updated'));
-        return { success: true, message: `Plan '${planName}' created in ${isLife ? 'Life Plans' : 'Routine Plans'}.` };
+        window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
+        return { success: true, message: `Memo '${memoName}' created in ${isLife ? 'Life Memos' : 'Routine Memos'}.` };
     }, [activeRoutine?.id]);
 
     useWebMCP({
-        name: 'create_plan',
-        description: 'Create a new plan in the Plans section.',
-        inputSchema: createPlanSchema,
-        execute: handleCreatePlan,
+        name: 'create_memo',
+        description: 'Create a new memo in the Memo tab.',
+        inputSchema: createMemoSchema,
+        execute: handleCreateMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
@@ -1630,7 +1642,9 @@ export function useWebMCPIntegration({
                 time: timeStr,
                 desc: inputs.desc !== undefined ? inputs.desc : h.desc,
                 color: inputs.color !== undefined ? inputs.color : h.color,
-                type: inputs.type || h.type
+                type: inputs.type || h.type,
+                // default (true) is stored as absent
+                carryOver: inputs.carryOver === undefined ? h.carryOver : (inputs.carryOver === false || inputs.carryOver === 'false' ? false : undefined)
             };
         };
 
@@ -1759,6 +1773,7 @@ export function useWebMCPIntegration({
         const currentRoutines = Array.isArray(routines) ? routines : [];
         const idx = currentRoutines.findIndex((r: any) => r.id === targetId);
         if (idx === -1) throw new Error(`Routine with ID '${targetId}' not found.`);
+        if (inputs.name && isReservedRoutineName(inputs.name)) throw new Error(`"${inputs.name}" is a memo word (life, public); pick another routine name.`);
 
         const updatedRoutine = {
             ...currentRoutines[idx],
@@ -1767,6 +1782,20 @@ export function useWebMCPIntegration({
             start: inputs.start !== undefined ? inputs.start : currentRoutines[idx].start,
             end: inputs.end !== undefined ? inputs.end : currentRoutines[idx].end
         };
+        const routineHabits = Array.isArray(updatedRoutine.habits) ? updatedRoutine.habits : [...(updatedRoutine.habits?.daily || []), ...(updatedRoutine.habits?.weekly || [])];
+        if (inputs.journalHabitId !== undefined) {
+            const hid = String(inputs.journalHabitId || '').trim();
+            if (hid && !routineHabits.some((h: any) => h.id === hid)) throw new Error(`Habit '${hid}' is not in routine '${updatedRoutine.name}'.`);
+            updatedRoutine.journalHabitId = hid || undefined;
+        }
+        if (inputs.gistCounterIds !== undefined) {
+            if (!Array.isArray(inputs.gistCounterIds)) throw new Error('gistCounterIds must be a list of counter ids.');
+            const known = new Set(loadCounters().map(c => c.id));
+            const ids = [...new Set(inputs.gistCounterIds.map(String))] as string[];
+            const unknown = ids.filter(id => !known.has(id));
+            if (unknown.length) throw new Error(`Unknown counter id(s): ${unknown.join(', ')}.`);
+            updatedRoutine.gistCounterIds = ids.length ? ids : undefined;
+        }
 
         const updated = [...currentRoutines];
         updated[idx] = updatedRoutine;
@@ -1776,7 +1805,9 @@ export function useWebMCPIntegration({
                 name: updatedRoutine.name,
                 desc: updatedRoutine.desc,
                 start: updatedRoutine.start,
-                end: updatedRoutine.end
+                end: updatedRoutine.end,
+                journalHabitId: updatedRoutine.journalHabitId,
+                gistCounterIds: updatedRoutine.gistCounterIds
             });
         }
 
@@ -1822,10 +1853,10 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
-    // 30. Edit Plan
-    const handleEditPlan = useCallback(async (inputs: any) => {
+    // 30. Edit Memo
+    const handleEditMemo = useCallback(async (inputs: any) => {
         const query = (inputs.name || '').toLowerCase().trim();
-        const planId = inputs.planId;
+        const memoId = inputs.memoId;
         const isLife = inputs.isLife;
 
         const tryUpdate = (storageKey: string, lifeFlag: boolean) => {
@@ -1833,7 +1864,7 @@ export function useWebMCPIntegration({
             try {
                 notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
             } catch {}
-            const idx = notes.findIndex((n: any) => n.id === planId || (query && n.name && n.name.toLowerCase().includes(query)));
+            const idx = notes.findIndex((n: any) => n.id === memoId || (query && n.name && n.name.toLowerCase().includes(query)));
             if (idx !== -1) {
                 const target = notes[idx];
                 const updatedTarget = {
@@ -1843,40 +1874,40 @@ export function useWebMCPIntegration({
                 };
                 notes[idx] = updatedTarget;
                 localStorage.setItem(storageKey, JSON.stringify(notes));
-                window.dispatchEvent(new CustomEvent('whatchadoin_plans_updated'));
-                return { success: true, message: `Plan '${updatedTarget.name}' updated in ${lifeFlag ? 'Life Plans' : 'Routine Plans'}.` };
+                window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
+                return { success: true, message: `Memo '${updatedTarget.name}' updated in ${lifeFlag ? 'Life Memos' : 'Routine Memos'}.` };
             }
             return null;
         };
 
         if (isLife === true) {
-            const res = tryUpdate('whatchadoin_life_plans', true);
+            const res = tryUpdate('whatchadoin_life_memos', true);
             if (res) return res;
         } else if (isLife === false) {
-            const res = tryUpdate(`whatchadoin_plans_${activeRoutine?.id}`, false);
+            const res = tryUpdate(`whatchadoin_memos_${activeRoutine?.id}`, false);
             if (res) return res;
         } else {
-            const resR = tryUpdate(`whatchadoin_plans_${activeRoutine?.id}`, false);
+            const resR = tryUpdate(`whatchadoin_memos_${activeRoutine?.id}`, false);
             if (resR) return resR;
-            const resL = tryUpdate('whatchadoin_life_plans', true);
+            const resL = tryUpdate('whatchadoin_life_memos', true);
             if (resL) return resL;
         }
 
-        throw new Error(`Plan '${planId || inputs.name}' not found.`);
+        throw new Error(`Memo '${memoId || inputs.name}' not found.`);
     }, [activeRoutine?.id]);
 
     useWebMCP({
-        name: 'edit_plan',
-        description: 'Edits the name or markdown content of an existing plan document.',
-        inputSchema: editPlanSchema,
-        execute: handleEditPlan,
+        name: 'edit_memo',
+        description: 'Edits the name or markdown content of an existing memo document.',
+        inputSchema: editMemoSchema,
+        execute: handleEditMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
-    // 31. Delete Plan
-    const handleDeletePlan = useCallback(async (inputs: any) => {
+    // 31. Delete Memo
+    const handleDeleteMemo = useCallback(async (inputs: any) => {
         const query = (inputs.name || '').toLowerCase().trim();
-        const planId = inputs.planId;
+        const memoId = inputs.memoId;
         const isLife = inputs.isLife;
 
         const tryDelete = (storageKey: string, lifeFlag: boolean) => {
@@ -1884,38 +1915,38 @@ export function useWebMCPIntegration({
             try {
                 notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
             } catch {}
-            const idx = notes.findIndex((n: any) => n.id === planId || (query && n.name && n.name.toLowerCase().includes(query)));
+            const idx = notes.findIndex((n: any) => n.id === memoId || (query && n.name && n.name.toLowerCase().includes(query)));
             if (idx !== -1) {
                 const deletedName = notes[idx].name;
                 notes.splice(idx, 1);
                 localStorage.setItem(storageKey, JSON.stringify(notes));
-                window.dispatchEvent(new CustomEvent('whatchadoin_plans_updated'));
-                return { success: true, message: `Plan '${deletedName}' deleted from ${lifeFlag ? 'Life Plans' : 'Routine Plans'}.` };
+                window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
+                return { success: true, message: `Memo '${deletedName}' deleted from ${lifeFlag ? 'Life Memos' : 'Routine Memos'}.` };
             }
             return null;
         };
 
         if (isLife === true) {
-            const res = tryDelete('whatchadoin_life_plans', true);
+            const res = tryDelete('whatchadoin_life_memos', true);
             if (res) return res;
         } else if (isLife === false) {
-            const res = tryDelete(`whatchadoin_plans_${activeRoutine?.id}`, false);
+            const res = tryDelete(`whatchadoin_memos_${activeRoutine?.id}`, false);
             if (res) return res;
         } else {
-            const resR = tryDelete(`whatchadoin_plans_${activeRoutine?.id}`, false);
+            const resR = tryDelete(`whatchadoin_memos_${activeRoutine?.id}`, false);
             if (resR) return resR;
-            const resL = tryDelete('whatchadoin_life_plans', true);
+            const resL = tryDelete('whatchadoin_life_memos', true);
             if (resL) return resL;
         }
 
-        throw new Error(`Plan '${planId || inputs.name}' not found.`);
+        throw new Error(`Memo '${memoId || inputs.name}' not found.`);
     }, [activeRoutine?.id]);
 
     useWebMCP({
-        name: 'delete_plan',
-        description: 'Deletes a plan document by ID or name.',
-        inputSchema: deletePlanSchema,
-        execute: handleDeletePlan,
+        name: 'delete_memo',
+        description: 'Deletes a memo document by ID or name.',
+        inputSchema: deleteMemoSchema,
+        execute: handleDeleteMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
@@ -2029,7 +2060,8 @@ export function useWebMCPIntegration({
                 unit: c.unit,
                 step: c.step,
                 color: c.color,
-                notes: c.notes
+                notes: c.notes,
+                ...(c.steps?.length ? { steps: parseCounterSteps(c.steps).map((s, i) => ({ ...s, done: counterStepProgress(c, c.todayCount || 0)?.perStep[i] ?? 0 })), stepOrder: c.stepOrder === 'any' ? 'any' : 'in order', nextStep: nextCounterStep(c, c.todayCount || 0) } : {})
             };
         });
         return {
@@ -2056,16 +2088,26 @@ export function useWebMCPIntegration({
 
         const target = counters.find(c => c.id === counterId || (query && c.name.toLowerCase().includes(query)));
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
+        let itemIndex: number | undefined;
+        if (inputs.item !== undefined && inputs.item !== '') {
+            if (!target.steps?.length) throw new Error(`Counter '${target.name}' has no items.`);
+            itemIndex = findStepIndex(target.steps, inputs.item);
+            if (itemIndex === -1) throw new Error(`Item '${inputs.item}' not found in '${target.name}'.`);
+            if (target.stepOrder !== 'any') throw new Error(`'${target.name}' counts its items in order; leave out item.`);
+        }
 
-        const updated = recordCounterDelta(counters, target.id, delta, inputs.why);
+        const updated = recordCounterDelta(counters, target.id, delta, inputs.why, itemIndex);
         const updatedTarget = updated.find(c => c.id === target.id);
+        const next = updatedTarget?.steps?.length ? nextCounterStep(updatedTarget, updatedTarget.todayCount || 0) : undefined;
+        const stepNote = next === undefined ? '' : next ? ` Now: ${next}.` : ' All items done.';
 
         return {
             success: true,
             counterName: target.name,
             delta,
             todayCount: updatedTarget?.todayCount,
-            message: `Counter '${target.name}' updated by ${delta > 0 ? `+${delta}` : delta} (today: ${updatedTarget?.todayCount} ${target.unit || 'reps'}).`
+            ...(next !== undefined ? { nextStep: next } : {}),
+            message: `Counter '${target.name}' updated by ${delta > 0 ? `+${delta}` : delta} (today: ${updatedTarget?.todayCount} ${target.unit || 'reps'}).${stepNote}`
         };
     }, []);
 
@@ -2086,13 +2128,17 @@ export function useWebMCPIntegration({
         const target = counters.find(c => c.id === counterId || (query && c.name.toLowerCase().includes(query)));
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
 
+        if (inputs.clearBacklog) {
+            saveCounters(counters.map(c => c.id === target.id ? clearCounterBacklog(c, getTodayDateStr()) : c));
+            return { success: true, message: `Cleared the carried-over amount for counter '${target.name}'.` };
+        }
         resetCounterDay(counters, target.id);
         return { success: true, message: `Reset today's count for counter '${target.name}'.` };
     }, []);
 
     useWebMCP({
         name: 'reset_counter',
-        description: "Resets today's count for a counter to zero.",
+        description: "Resets today's count for a counter to zero, or with clearBacklog clears only its carried-over amount.",
         inputSchema: resetCounterSchema,
         execute: handleResetCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
@@ -2102,13 +2148,15 @@ export function useWebMCPIntegration({
     const handleAddCounter = useCallback(async (inputs: any) => {
         if (!inputs.name) throw new Error("Invalid parameters: name is required.");
         const counters = loadCounters();
+        const steps = parseCounterSteps(inputs.steps);
         const newCounter: CounterItem = {
             id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name: inputs.name.trim(),
             cadence: (inputs.cadence || 'daily') as CounterCadence,
-            targetCount: Number(inputs.targetCount) || 100,
+            targetCount: counterStepsTotal(steps) || Number(inputs.targetCount) || 100,
             unit: inputs.unit || 'reps',
             step: Number(inputs.step) || 1,
+            ...(steps.length ? { steps, ...(/^any/i.test(String(inputs.stepOrder ?? '')) ? { stepOrder: 'any' as const } : {}) } : {}),
             quickSteps: [1, 5, 10, 25],
             color: inputs.color || '#00F5D4',
             notes: inputs.notes || '',
@@ -2130,6 +2178,55 @@ export function useWebMCPIntegration({
         description: 'Creates a new counter (daily, weekly, or total) with target and step.',
         inputSchema: addCounterSchema,
         execute: handleAddCounter,
+        annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
+    });
+
+    // 38b. Edit Counter (settings and named steps)
+    const handleEditCounter = useCallback(async (inputs: any) => {
+        let counters = loadCounters();
+        const query = (inputs.name || '').toLowerCase().trim();
+        const target = counters.find(c => c.id === inputs.counterId) || counters.find(c => query && c.name.toLowerCase() === query) || counters.find(c => query && c.name.toLowerCase().includes(query));
+        if (!target) throw new Error(`Counter '${inputs.counterId || inputs.name}' not found.`);
+        const today = getTodayDateStr();
+        const c: CounterItem = { ...target };
+        const changed: string[] = [];
+        let newTarget: number | null = null;
+        const newName = typeof inputs.newName === 'string' ? inputs.newName.trim() : '';
+        if (newName && newName !== c.name) { c.name = newName; changed.push('name'); }
+        if (['daily', 'weekly', 'total'].includes(inputs.cadence) && inputs.cadence !== c.cadence) { c.cadence = inputs.cadence; changed.push('cadence'); }
+        if (typeof inputs.unit === 'string' && inputs.unit.trim()) { c.unit = inputs.unit.trim(); changed.push('unit'); }
+        if (typeof inputs.color === 'string' && inputs.color.trim()) { c.color = inputs.color.trim(); changed.push('color'); }
+        if (typeof inputs.notes === 'string') { c.notes = inputs.notes.trim() || undefined; changed.push('notes'); }
+        if (typeof inputs.isNegative === 'boolean') { c.isNegative = inputs.isNegative; changed.push('isNegative'); }
+        const orderGiven = inputs.stepOrder !== undefined && inputs.stepOrder !== '';
+        if (inputs.steps !== undefined || orderGiven) {
+            Object.assign(c, rolloverCounterIfNeeded(c, today));
+            const nextOrder = orderGiven ? (/^any/i.test(String(inputs.stepOrder)) ? 'any' as const : undefined) : c.stepOrder;
+            const rebased = rebaseSteps(c, inputs.steps !== undefined ? inputs.steps : c.steps, nextOrder);
+            if (rebased.steps.length) {
+                c.steps = rebased.steps; c.todayCount = rebased.todayCount; newTarget = counterStepsTotal(rebased.steps);
+                if (nextOrder === 'any') c.stepOrder = 'any'; else delete c.stepOrder;
+            } else { delete c.steps; delete c.stepOrder; }
+            changed.push(inputs.steps !== undefined ? 'steps' : 'stepOrder');
+        }
+        if (Number(inputs.step) > 0) { c.step = Number(inputs.step); changed.push('step'); }
+        if (!c.steps?.length) {
+            if (Number(inputs.targetCount) > 0) { newTarget = Number(inputs.targetCount); changed.push('targetCount'); }
+        }
+        if (changed.length === 0) return { success: true, message: `Nothing to change on counter '${c.name}'.` };
+        counters = counters.map(x => x.id === c.id ? c : x);
+        saveCounters(counters);
+        if (newTarget !== null && newTarget !== getTargetForDate(c, today)) {
+            counters = updateCounterTarget(counters, c.id, newTarget, 'from_today', today);
+        }
+        return { success: true, changed, counter: counters.find(x => x.id === c.id), message: `Edited counter '${c.name}' (${changed.join(', ')}).` };
+    }, []);
+
+    useWebMCP({
+        name: 'edit_counter',
+        description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, items (steps) and how they are counted (stepOrder).",
+        inputSchema: editCounterSchema,
+        execute: handleEditCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
@@ -2842,6 +2939,66 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
 
+    // Daily Gist (design log section 33): same data as the gist screen and the MCP tool
+    const handleReadDailyGist = useCallback(async (inputs: any = {}) => {
+        const date = inputs.date || getTodayDateStr();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
+        if (!activeRoutine) throw new Error('No active routine found.');
+        const st = storageManager.getState();
+        const counters = loadCounters();
+        const gist = buildDailyGist({ routine: activeRoutine, memos: st.plans.byRoutine[activeRoutine.id] || [], tasks: st.tasks.quick, milestones: st.milestones, milestonesDone: st.milestonesDone, coins: st.coins, counters }, date);
+        const dispatch = loadDispatchData();
+        const slots = (dispatch.personas || []).flatMap(p => (p.platforms || []).flatMap(pl =>
+            getResolvedPlatformSlots(dispatch, date, pl).map(sl => ({ id: sl.id, title: sl.title, platform: pl.label || pl.id, completed: sl.completed }))));
+        const { counterIds, ...rest } = gist;
+        return {
+            ...rest,
+            counters: counterIds.map(id => {
+                const c = counters.find(x => x.id === id)!;
+                return { id: c.id, name: c.name, cadence: c.cadence, unit: c.unit, today: c.todayCount || 0, target: getTargetForDate(c, date), carried: c.backlog || 0, quickSteps: c.quickSteps || [1, 5, 10] };
+            }),
+            dispatch: slots
+        };
+    }, [activeRoutine]);
+
+    useWebMCP({
+        name: 'read_daily_gist',
+        description: getToolDescription('read_daily_gist'),
+        inputSchema: getToolSchema('read_daily_gist'),
+        execute: handleReadDailyGist,
+        annotations: {readOnlyHint: true, untrustedContentHint: true, consequentialHint: false}
+    });
+
+    const handleCloseDay = useCallback(async (inputs: any = {}) => {
+        const date = inputs.date || getTodayDateStr();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
+        if (!activeRoutine) throw new Error('No active routine found.');
+        const hasJournal = ['did', 'win', 'lesson'].some(k => typeof inputs[k] === 'string' && inputs[k].trim());
+        let routine = activeRoutine;
+        let journalFields = {};
+        if (hasJournal) {
+            const memos = storageManager.getMemos(activeRoutine.id).routineMemos;
+            const prev = readJournal(memos, activeRoutine, date);
+            const pick = (k: 'did' | 'win' | 'lesson') => (typeof inputs[k] === 'string' ? inputs[k] : prev?.[k] || '');
+            const saved = saveJournal(routine, memos, date, { did: pick('did'), win: pick('win'), lesson: pick('lesson') });
+            storageManager.updateMemos(activeRoutine.id, saved.memos);
+            journalFields = saved.routine;
+            routine = { ...routine, ...saved.routine };
+        }
+        const { score } = buildDailyGist({ routine, counters: loadCounters() }, date);
+        const updates = { ...closeDay(routine, date, score), ...journalFields };
+        updateActiveRoutine(updates);
+        return { success: true, date, score, journalSaved: hasJournal, message: `Closed ${date}: ${score.done} / ${score.total} habits.${hasJournal ? ' Journal saved.' : ''}` };
+    }, [activeRoutine, updateActiveRoutine]);
+
+    useWebMCP({
+        name: 'close_day',
+        description: getToolDescription('close_day'),
+        inputSchema: getToolSchema('close_day'),
+        execute: handleCloseDay,
+        annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
+    });
+
     // Universal Tool Executor (Used by in-app AI agent via BroadcastChannel and external callers)
     const executeTool = useCallback(async (tool: string, args: any = {}) => {
         switch (tool) {
@@ -2936,16 +3093,16 @@ export function useWebMCPIntegration({
                 return await handleDeleteQuickTask(args);
             case 'clear_completed_tasks':
                 return await handleClearCompletedTasks();
-            case 'create_plan':
-                return await handleCreatePlan(args);
-            case 'read_plans':
-                return await handleReadPlans();
-            case 'edit_plan':
-            case 'update_plan':
-                return await handleEditPlan(args);
-            case 'delete_plan':
-            case 'remove_plan':
-                return await handleDeletePlan(args);
+            case 'create_memo':
+                return await handleCreateMemo(args);
+            case 'read_memos':
+                return await handleReadMemos();
+            case 'edit_memo':
+            case 'update_memo':
+                return await handleEditMemo(args);
+            case 'delete_memo':
+            case 'remove_memo':
+                return await handleDeleteMemo(args);
             case 'read_app_state':
                 return await handleReadState();
             case 'read_schedule':
@@ -2977,6 +3134,10 @@ export function useWebMCPIntegration({
             case 'add_counter':
             case 'create_counter':
                 return await handleAddCounter(args);
+            case 'edit_counter':
+            case 'rename_counter':
+            case 'update_counter_settings':
+                return await handleEditCounter(args);
             case 'delete_counter':
             case 'remove_counter':
                 return await handleDeleteCounter(args);
@@ -3015,6 +3176,10 @@ export function useWebMCPIntegration({
                 return await handleAutoFillHabit(args);
             case 'log_partial_progress':
                 return await handleLogPartialProgress(args);
+            case 'read_daily_gist':
+                return await handleReadDailyGist(args);
+            case 'close_day':
+                return await handleCloseDay(args);
             default:
                 throw new Error(`Unknown tool: ${tool}`);
         }
@@ -3046,10 +3211,10 @@ export function useWebMCPIntegration({
         handleToggleQuickTask,
         handleDeleteQuickTask,
         handleClearCompletedTasks,
-        handleCreatePlan,
-        handleReadPlans,
-        handleEditPlan,
-        handleDeletePlan,
+        handleCreateMemo,
+        handleReadMemos,
+        handleEditMemo,
+        handleDeleteMemo,
         handleReadState,
         handleReadSchedule,
         handleReadCoins,
@@ -3063,6 +3228,7 @@ export function useWebMCPIntegration({
         handleUpdateCounter,
         handleResetCounter,
         handleAddCounter,
+        handleEditCounter,
         handleDeleteCounter,
         handleReadMilestones,
         handleSetMilestone,
@@ -3078,7 +3244,9 @@ export function useWebMCPIntegration({
         handleSetCurrency,
         handleReadLagging,
         handleAutoFillHabit,
-        handleLogPartialProgress
+        handleLogPartialProgress,
+        handleReadDailyGist,
+        handleCloseDay
     ]);
 
     return {
@@ -3112,10 +3280,10 @@ export function useWebMCPIntegration({
         handleToggleQuickTask,
         handleDeleteQuickTask,
         handleClearCompletedTasks,
-        handleCreatePlan,
-        handleReadPlans,
-        handleEditPlan,
-        handleDeletePlan,
+        handleCreateMemo,
+        handleReadMemos,
+        handleEditMemo,
+        handleDeleteMemo,
         handleReadCoins,
         handleAddCoinsEntry,
         handleDeleteCoinsEntry,
@@ -3127,6 +3295,7 @@ export function useWebMCPIntegration({
         handleUpdateCounter,
         handleResetCounter,
         handleAddCounter,
+        handleEditCounter,
         handleDeleteCounter,
         handleReadMilestones,
         handleSetMilestone,
@@ -3142,6 +3311,8 @@ export function useWebMCPIntegration({
         handleSetCurrency,
         handleReadLagging,
         handleAutoFillHabit,
-        handleLogPartialProgress
+        handleLogPartialProgress,
+        handleReadDailyGist,
+        handleCloseDay
     };
 }
