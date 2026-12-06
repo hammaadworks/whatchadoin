@@ -3,7 +3,7 @@ import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {DayMapping, Habit, Routine, RoutineGoal} from '../types/routine';
 import type {LifeGoal, MoneyGoal} from '../types/goals';
 import type {CalendarSubTab} from '../types/ui';
-import {habitMatchesTemplate} from '../utils';
+import {dueOn} from '../utils/dailyGist';
 
 interface CalendarPaneProps {
     isPublicView?: boolean;
@@ -111,11 +111,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         const p2 = parts[2] || '1';
         const dateObj = new Date(parseInt(p0, 10), parseInt(p1, 10) - 1, parseInt(p2, 10));
         if (isNaN(dateObj.getTime())) return [];
-        const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
-        const defaultTemplateId = activeRoutine?.activeTemplateId || (templates && templates[0]?.id);
-        const templateId = (dayMapping && dayName && (dayMapping as any)[dayName]) || defaultTemplateId;
-
-        return visibleHabits.filter((h: any) => habitMatchesTemplate(h, templateId, defaultTemplateId));
+        const routine = {...activeRoutine, templates: templates || activeRoutine.templates, dayMapping: (dayMapping as DayMapping) || activeRoutine.dayMapping};
+        return visibleHabits.filter((h: Habit) => dueOn(h, routine, dateStr));
     };
 
     const isDateComplete = (dateStr: string) => {

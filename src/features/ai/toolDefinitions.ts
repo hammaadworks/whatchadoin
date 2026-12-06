@@ -124,6 +124,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
+                    templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     name: { type: "string", description: "The name of the habit" },
                     desc: { type: "string", description: "Optional description of the habit" },
                     color: { type: "string", description: "Optional hex color code (e.g. #3498db). If omitted and linked to a goal, inherits goal color." },
@@ -487,6 +489,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
+                    templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     habitId: { type: "string", description: "ID of the habit to edit" },
                     name: { type: "string", description: "Current name of the habit" },
                     newName: { type: "string", description: "New name for the habit" },

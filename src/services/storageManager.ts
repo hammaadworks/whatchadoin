@@ -47,6 +47,9 @@ class StorageManager {
     private localApiTimer: ReturnType<typeof setTimeout> | null = null;
     private isInitialized = false;
     private liveRefreshStarted = false;
+    private resolveFileReady: () => void = () => {};
+    /** Settles once the first read of the state file is done (or at once without a file bridge): state is then the file's, not a stale cache. */
+    public readonly fileReady: Promise<void> = new Promise((resolve) => { this.resolveFileReady = resolve; });
     /** Revision of the file as last read from or written to it (null = never synced with the file). */
     private baseRevision: number | null = null;
 
@@ -99,8 +102,10 @@ class StorageManager {
         if (this.hasFileBridge()) {
             this.syncFromLocalDiskIfNewer().catch(err => {
                 console.debug('[StorageManager] File bridge sync check:', err?.message);
-            });
+            }).finally(() => this.resolveFileReady());
             this.startLiveRefresh();
+        } else {
+            this.resolveFileReady();
         }
 
         return this.state;

@@ -6,7 +6,8 @@ import BaseModal from './BaseModal';
 import MyDayMaker from './MyDayMaker';
 import type {TemplateBlock} from '../types/routine';
 
-import {getGoalColor, parseDuration} from '../utils';
+import {bundleSubBlocks, getGoalColor, parseDuration} from '../utils';
+import {storageManager} from '../services/storageManager';
 
 const cleanBlockName = (name?: string) => (name || '').replace(/^\[(.*)\]$/, '$1').trim() || 'Untitled';
 
@@ -626,6 +627,20 @@ export default function MyDay({
     })();
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+    // Open on today's template (and switch again when the date rolls over). Picking another template is a
+    // preview: it holds until the next open or the next day, so a past preview never hides today's plan.
+    // Waits for the first file read, or the file's older choice would overwrite the snap.
+    const todaysTemplateId = dayMapping?.[todayName];
+    const snappedDay = useRef<string | null>(null);
+    const [fileReady, setFileReady] = useState(false);
+    useEffect(() => { let live = true; storageManager.fileReady.then(() => { if (live) setFileReady(true); }); return () => { live = false; }; }, []);
+    useEffect(() => {
+        if (!fileReady || !todaysTemplateId || snappedDay.current === todayName) return;
+        snappedDay.current = todayName;
+        if (todaysTemplateId !== activeTemplateId && templates.some((t: Template) => t.id === todaysTemplateId)) setActiveTemplateId(todaysTemplateId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only on open and on a new day, never on a manual preview
+    }, [fileReady, todayName, todaysTemplateId]);
+
     const createAndSetTemplate = (newTemplate: Template) => {
         const newId = newTemplate.id;
         const updates: any = {};
@@ -884,22 +899,7 @@ export default function MyDay({
                     if (rawPayload) {
                         try {
                             const bundleData = JSON.parse(rawPayload);
-                            let offset = 0;
-                            const subBlocks = (bundleData.items || []).map((item: any) => {
-                                const dur = Number(item.duration) || 0;
-                                const sub = {
-                                    id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                                    habitId: item.habitId,
-                                    name: item.name,
-                                    duration: dur,
-                                    color: item.color,
-                                    startTimeOffset: offset,
-                                    isPublic: item.isPublic
-                                };
-                                offset += dur;
-                                return sub;
-                            });
-                            const totalDuration = offset;
+                            const {subBlocks, duration: totalDuration} = bundleSubBlocks(bundleData);
                             const isPublicBlock = e.dataTransfer.getData('isPublic') === 'true';
 
                             newBlocks.push({
@@ -1568,21 +1568,7 @@ export default function MyDay({
                                         if (t.id === activeTemplateId) {
                                             let newBlocks = [...t.blocks];
                                             const startMinutes = calculateNextStartTime(newBlocks);
-                                            let offset = 0;
-                                            const subBlocks = (bundle.items || []).map((item: any) => {
-                                                const dur = Number(item.duration) || 0;
-                                                const sub = {
-                                                    id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                                                    habitId: item.habitId,
-                                                    name: item.name,
-                                                    duration: dur,
-                                                    color: item.color,
-                                                    startTimeOffset: offset,
-                                                    isPublic: item.isPublic
-                                                };
-                                                offset += dur;
-                                                return sub;
-                                            });
+                                            const {subBlocks} = bundleSubBlocks(bundle);
 
                                             newBlocks.push({
                                                 id: Date.now().toString(),

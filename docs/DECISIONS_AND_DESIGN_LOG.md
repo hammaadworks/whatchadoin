@@ -309,3 +309,10 @@ Tested live in Obsidian (remote debugging, desktop + 390×844 phone emulation, b
 - Theme: in Obsidian, "System" follows Obsidian's light/dark (plugin sends it on load and on css-change), not the OS.
 - Lists (goals, habits) scroll clear of the + button on phones.
 Open (polish, his call): whole-rupee amounts show ".00"; start/end time pills differ in size on long blocks; some habit durations show without a unit ("15"); timelog note placeholder clipped.
+
+## 37. 2026-12-06: Templates and habit bundles made coherent (his catch: "I can see Saum (Mon+Thu) when I choose Sunday")
+- **D55 One scheduling rule** (`habitOnTemplate` / `dueOn` in `utils/dailyGist.ts`): a habit's chosen templates win; else its weekdays (targetDays, the days whose template schedules it, day words in the name) mapped to templates; else every day. The habit list, calendar and Daily Gist all use it (before, the list/calendar read only `templateIds` while the Gist guessed from names, so they disagreed). Removed the dead `getScheduledGoalsForDate` and the old `habitMatchesTemplate`.
+- **Data**: the 11 day-specific weekly habits were never linked to their day templates; now linked (Saum → Mon + Thu, etc.). List and Gist agree on all 7 days.
+- **D56 My Day opens on today's template** and switches when the date rolls over (after the first file read, so the file's older choice cannot win). Picking another template is a preview until the next open or day.
+- **D57 Bundles stay true**: bundle blocks on templates hold copies of the items, so editing a bundle now refreshes its blocks (same start), deleting one turns its blocks into plain habit blocks, and renaming/resizing a habit updates its bundle items and blocks. One builder (`bundleSubBlocks`) replaces two copies.
+- **MCP**: `add_habit` / `edit_habit` take `days` (weekday names) or `templateIds`; habit time is always stored with a unit (a bare "15" read as nothing). Checks: `verify-mcp.ts` section 10.

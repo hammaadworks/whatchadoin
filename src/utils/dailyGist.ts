@@ -129,12 +129,42 @@ export const templateFor = (routine: Routine, date: string) => templateForDay(ro
 /** A template block stands for a habit when it is linked by id or carries the habit's name. */
 const blockIsHabit = (b: { routineGoalId?: string; name: string }, h: Habit) => String(b.routineGoalId) === h.id || normName(b.name) === normName(h.name);
 
+/** No weekday: a habit whose chosen templates are not used on any day. */
+const NEVER = [-1];
+
+/** The templates a habit is limited to, or null when it is not limited ('all', none, or only templates that no longer exist). */
+function explicitTemplateIds(h: Habit, routine: Routine): string[] | null {
+    const raw = Array.isArray(h.templateIds) && h.templateIds.length ? h.templateIds : (typeof h.templateId === 'string' && h.templateId ? [h.templateId] : []);
+    if (!raw.length || raw.includes('all')) return null;
+    const existing = new Set((routine.templates || []).map(t => t.id));
+    const ids = raw.filter(id => existing.has(id));
+    return ids.length ? ids : null;
+}
+
+/**
+ * The one rule for "is this habit planned for this template?" (habit list, calendar, Daily Gist all agree):
+ * its chosen templates if it has any; else the weekdays it is planned for (targetDays, the days whose template
+ * schedules it, day words in its name) mapped to their templates; else every template.
+ */
+export function habitOnTemplate(h: Habit, routine: Routine, templateId: string | null | undefined): boolean {
+    if (!templateId) return true;
+    const ids = explicitTemplateIds(h, routine);
+    if (ids) return ids.includes(templateId);
+    const days = habitDays(h, routine);
+    return days.length === 0 || days.some(d => templateForDay(routine, d)?.id === templateId);
+}
+
 /**
  * Planned weekdays (0 = Sunday); empty = every day. Daily habits: targetDays only.
  * Weekly habits: targetDays, else the weekdays whose template schedules the habit, else day words in the name or
  * description ("Saum Mon+Thu", "Sunday, in the Weekly Slot").
  */
 export function habitDays(h: Habit, routine: Routine): number[] {
+    const ids = explicitTemplateIds(h, routine);
+    if (ids) {
+        const days = [0, 1, 2, 3, 4, 5, 6].filter(d => { const t = templateForDay(routine, d); return !!t && ids.includes(t.id); });
+        return days.length === 7 ? [] : days.length ? days : NEVER;
+    }
     if (Array.isArray(h.targetDays) && h.targetDays.length > 0) return h.targetDays;
     if (!isWeeklyHabit(h)) return [];
     const scheduled = [0, 1, 2, 3, 4, 5, 6].filter(d => getEffectiveHabitBlocks(templateForDay(routine, d)?.blocks || []).some(b => blockIsHabit(b, h)));
@@ -146,7 +176,8 @@ export function habitDays(h: Habit, routine: Routine): number[] {
     return [];
 }
 
-const dueOn = (h: Habit, routine: Routine, date: string) => {
+/** The one rule for "is this habit planned on this date?" (see habitOnTemplate). */
+export const dueOn = (h: Habit, routine: Routine, date: string) => {
     const days = habitDays(h, routine);
     return days.length === 0 || days.includes(weekdayOf(date));
 };

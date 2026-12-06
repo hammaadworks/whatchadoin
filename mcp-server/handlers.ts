@@ -581,6 +581,33 @@ function hasAnyLinkInput(inputs: any): boolean {
 }
 
 // 13. Add Habit (mirrors the app: dual-writes duration/time, goal links in routineGoalId + *GoalIds, colour inherited from first linked goal)
+/**
+ * Which day templates a habit belongs to (the habit list, calendar and Daily Gist all follow it).
+ * `days`: weekday names ('Monday', 'mon') or 'all'; mapped through the routine's dayMapping.
+ * `templateIds`: template ids or names, or 'all'. Unknown names are refused instead of silently ignored.
+ */
+function habitTemplateLinks(routine: any, inputs: any): { templateIds?: string[] } {
+    const toList = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(/[,+]/)).map((x) => String(x).trim()).filter(Boolean);
+    if (inputs.days === undefined && inputs.templateIds === undefined) return {};
+    const templates: any[] = routine.templates || [];
+    const ids = new Set<string>();
+    for (const t of toList(inputs.templateIds)) {
+        if (t.toLowerCase() === 'all') return { templateIds: ['all'] };
+        const hit = templates.find((x) => x.id === t || String(x.name).toLowerCase() === t.toLowerCase());
+        if (!hit) throw new Error(`Template '${t}' not found.`);
+        ids.add(hit.id);
+    }
+    const mapping = routine.dayMapping || {};
+    for (const d of toList(inputs.days)) {
+        if (d.toLowerCase() === 'all') return { templateIds: ['all'] };
+        const day = DAYS_OF_WEEK.find((x: string) => x.toLowerCase().startsWith(d.toLowerCase().slice(0, 3)));
+        if (!day) throw new Error(`'${d}' is not a weekday.`);
+        if (!mapping[day]) throw new Error(`${day} has no template in this routine; map one first.`);
+        ids.add(mapping[day]);
+    }
+    return { templateIds: ids.size ? [...ids] : ['all'] };
+}
+
 handlers['add_habit'] = async (inputs: any) => {
     const name = pickName(inputs);
     if (!name) throw new Error("Habit name is required.");
@@ -601,7 +628,8 @@ handlers['add_habit'] = async (inputs: any) => {
         name,
         desc: inputs.desc || '',
         duration: durMinutes,
-        time: inputs.time || (inputs.duration ? String(inputs.duration) : `${durMinutes}m`),
+        time: `${durMinutes}m`, // always with a unit (a bare '15' read as nothing in the app)
+        ...habitTemplateLinks(active, inputs),
         type: inputs.type === 'weekly' ? 'weekly' : 'daily',
         color,
         routineGoalId: links.routineGoalIds[0] || null,
@@ -634,10 +662,11 @@ handlers['edit_habit'] = async (inputs: any) => {
     if (inputs.duration !== undefined || inputs.time !== undefined) {
         const dur = parseDuration(inputs.duration ?? inputs.time);
         habit.duration = dur;
-        habit.time = inputs.time || `${dur}m`;
+        habit.time = `${dur}m`;
     }
     if (inputs.color) habit.color = inputs.color;
     if (inputs.type) habit.type = inputs.type;
+    if (inputs.days !== undefined || inputs.templateIds !== undefined) Object.assign(habit, habitTemplateLinks(active, inputs));
     if (inputs.isPublic !== undefined) habit.isPublic = Boolean(inputs.isPublic);
     if (inputs.carryOver !== undefined) {
         if (inputs.carryOver === false || inputs.carryOver === 'false') habit.carryOver = false;

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type {Habit, QuickTask, Routine, RoutineGoal, TemplateBlock} from './types/routine';
+import type {Habit, HabitBundle, QuickTask, Routine, RoutineGoal, Template, TemplateBlock, TemplateSubBlock} from './types/routine';
 import type {LifeGoal, MoneyGoal, WalletGoal} from './types/goals';
 import type {MemosState} from './types/schema';
 
@@ -46,48 +46,6 @@ export function parseDuration(val: string | number | null | undefined): number {
     return parseInt(str, 10) || 0;
 }
 
-
-export function habitMatchesTemplate(
-    habit: { templateId?: string; templateIds?: string[] } | null | undefined,
-    currentTemplateId: string | null | undefined,
-    defaultTemplateId?: string | null | undefined,
-    existingTemplateIds?: string[]
-): boolean {
-    if (!habit) return false;
-    const ids: string[] = Array.isArray(habit.templateIds) && habit.templateIds.length > 0
-        ? habit.templateIds
-        : (habit.templateId ? [habit.templateId] : []);
-
-    if (ids.length === 0 || ids.includes('all')) return true;
-
-    // Defensive check: if none of the habit's templateIds exist among existing templates, fallback to visible (treat as 'all')
-    if (existingTemplateIds && existingTemplateIds.length > 0) {
-        const hasAnyExistingTemplate = ids.some(id => existingTemplateIds.includes(id));
-        if (!hasAnyExistingTemplate) return true;
-    }
-
-    if (currentTemplateId) return ids.includes(currentTemplateId);
-    if (defaultTemplateId) return ids.includes(defaultTemplateId);
-    return true;
-}
-
-export function getScheduledGoalsForDate(dateStr: string, habits: Habit[], dayMapping: Record<string, string> | null | undefined, templates: Routine['templates'] | null | undefined): Habit[] {
-    if (!habits || habits.length === 0) return [];
-    if (!dateStr) return habits;
-
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return [];
-    const part0 = parts[0] || '0';
-    const part1 = parts[1] || '1';
-    const part2 = parts[2] || '1';
-    const dateObj = new Date(parseInt(part0, 10), parseInt(part1, 10) - 1, parseInt(part2, 10));
-    if (isNaN(dateObj.getTime())) return [];
-    const dayName = dateObj.toLocaleDateString('en-US', {weekday: 'long'});
-    const defaultTemplateId = templates && templates[0]?.id;
-    const templateId = (dayMapping && dayName && dayMapping[dayName]) || defaultTemplateId;
-
-    return habits.filter((h: any) => habitMatchesTemplate(h, templateId, defaultTemplateId));
-}
 
 export function getAllGoalsForMention(routineGoals: RoutineGoal[] | null | undefined, habits: Habit[] | null | undefined, lifeGoals: LifeGoal[] | null | undefined, mentionQuery: string | null | undefined, moneyGoals?: MoneyGoal[] | null | undefined, tasks?: QuickTask[] | null | undefined): {
     allGoals: Array<Record<string, unknown> & { name: string; type: string }>;
@@ -622,6 +580,49 @@ export interface EffectiveHabitBlock {
     bundleName?: string;
     isPublic?: boolean;
     isBundleChild?: boolean;
+}
+
+/** A bundle laid out back to back: its sub-blocks (offsets from the block start) and total minutes. One builder for every place that places a bundle. */
+export function bundleSubBlocks(bundle: HabitBundle): { subBlocks: TemplateSubBlock[]; duration: number } {
+    let offset = 0;
+    const subBlocks = (bundle.items || []).map((item) => {
+        const dur = Number(item.duration) || 0;
+        const sub: TemplateSubBlock = {
+            id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            habitId: item.habitId,
+            name: item.name,
+            duration: dur,
+            color: item.color,
+            startTimeOffset: offset,
+            isPublic: item.isPublic
+        };
+        offset += dur;
+        return sub;
+    });
+    return { subBlocks, duration: offset };
+}
+
+/**
+ * Keeps templates true to their bundles (bundle blocks hold a copy of the items).
+ * Edited bundle: its blocks get the new items, name and length, at the same start time.
+ * Deleted bundle (`bundle` null): its blocks become plain habit blocks, so the day keeps its plan.
+ */
+export function syncBundleBlocks(templates: Template[], bundleId: string, bundle: HabitBundle | null): Template[] {
+    return templates.map((t) => {
+        if (!(t.blocks || []).some((b) => b.isBundle && b.bundleId === bundleId)) return t;
+        const blocks = (t.blocks || []).flatMap((b): TemplateBlock[] => {
+            if (!(b.isBundle && b.bundleId === bundleId)) return [b];
+            if (bundle) {
+                const { subBlocks, duration } = bundleSubBlocks(bundle);
+                return subBlocks.length ? [{ ...b, name: bundle.name, color: bundle.color || b.color, duration, subBlocks }] : [];
+            }
+            return (b.subBlocks || []).map((sub) => ({
+                id: `${b.id}-${sub.id}`, name: sub.name, startTime: b.startTime + (sub.startTimeOffset || 0),
+                duration: sub.duration, color: sub.color || b.color, routineGoalId: sub.habitId, isPublic: sub.isPublic ?? b.isPublic
+            }));
+        });
+        return { ...t, blocks };
+    });
 }
 
 export function getEffectiveHabitBlocks(blocks: TemplateBlock[]): EffectiveHabitBlock[] {

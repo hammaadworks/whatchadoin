@@ -306,6 +306,30 @@ await call('edit_routine', { gistCounterIds: [] });
 assert.equal(r1().gistCounterIds, undefined, 'an empty list goes back to the daily counters');
 ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, close_day');
 
+// 10. Habits belong to day templates (one rule for list, calendar, gist); bundles stay in sync with templates
+{
+    const { habitOnTemplate } = await import('../src/utils/dailyGist.ts');
+    const { syncBundleBlocks } = await import('../src/utils.ts');
+    const mapping = disk().routines[0].dayMapping;
+    const r = await call('edit_habit', { habitId: 'h1', days: ['Monday'] });
+    assert.deepEqual(r.habit.templateIds, [mapping.Monday], 'days map to the day template');
+    const routine = disk().routines[0];
+    const other = routine.templates.map((t: any) => t.id).find((id: string) => id !== mapping.Monday);
+    assert.equal(habitOnTemplate(r.habit, routine, mapping.Monday), true);
+    assert.equal(habitOnTemplate(r.habit, routine, other), false, 'not shown on other templates');
+    await assert.rejects(() => call('edit_habit', { habitId: 'h1', days: ['Funday'] }), /not a weekday/);
+    assert.deepEqual((await call('edit_habit', { habitId: 'h1', days: ['all'] })).habit.templateIds, ['all']);
+    assert.equal((await call('edit_habit', { habitId: 'h1', time: '15' })).habit.time, '15m', 'durations keep a unit');
+    const tpl = [{ id: 'tx', name: 'T', blocks: [{ id: 'b', name: 'Stack', startTime: 300, duration: 10, isBundle: true, bundleId: 'bun1',
+        subBlocks: [{ id: 's1', habitId: 'h1', name: 'Pushups', duration: 10, startTimeOffset: 0 }] }] }];
+    const edited = syncBundleBlocks(tpl as any, 'bun1', { id: 'bun1', name: 'Stack+', items: [
+        { id: 'i1', habitId: 'h1', name: 'Pushups', duration: 10 }, { id: 'i2', habitId: 'h2', name: 'Read Quran', duration: 20 }] });
+    assert.equal(edited[0]!.blocks[0]!.duration, 30); assert.equal(edited[0]!.blocks[0]!.subBlocks!.length, 2); assert.equal(edited[0]!.blocks[0]!.startTime, 300);
+    const removed = syncBundleBlocks(edited, 'bun1', null);
+    assert.deepEqual(removed[0]!.blocks.map((b: any) => [b.name, b.startTime, !!b.isBundle]), [['Pushups', 300, false], ['Read Quran', 310, false]]);
+    ok('10 habit days → templates; habitOnTemplate agrees; bad weekday refused; units kept; bundle edit/delete keeps templates true');
+}
+
 // 9. Goal ↔ note links and the vault data path (one source of truth for both)
 {
     const g = (await call('add_life_goal', { name: 'Linked Goal', noteLink: 'wiki/goals/Linked.md' })).goal;

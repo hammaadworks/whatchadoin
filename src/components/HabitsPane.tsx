@@ -31,14 +31,15 @@ import SearchSortBar from './SearchSortBar';
 import {
     getAllGoalsForMention,
     getGoalColor,
-    habitMatchesTemplate,
     parseDuration,
     getEffectiveHabitBlocks,
+    syncBundleBlocks,
     getBundleTotalDuration,
     isBundleCompleted,
     getBundleVisibility
 } from '../utils';
-import type { HabitBundle } from '../types/routine';
+import type { HabitBundle, Routine } from '../types/routine';
+import { habitOnTemplate } from '../utils/dailyGist';
 import HabitList from './habits/HabitList';
 import HabitWeeklyPieView from './habits/HabitWeeklyPieView';
 import MilestonesView from './habits/MilestonesView';
@@ -929,7 +930,19 @@ export default function HabitsPane({
                         return b;
                     })
                 }));
-                setTemplates(updatedTemplates);
+                // bundles hold copies of their habits: rename/resize them there too, then refresh their blocks
+                const bundles: HabitBundle[] = activeRoutine?.habitBundles || [];
+                const touched = bundles.filter(b => (b.items || []).some(i => i.habitId === editingHabitId));
+                if (touched.length && updateActiveRoutine) {
+                    const nextBundles = bundles.map(b => touched.includes(b)
+                        ? {...b, items: b.items.map(i => i.habitId === editingHabitId ? {...i, name: goalData.name, duration: durationMins || i.duration} : i)}
+                        : b);
+                    const synced = nextBundles.filter(b => touched.some(t => t.id === b.id))
+                        .reduce((tpls, b) => syncBundleBlocks(tpls, b.id, b), updatedTemplates);
+                    updateActiveRoutine({habitBundles: nextBundles, templates: synced});
+                } else {
+                    setTemplates(updatedTemplates);
+                }
             }
         } else {
             const newGoal = {
@@ -971,8 +984,10 @@ export default function HabitsPane({
             ? currentBundles.map((b: HabitBundle) => b.id === savedBundle.id ? savedBundle : b)
             : [...currentBundles, savedBundle];
 
+        // bundle blocks on templates carry a copy of the items: refresh them so no day shows the old bundle
+        const syncedTemplates = exists && templates ? syncBundleBlocks(templates, savedBundle.id, savedBundle) : undefined;
         if (updateActiveRoutine) {
-            updateActiveRoutine({ habitBundles: next });
+            updateActiveRoutine(syncedTemplates ? { habitBundles: next, templates: syncedTemplates } : { habitBundles: next });
         }
         setShowBundleModal(false);
         setEditingBundle(null);
@@ -981,13 +996,14 @@ export default function HabitsPane({
     const confirmDeleteBundle = (bundle: HabitBundle) => {
         setConfirmConfig({
             title: 'Delete Habit Bundle',
-            message: `Are you sure you want to delete bundle "${bundle.name}"? This will not remove the individual habits from your habit bank.`,
+            message: `Are you sure you want to delete bundle "${bundle.name}"? Your habits stay, and days that use it keep its habits as separate blocks.`,
             isDanger: true,
             onConfirm: () => {
                 const currentBundles = activeRoutine?.habitBundles || [];
                 const next = currentBundles.filter((b: HabitBundle) => b.id !== bundle.id);
+                // its blocks stay on the days as plain habit blocks (no orphan bundle blocks)
                 if (updateActiveRoutine) {
-                    updateActiveRoutine({ habitBundles: next });
+                    updateActiveRoutine(templates ? { habitBundles: next, templates: syncBundleBlocks(templates, bundle.id, null) } : { habitBundles: next });
                 }
                 setConfirmConfig(null);
             },
@@ -1114,11 +1130,11 @@ export default function HabitsPane({
         });
     }
 
-    const defaultTemplateId = activeTemplateId || (templates && templates[0]?.id);
-    const existingTemplateIds = useMemo(() => (templates || []).map(t => t.id), [templates]);
+    // the routine as this pane sees it (its own templates and day mapping), for the one scheduling rule
+    const scheduleRoutine = {...(activeRoutine || {}), templates: templates || [], dayMapping: dayMapping || {}} as Routine;
     const allVisibleHabits = (habits || []).filter(g => (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
     const templateFilteredHabits = allVisibleHabits.filter(g =>
-        habitMatchesTemplate(g, currentTemplateId, defaultTemplateId, existingTemplateIds)
+        habitOnTemplate(g, scheduleRoutine, currentTemplateId)
     );
     let displayedRoutineGoals: any[] = templateFilteredHabits;
 
@@ -1512,7 +1528,7 @@ export default function HabitsPane({
 
                     let allocatedCount = 0;
                     const scopedHabits = (habits || []).filter(h => !isPublicView || h.isPublic || (h.name || '').includes('[public]')).filter(g =>
-                        habitMatchesTemplate(g, currentTemplateId, defaultTemplateId, existingTemplateIds)
+                        habitOnTemplate(g, scheduleRoutine, currentTemplateId)
                     );
                     if (currentTemplate && currentTemplate.blocks) {
                         allocatedCount = scopedHabits.filter(h => currentTemplate.blocks.some((b: any) => b.name === h.name)).length;
