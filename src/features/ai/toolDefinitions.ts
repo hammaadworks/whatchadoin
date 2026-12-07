@@ -487,10 +487,11 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_habit",
-            description: "Edits an existing habit's name, duration, description, color, type, or carry-over in the active routine.",
+            description: "Edits an existing habit's name, duration, description, color, type, carry-over, tags, days or start date in the active routine.",
             parameters: {
                 type: "object",
                 properties: {
+                    startDate: { type: "string", description: "First day the habit counts (YYYY-MM-DD); days before it are never missed. Empty string = from the routine's start." },
                     days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
                     templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     habitId: { type: "string", description: "ID of the habit to edit" },
@@ -1022,4 +1023,3 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     }
 ];
 
-export const STRICT_PROMPT = "MANDATORY: You MUST proactively ask the user for ALL optional fields listed in the schema (e.g. cost, desc, linkedLifeGoalId, linkedRoutineGoalId, etc.) before invoking this tool, to ensure complete data entry. Do not proceed until you have explicitly asked about the optional fields.";

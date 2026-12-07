@@ -666,6 +666,11 @@ handlers['edit_habit'] = async (inputs: any) => {
     if (inputs.type) habit.type = inputs.type;
     if (inputs.days !== undefined || inputs.templateIds !== undefined) Object.assign(habit, habitTemplateLinks(active, inputs));
     if (inputs.isPublic !== undefined) habit.isPublic = Boolean(inputs.isPublic);
+    if (inputs.startDate !== undefined) {
+        const d = String(inputs.startDate || '').trim();
+        if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('startDate must be YYYY-MM-DD (or empty for the routine start).');
+        if (d) habit.startDate = d; else delete habit.startDate;
+    }
     if (inputs.carryOver !== undefined) {
         if (inputs.carryOver === false || inputs.carryOver === 'false') habit.carryOver = false;
         else delete habit.carryOver; // default (true) is stored as absent

@@ -83,7 +83,7 @@ export function formatDate(date: Date): string {
     return `${y}-${m}-${d}`;
 }
 
-import { AI_TOOL_DEFINITIONS, STRICT_PROMPT } from '../features/ai/toolDefinitions';
+import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
 import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
@@ -97,67 +97,6 @@ const getToolSchema = (name: string) => {
     return def ? def.function.parameters : { type: 'object', properties: {} };
 };
 
-const createRoutineSchema = getToolSchema('create_routine');
-const switchRoutineSchema = getToolSchema('switch_routine');
-const addLifeGoalSchema = getToolSchema('add_life_goal');
-const addRoutineGoalSchema = getToolSchema('add_routine_goal');
-const addMoneyGoalSchema = getToolSchema('add_money_goal');
-const addHabitSchema = getToolSchema('add_habit');
-const createTemplateSchema = getToolSchema('create_template');
-const editTemplateSchema = getToolSchema('edit_template');
-const scheduleBlockSchema = getToolSchema('schedule_myday_block');
-const moveBlockSchema = getToolSchema('move_block');
-const deleteBlockSchema = getToolSchema('delete_myday_block');
-const mapTemplateToDaySchema = getToolSchema('map_template_to_day');
-const readScheduleSchema = getToolSchema('read_schedule');
-const readCoinsSchema = getToolSchema('read_coins');
-const addCoinsEntrySchema = getToolSchema('add_coins_entry');
-const navigateAppSchema = getToolSchema('navigate_app');
-const readStateSchema = getToolSchema('read_state');
-const addQuickTaskSchema = getToolSchema('add_quick_task');
-const readQuickTasksSchema = getToolSchema('read_quick_tasks');
-const createMemoSchema = getToolSchema('create_memo');
-const readMemosSchema = getToolSchema('read_memos');
-const readQuotesSchema = getToolSchema('read_quotes');
-const addQuoteSchema = getToolSchema('add_quote');
-const toggleQuickTaskSchema = getToolSchema('toggle_quick_task');
-const deleteQuickTaskSchema = getToolSchema('delete_quick_task');
-const clearCompletedTasksSchema = getToolSchema('clear_completed_tasks');
-const toggleGoalSchema = getToolSchema('toggle_goal');
-const deleteGoalSchema = getToolSchema('delete_goal');
-const editGoalSchema = getToolSchema('edit_goal');
-const deleteHabitSchema = getToolSchema('delete_habit');
-const editHabitSchema = getToolSchema('edit_habit');
-const toggleHabitLogSchema = getToolSchema('toggle_habit_log');
-const deleteTemplateSchema = getToolSchema('delete_template');
-const editRoutineSchema = getToolSchema('edit_routine');
-const deleteRoutineSchema = getToolSchema('delete_routine');
-const editMemoSchema = getToolSchema('edit_memo');
-const deleteMemoSchema = getToolSchema('delete_memo');
-const deleteQuoteSchema = getToolSchema('delete_quote');
-const deleteCoinsEntrySchema = getToolSchema('delete_coins_entry');
-const setCoinsTargetSchema = getToolSchema('set_coins_target');
-const readCountersSchema = getToolSchema('read_counters');
-const updateCounterSchema = getToolSchema('update_counter');
-const resetCounterSchema = getToolSchema('reset_counter');
-const addCounterSchema = getToolSchema('add_counter');
-const deleteCounterSchema = getToolSchema('delete_counter');
-const editCounterSchema = getToolSchema('edit_counter');
-const readMilestonesSchema = getToolSchema('read_milestones');
-const setMilestoneSchema = getToolSchema('set_milestone');
-const deleteMilestoneSchema = getToolSchema('delete_milestone');
-const readTimelogsSchema = getToolSchema('read_timelogs');
-const addTimelogSchema = getToolSchema('add_timelog');
-const deleteTimelogSchema = getToolSchema('delete_timelog');
-const readHabitBundlesSchema = getToolSchema('read_habit_bundles');
-const toggleHabitBundleSchema = getToolSchema('toggle_habit_bundle');
-const readDispatchSchema = getToolSchema('read_dispatch');
-const toggleDispatchSlotSchema = getToolSchema('toggle_dispatch_slot');
-const addDispatchSlotSchema = getToolSchema('add_dispatch_slot');
-const setCurrencySchema = getToolSchema('set_currency');
-const readLaggingSchema = getToolSchema('read_lagging');
-const autoFillHabitSchema = getToolSchema('auto_fill_habit');
-const logPartialProgressSchema = getToolSchema('log_partial_progress');
 
 export function useWebMCPIntegration({
                                          setLifeGoals,
@@ -194,8 +133,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_coins',
-        description: 'Returns a structured summary of career coins and targets. Can optionally return raw coinsEntries list.',
-        inputSchema: readCoinsSchema,
+        description: getToolDescription('read_coins'),
+        inputSchema: getToolSchema('read_coins'),
         execute: handleReadCoins,
         annotations: { readOnlyHint: true, untrustedContentHint: false, consequentialHint: false }
     });
@@ -214,8 +153,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_coins_entry',
-        description: 'Adds or updates a monthly coins record',
-        inputSchema: addCoinsEntrySchema,
+        description: getToolDescription('add_coins_entry'),
+        inputSchema: getToolSchema('add_coins_entry'),
         execute: handleAddCoinsEntry,
         annotations: { readOnlyHint: false, untrustedContentHint: true, consequentialHint: false }
     });
@@ -341,9 +280,9 @@ export function useWebMCPIntegration({
     }, [activeRoutine, lifeGoals, moneyGoals, routines]);
 
     useWebMCP({
-        name: 'read_app_state',
-        description: 'Read the current routines, templates, life goals, routine goals, money goals, habits, day mapping, and wallet states.',
-        inputSchema: readStateSchema,
+        name: 'read_state',
+        description: getToolDescription('read_state'),
+        inputSchema: getToolSchema('read_state'),
         execute: handleReadState,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -411,8 +350,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_schedule',
-        description: 'Read the full Weekly Schedule picture: view each day of the week (Monday-Sunday) with assigned templates, scheduled blocks, start/end times, and available habits in the bank.',
-        inputSchema: readScheduleSchema,
+        description: getToolDescription('read_schedule'),
+        inputSchema: getToolSchema('read_schedule'),
         execute: handleReadSchedule,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -445,8 +384,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'create_routine',
-        description: `Create a new top-level Routine (with name, optional start/end dates, and description) and set it as active.`,
-        inputSchema: createRoutineSchema,
+        description: getToolDescription('create_routine'),
+        inputSchema: getToolSchema('create_routine'),
         execute: handleCreateRoutine,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -464,8 +403,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'switch_routine',
-        description: 'Switch the active Routine to another existing Routine by routineId.',
-        inputSchema: switchRoutineSchema,
+        description: getToolDescription('switch_routine'),
+        inputSchema: getToolSchema('switch_routine'),
         execute: handleSwitchRoutine,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -489,8 +428,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_life_goal',
-        description: `Add a high-level life goal. ${STRICT_PROMPT}`,
-        inputSchema: addLifeGoalSchema,
+        description: getToolDescription('add_life_goal'),
+        inputSchema: getToolSchema('add_life_goal'),
         execute: handleAddLifeGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -518,8 +457,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_routine_goal',
-        description: `Add a project/milestone goal to the Routine tab inside the active routine. ${STRICT_PROMPT}`,
-        inputSchema: addRoutineGoalSchema,
+        description: getToolDescription('add_routine_goal'),
+        inputSchema: getToolSchema('add_routine_goal'),
         execute: handleAddRoutineGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -546,8 +485,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_money_goal',
-        description: `Add a financial goal with cost to the Money tab. ${STRICT_PROMPT}`,
-        inputSchema: addMoneyGoalSchema,
+        description: getToolDescription('add_money_goal'),
+        inputSchema: getToolSchema('add_money_goal'),
         execute: handleAddMoneyGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -610,8 +549,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_habit',
-        description: `Add an atomic recurring habit to the Habits pane inside the active routine. ${STRICT_PROMPT}`,
-        inputSchema: addHabitSchema,
+        description: getToolDescription('add_habit'),
+        inputSchema: getToolSchema('add_habit'),
         execute: handleAddHabit,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -628,8 +567,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'create_template',
-        description: `Create a new daily template (e.g. "Workday", "Weekend") inside the active routine.`,
-        inputSchema: createTemplateSchema,
+        description: getToolDescription('create_template'),
+        inputSchema: getToolSchema('create_template'),
         execute: handleCreateTemplate,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -649,8 +588,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_template',
-        description: `Edit an existing template's name inside the active routine.`,
-        inputSchema: editTemplateSchema,
+        description: getToolDescription('edit_template'),
+        inputSchema: getToolSchema('edit_template'),
         execute: handleEditTemplate,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -781,8 +720,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'schedule_myday_block',
-        description: `Schedule a block on a My Day template or specific day of the week. ${STRICT_PROMPT}`,
-        inputSchema: scheduleBlockSchema,
+        description: getToolDescription('schedule_myday_block'),
+        inputSchema: getToolSchema('schedule_myday_block'),
         execute: handleScheduleBlock,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -997,8 +936,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'move_block',
-        description: 'Move a scheduled block or habit from one day/time to another (e.g. "move habit1 from monday 2pm to wed 3pm"). Handles uncoupling shared templates, auto-creating day templates, habit bank fallback, and collision detection.',
-        inputSchema: moveBlockSchema,
+        description: getToolDescription('move_block'),
+        inputSchema: getToolSchema('move_block'),
         execute: handleMoveBlock,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1072,8 +1011,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_myday_block',
-        description: 'Delete a scheduled block from a specific day of the week or template. Uncouples shared templates so only the targeted day is modified.',
-        inputSchema: deleteBlockSchema,
+        description: getToolDescription('delete_myday_block'),
+        inputSchema: getToolSchema('delete_myday_block'),
         execute: handleDeleteBlock,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1096,8 +1035,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'map_template_to_day',
-        description: 'Assign a daily template to a specific day of the week (Monday - Sunday) in the active routine Weekly Schedule.',
-        inputSchema: mapTemplateToDaySchema,
+        description: getToolDescription('map_template_to_day'),
+        inputSchema: getToolSchema('map_template_to_day'),
         execute: handleMapTemplateToDay,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1126,8 +1065,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'navigate_app',
-        description: 'Switch between different tabs and views: centerTab (myday, tasks, calendar, memo, coins, counters, dispatch) and leftTab (life, money, routine, habits).',
-        inputSchema: navigateAppSchema,
+        description: getToolDescription('navigate_app'),
+        inputSchema: getToolSchema('navigate_app'),
         execute: handleNavigate,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1152,8 +1091,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_quick_tasks',
-        description: 'Read all quick tasks (both active and completed).',
-        inputSchema: readQuickTasksSchema,
+        description: getToolDescription('read_quick_tasks'),
+        inputSchema: getToolSchema('read_quick_tasks'),
         execute: handleReadQuickTasks,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1181,8 +1120,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_quick_task',
-        description: 'Add a new task to the quick tasks inbox.',
-        inputSchema: addQuickTaskSchema,
+        description: getToolDescription('add_quick_task'),
+        inputSchema: getToolSchema('add_quick_task'),
         execute: handleAddQuickTask,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1209,8 +1148,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_memos',
-        description: 'Read all memos and their content.',
-        inputSchema: readMemosSchema,
+        description: getToolDescription('read_memos'),
+        inputSchema: getToolSchema('read_memos'),
         execute: handleReadMemos,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1244,8 +1183,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'create_memo',
-        description: 'Create a new memo in the Memo tab.',
-        inputSchema: createMemoSchema,
+        description: getToolDescription('create_memo'),
+        inputSchema: getToolSchema('create_memo'),
         execute: handleCreateMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1264,8 +1203,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_quotes',
-        description: 'Read all motivational quotes in the footer widget.',
-        inputSchema: readQuotesSchema,
+        description: getToolDescription('read_quotes'),
+        inputSchema: getToolSchema('read_quotes'),
         execute: handleReadQuotes,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1287,8 +1226,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_quote',
-        description: 'Add a new motivational quote to the widget at the bottom of the screen.',
-        inputSchema: addQuoteSchema,
+        description: getToolDescription('add_quote'),
+        inputSchema: getToolSchema('add_quote'),
         execute: handleAddQuote,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1336,8 +1275,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'toggle_quick_task',
-        description: 'Marks a quick task/todo complete or incomplete (toggles if completed not specified).',
-        inputSchema: toggleQuickTaskSchema,
+        description: getToolDescription('toggle_quick_task'),
+        inputSchema: getToolSchema('toggle_quick_task'),
         execute: handleToggleQuickTask,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1372,8 +1311,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_quick_task',
-        description: 'Deletes a task from the quick tasks inbox.',
-        inputSchema: deleteQuickTaskSchema,
+        description: getToolDescription('delete_quick_task'),
+        inputSchema: getToolSchema('delete_quick_task'),
         execute: handleDeleteQuickTask,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1395,8 +1334,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'clear_completed_tasks',
-        description: 'Deletes all completed quick tasks from the inbox.',
-        inputSchema: clearCompletedTasksSchema,
+        description: getToolDescription('clear_completed_tasks'),
+        inputSchema: getToolSchema('clear_completed_tasks'),
         execute: handleClearCompletedTasks,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1485,8 +1424,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'toggle_goal',
-        description: 'Marks a goal complete or incomplete across routine, life, or money goals.',
-        inputSchema: toggleGoalSchema,
+        description: getToolDescription('toggle_goal'),
+        inputSchema: getToolSchema('toggle_goal'),
         execute: handleToggleGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1532,8 +1471,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_goal',
-        description: 'Deletes a goal from routine goals, life goals, or money goals.',
-        inputSchema: deleteGoalSchema,
+        description: getToolDescription('delete_goal'),
+        inputSchema: getToolSchema('delete_goal'),
         execute: handleDeleteGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1590,8 +1529,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_goal',
-        description: "Edits an existing goal's name, cost, description, or color.",
-        inputSchema: editGoalSchema,
+        description: getToolDescription('edit_goal'),
+        inputSchema: getToolSchema('edit_goal'),
         execute: handleEditGoal,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1620,8 +1559,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_habit',
-        description: 'Deletes a habit from the Habits bank in the active routine.',
-        inputSchema: deleteHabitSchema,
+        description: getToolDescription('delete_habit'),
+        inputSchema: getToolSchema('delete_habit'),
         execute: handleDeleteHabit,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1645,6 +1584,8 @@ export function useWebMCPIntegration({
                 type: inputs.type || h.type,
                 // default (true) is stored as absent
                 carryOver: inputs.carryOver === undefined ? h.carryOver : (inputs.carryOver === false || inputs.carryOver === 'false' ? false : undefined),
+                // same rule as the MCP: YYYY-MM-DD sets the first day it counts, '' clears it (routine start)
+                startDate: inputs.startDate === undefined ? h.startDate : (/^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate)) ? inputs.startDate : undefined),
                 tags: inputs.tags === undefined ? h.tags : (parseTags(inputs.tags).length ? parseTags(inputs.tags) : undefined)
             };
         };
@@ -1669,8 +1610,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_habit',
-        description: "Edits an existing habit's name, duration, description, color, or type in the active routine.",
-        inputSchema: editHabitSchema,
+        description: getToolDescription('edit_habit'),
+        inputSchema: getToolSchema('edit_habit'),
         execute: handleEditHabit,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1701,8 +1642,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'toggle_habit_log',
-        description: 'Checks or unchecks a habit for a given date in the daily log (defaults to today).',
-        inputSchema: toggleHabitLogSchema,
+        description: getToolDescription('toggle_habit_log'),
+        inputSchema: getToolSchema('toggle_habit_log'),
         execute: handleToggleHabitLog,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1740,8 +1681,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_template',
-        description: 'Deletes a daily template from the active routine.',
-        inputSchema: deleteTemplateSchema,
+        description: getToolDescription('delete_template'),
+        inputSchema: getToolSchema('delete_template'),
         execute: handleDeleteTemplate,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1795,8 +1736,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_routine',
-        description: 'Edits routine metadata (name, description, start date, end date). Defaults to active routine.',
-        inputSchema: editRoutineSchema,
+        description: getToolDescription('edit_routine'),
+        inputSchema: getToolSchema('edit_routine'),
         execute: handleEditRoutine,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1826,8 +1767,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_routine',
-        description: 'Deletes a routine by routineId or name. Cannot delete if it is the only routine.',
-        inputSchema: deleteRoutineSchema,
+        description: getToolDescription('delete_routine'),
+        inputSchema: getToolSchema('delete_routine'),
         execute: handleDeleteRoutine,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1877,8 +1818,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_memo',
-        description: 'Edits the name or markdown content of an existing memo document.',
-        inputSchema: editMemoSchema,
+        description: getToolDescription('edit_memo'),
+        inputSchema: getToolSchema('edit_memo'),
         execute: handleEditMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -1923,8 +1864,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_memo',
-        description: 'Deletes a memo document by ID or name.',
-        inputSchema: deleteMemoSchema,
+        description: getToolDescription('delete_memo'),
+        inputSchema: getToolSchema('delete_memo'),
         execute: handleDeleteMemo,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -1952,8 +1893,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_quote',
-        description: 'Deletes a motivational quote by ID or quote text.',
-        inputSchema: deleteQuoteSchema,
+        description: getToolDescription('delete_quote'),
+        inputSchema: getToolSchema('delete_quote'),
         execute: handleDeleteQuote,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -1990,8 +1931,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_coins_entry',
-        description: 'Deletes an earnings record from the Coins earnings ledger.',
-        inputSchema: deleteCoinsEntrySchema,
+        description: getToolDescription('delete_coins_entry'),
+        inputSchema: getToolSchema('delete_coins_entry'),
         execute: handleDeleteCoinsEntry,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2015,8 +1956,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'set_coins_target',
-        description: 'Sets the annual financial target amount for a given year in Coins.',
-        inputSchema: setCoinsTargetSchema,
+        description: getToolDescription('set_coins_target'),
+        inputSchema: getToolSchema('set_coins_target'),
         execute: handleSetCoinsTarget,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2051,8 +1992,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_counters',
-        description: 'Reads all counters with their cadence, today count, target, and backlog.',
-        inputSchema: readCountersSchema,
+        description: getToolDescription('read_counters'),
+        inputSchema: getToolSchema('read_counters'),
         execute: handleReadCounters,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2092,8 +2033,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'update_counter',
-        description: 'Records an increment or decrement (delta) on a counter by ID or name.',
-        inputSchema: updateCounterSchema,
+        description: getToolDescription('update_counter'),
+        inputSchema: getToolSchema('update_counter'),
         execute: handleUpdateCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2117,8 +2058,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'reset_counter',
-        description: "Resets today's count for a counter to zero, or with clearBacklog clears only its carried-over amount.",
-        inputSchema: resetCounterSchema,
+        description: getToolDescription('reset_counter'),
+        inputSchema: getToolSchema('reset_counter'),
         execute: handleResetCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2154,8 +2095,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_counter',
-        description: 'Creates a new counter (daily, weekly, or total) with target and step.',
-        inputSchema: addCounterSchema,
+        description: getToolDescription('add_counter'),
+        inputSchema: getToolSchema('add_counter'),
         execute: handleAddCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2203,8 +2144,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'edit_counter',
-        description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, items (steps) and how they are counted (stepOrder).",
-        inputSchema: editCounterSchema,
+        description: getToolDescription('edit_counter'),
+        inputSchema: getToolSchema('edit_counter'),
         execute: handleEditCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2225,8 +2166,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_counter',
-        description: 'Deletes a counter by ID or name.',
-        inputSchema: deleteCounterSchema,
+        description: getToolDescription('delete_counter'),
+        inputSchema: getToolSchema('delete_counter'),
         execute: handleDeleteCounter,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -2258,8 +2199,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_milestones',
-        description: 'Reads calendar milestones and events across all dates or for a specific date.',
-        inputSchema: readMilestonesSchema,
+        description: getToolDescription('read_milestones'),
+        inputSchema: getToolSchema('read_milestones'),
         execute: handleReadMilestones,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2290,8 +2231,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'set_milestone',
-        description: 'Adds or sets a milestone for a specific date (YYYY-MM-DD).',
-        inputSchema: setMilestoneSchema,
+        description: getToolDescription('set_milestone'),
+        inputSchema: getToolSchema('set_milestone'),
         execute: handleSetMilestone,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2333,8 +2274,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_milestone',
-        description: 'Deletes a milestone on a specific calendar date (YYYY-MM-DD).',
-        inputSchema: deleteMilestoneSchema,
+        description: getToolDescription('delete_milestone'),
+        inputSchema: getToolSchema('delete_milestone'),
         execute: handleDeleteMilestone,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -2352,8 +2293,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_timelogs',
-        description: 'Reads time log entries for a specific date (defaults to today).',
-        inputSchema: readTimelogsSchema,
+        description: getToolDescription('read_timelogs'),
+        inputSchema: getToolSchema('read_timelogs'),
         execute: handleReadTimelogs,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2411,8 +2352,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_timelog',
-        description: 'Adds a time tracking log entry to the active routine.',
-        inputSchema: addTimelogSchema,
+        description: getToolDescription('add_timelog'),
+        inputSchema: getToolSchema('add_timelog'),
         execute: handleAddTimelog,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2437,8 +2378,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'delete_timelog',
-        description: 'Deletes a time log entry by ID or date/time.',
-        inputSchema: deleteTimelogSchema,
+        description: getToolDescription('delete_timelog'),
+        inputSchema: getToolSchema('delete_timelog'),
         execute: handleDeleteTimelog,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
@@ -2454,8 +2395,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_habit_bundles',
-        description: 'Reads all habit bundles configured in the active routine.',
-        inputSchema: readHabitBundlesSchema,
+        description: getToolDescription('read_habit_bundles'),
+        inputSchema: getToolSchema('read_habit_bundles'),
         execute: handleReadHabitBundles,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2486,8 +2427,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'toggle_habit_bundle',
-        description: 'Marks all habits in a habit bundle as complete or incomplete for a date.',
-        inputSchema: toggleHabitBundleSchema,
+        description: getToolDescription('toggle_habit_bundle'),
+        inputSchema: getToolSchema('toggle_habit_bundle'),
         execute: handleToggleHabitBundle,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2517,8 +2458,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_dispatch',
-        description: 'Reads Content Dispatch personas, platforms, and scheduled post slots for a date.',
-        inputSchema: readDispatchSchema,
+        description: getToolDescription('read_dispatch'),
+        inputSchema: getToolSchema('read_dispatch'),
         execute: handleReadDispatch,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2536,8 +2477,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'toggle_dispatch_slot',
-        description: 'Toggles completion status for a platform post slot in Content Dispatch.',
-        inputSchema: toggleDispatchSlotSchema,
+        description: getToolDescription('toggle_dispatch_slot'),
+        inputSchema: getToolSchema('toggle_dispatch_slot'),
         execute: handleToggleDispatchSlot,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2557,8 +2498,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'add_dispatch_slot',
-        description: 'Adds an ad-hoc post slot to a platform in Content Dispatch.',
-        inputSchema: addDispatchSlotSchema,
+        description: getToolDescription('add_dispatch_slot'),
+        inputSchema: getToolSchema('add_dispatch_slot'),
         execute: handleAddDispatchSlot,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
@@ -2574,8 +2515,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'set_currency',
-        description: 'Sets the currency code for the application (e.g. USD, INR, EUR, GBP).',
-        inputSchema: setCurrencySchema,
+        description: getToolDescription('set_currency'),
+        inputSchema: getToolSchema('set_currency'),
         execute: handleSetCurrency,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2680,8 +2621,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'read_lagging',
-        description: 'Queries lagging habits to pinpoint the oldest uncompleted date and required duration for single-day focus.',
-        inputSchema: readLaggingSchema,
+        description: getToolDescription('read_lagging'),
+        inputSchema: getToolSchema('read_lagging'),
         execute: handleReadLagging,
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2809,8 +2750,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'auto_fill_habit',
-        description: 'Sweeps all routines to backfill uncompleted habit days chronologically and cascade surplus time.',
-        inputSchema: autoFillHabitSchema,
+        description: getToolDescription('auto_fill_habit'),
+        inputSchema: getToolSchema('auto_fill_habit'),
         execute: handleAutoFillHabit,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2910,8 +2851,8 @@ export function useWebMCPIntegration({
 
     useWebMCP({
         name: 'log_partial_progress',
-        description: 'Logs partial progress (in minutes or count) for a habit on a given date, syncing habit progress, timelogs, and counters.',
-        inputSchema: logPartialProgressSchema,
+        description: getToolDescription('log_partial_progress'),
+        inputSchema: getToolSchema('log_partial_progress'),
         execute: handleLogPartialProgress,
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
@@ -2963,6 +2904,19 @@ export function useWebMCPIntegration({
         inputSchema: getToolSchema('add_journal_entry'),
         execute: handleAddJournalEntry,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
+    });
+
+    const handleReadJournal = useCallback(async (args: any = {}) => {
+        const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : getTodayDateStr().slice(0, 7);
+        return await readJournalMonth(month);
+    }, []);
+
+    useWebMCP({
+        name: 'read_journal',
+        description: getToolDescription('read_journal'),
+        inputSchema: getToolSchema('read_journal'),
+        execute: handleReadJournal,
+        annotations: {readOnlyHint: true, untrustedContentHint: true, consequentialHint: false}
     });
 
     // Universal Tool Executor (Used by in-app AI agent via BroadcastChannel and external callers)
@@ -3063,18 +3017,16 @@ export function useWebMCPIntegration({
                 return await handleCreateMemo(args);
             case 'read_memos':
                 return await handleReadMemos();
-            case 'read_journal': {
-                if (!activeRoutine) throw new Error('No active routine found.');
-                const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : getTodayDateStr().slice(0, 7);
-                return await readJournalMonth(month);
-            }
+            case 'read_journal':
+                return await handleReadJournal(args);
             case 'edit_memo':
             case 'update_memo':
                 return await handleEditMemo(args);
             case 'delete_memo':
             case 'remove_memo':
                 return await handleDeleteMemo(args);
-            case 'read_app_state':
+            case 'read_state':
+            case 'read_app_state': // old name, kept for callers that still use it
                 return await handleReadState();
             case 'read_schedule':
                 return await handleReadSchedule();

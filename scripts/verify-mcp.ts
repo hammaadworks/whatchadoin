@@ -321,6 +321,14 @@ assert.match((await call('read_journal', {})).text, /one more/, 'read_journal re
 assert.equal(r1().dailyLogs[today].hj, true, 'saving the journal ticks the journal habit');
 await call('edit_routine', { gistCounterIds: [] });
 assert.equal(r1().gistCounterIds, undefined, 'an empty list goes back to the daily counters');
+res = await call('add_habit', { name: 'Late starter', duration: '5m', clientId: 'h-late', startDate: '2026-12-15' });
+assert.equal(r1().habits.find((h: any) => h.id === 'h-late').startDate, '2026-12-15', 'add_habit takes startDate');
+await call('edit_habit', { habitId: 'h-late', startDate: '2026-12-20' });
+assert.equal(r1().habits.find((h: any) => h.id === 'h-late').startDate, '2026-12-20', 'edit_habit changes startDate');
+await call('edit_habit', { habitId: 'h-late', startDate: '' });
+assert.equal(r1().habits.find((h: any) => h.id === 'h-late').startDate, undefined, 'empty startDate = from the routine start');
+await assert.rejects(() => call('edit_habit', { habitId: 'h-late', startDate: '20 Dec' }), /YYYY-MM-DD/);
+await call('delete_habit', { habitId: 'h-late' });
 ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, add_journal_entry');
 
 // 10. Habits belong to day templates (one rule for list, calendar, gist); bundles stay in sync with templates

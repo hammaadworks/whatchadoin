@@ -149,4 +149,21 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     ok('model list: prefix stripped, non-chat models dropped, no call without a key');
 }
 
+{
+    // One tool contract (his ask 2026-12-07: "make sure that MCPs can do what the UI can, so we are in sync"):
+    // every shared definition is a browser (WebMCP) tool and an MCP handler, and browser tools take description + schema from it.
+    const fs = await import('node:fs');
+    const { AI_TOOL_DEFINITIONS } = await import('../src/features/ai/toolDefinitions.ts');
+    const web = fs.readFileSync(new URL('../src/hooks/useWebMCPIntegration.ts', import.meta.url), 'utf8');
+    const mcp = fs.readFileSync(new URL('../mcp-server/handlers.ts', import.meta.url), 'utf8');
+    const defs = AI_TOOL_DEFINITIONS.map((t: any) => t.function.name);
+    const regs = [...web.matchAll(/useWebMCP\(\{\s*name: '([a-z_]+)',\s*description: ([^\n]+)\n\s*inputSchema: ([^\n]+)/g)];
+    const regNames = regs.map(m => m[1]);
+    assert.deepEqual(defs.filter((n: string) => !regNames.includes(n)), [], 'every shared tool is a browser tool');
+    assert.deepEqual(regNames.filter(n => !defs.includes(n)), [], 'no browser-only tool names');
+    assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`)), [], 'every shared tool has an MCP handler');
+    assert.deepEqual(regs.filter(m => !m[2]!.includes(`getToolDescription('${m[1]}')`) || !m[3]!.includes(`getToolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');
+    ok(`tool contract: ${defs.length} tools identical across MCP, browser (WebMCP) and the in-app assistant`);
+}
+
 console.log(`\nverify-ai-bridge: ${passed} checks passed`);

@@ -427,3 +427,6 @@ button.gist-action:disabled {
 .gist-fold-body { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-2); }
 .gist-fold-actions { justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .gist-fold-chev { transition: none; } }
+/* habit edit form: Starts on (D74) */
+.habit-start-field { display: flex; flex-direction: column; gap: 4px; }
+.habit-start-field input { max-width: 220px; }

@@ -145,6 +145,8 @@ export default function HabitsPane({
         color: string;
         isPublic?: boolean;
         carryOver?: boolean;
+        /** YYYY-MM-DD; '' = from the routine's start */
+        startDate?: string;
         /** comma separated in the form; stored as string[] */
         tags?: string;
         templateId?: string;
@@ -801,6 +803,7 @@ export default function HabitsPane({
             lifeGoalIds: [],
             moneyGoalIds: [],
             color: '',
+            startDate: getTodayDateStr(),
             templateId: defaultTId,
             templateIds: defaultTId === 'all' ? ['all'] : [defaultTId]
         });
@@ -860,6 +863,7 @@ export default function HabitsPane({
             color: goal.color || '',
             isPublic: !!goal.isPublic,
             carryOver: goal.carryOver !== false,
+            startDate: typeof goal.startDate === 'string' ? goal.startDate : '',
             tags: parseTags(goal.tags).join(', '),
             templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
             templateIds: tIds
@@ -911,6 +915,8 @@ export default function HabitsPane({
             isPublic: !!habitForm.isPublic,
             // Daily Gist carry-over: default (true) is stored as absent
             carryOver: habitForm.carryOver === false ? false : undefined,
+            // D74: first day it counts; empty = from the routine's start
+            startDate: /^\d{4}-\d{2}-\d{2}$/.test(habitForm.startDate || '') ? habitForm.startDate : undefined,
             tags: parseTags(habitForm.tags).length ? parseTags(habitForm.tags) : undefined,
             color: habitForm.color,
             templateId: primaryTId,
@@ -955,7 +961,7 @@ export default function HabitsPane({
             }
         } else {
             const newGoal = {
-                ...goalData, id: 'rg-' + Date.now(), startDate: getTodayDateStr(), completed: false
+                ...goalData, id: 'rg-' + Date.now(), startDate: goalData.startDate || getTodayDateStr(), completed: false
             };
             setHabits([...(habits || []), newGoal]);
         }
@@ -2200,6 +2206,13 @@ export default function HabitsPane({
                     </span>
                     </div>
 
+                    <label className="habit-start-field">
+                        <span className="habit-carry-title">Starts on</span>
+                        <input type="date" value={habitForm.startDate || ''}
+                               min={activeRoutine?.start || undefined} max={activeRoutine?.end || undefined}
+                               onChange={(e) => setHabitForm({...habitForm, startDate: e.target.value})}/>
+                        <span className="habit-carry-hint">The first day it counts. Days before it are never shown as missed. Empty = from the routine's start.</span>
+                    </label>
                     <label className="habit-carry-toggle">
                         <input
                             type="checkbox"
