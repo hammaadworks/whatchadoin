@@ -110,6 +110,20 @@ assert.strictEqual(diskText, before2b, 'same-revision file was overwritten');
 assert(JSON.stringify(storageManager.getState().tasks.quick).includes('from-other-writer'), 'app missed a same-revision change');
 ok('same revision with a different updatedAt is adopted');
 
+console.log('Test 2c: same revision AND same time, but an older reader dropped a field it did not know -> the file is adopted');
+{
+    const d = disk(); d.revision = 300; d.settings.lifeAreas = [{ id: 'a1', name: 'Fajr', color: '#00BFFF' }]; d.updatedAt = new Date().toISOString();
+    diskText = JSON.stringify(d);
+    await storageManager.syncFromLocalDiskIfNewer(); await settle();      // in step with the file (rev 300, has areas)
+    const lossy: any = JSON.parse(JSON.stringify(storageManager.getState())); delete lossy.settings.lifeAreas;
+    (storageManager as any).state = lossy;                                 // what an older build saved locally at the same revision
+    const fileBefore2c = diskText;
+    await storageManager.syncFromLocalDiskIfNewer(); await settle();
+    assert.strictEqual(diskText, fileBefore2c, 'the file was overwritten by the lossy copy');
+    assert.equal(storageManager.getState().settings.lifeAreas?.length, 1, 'the app kept a copy that lost a field the file has');
+}
+ok('same revision, different content: the file wins (an older reader cannot hide newer fields)');
+
 console.log('Test 2b: old file without lineage loads and gets one on first write; unsynced offline edits push when file unchanged');
 seedFile(50);
 assert(!disk().lineage);

@@ -46,6 +46,13 @@ assert.equal(atRest.routines[0].habits[1].color, '#FF9F1C', 'own colour is store
 assert.equal(JSON.stringify(storedState(loadState(JSON.parse(JSON.stringify(atRest))))), JSON.stringify(atRest), 'save → load → save is byte-stable');
 const orphan = loadState({ ...file(), settings: { currency: 'INR', aiConfig: {}, lifeAreas: [isha] } });
 assert.equal((orphan.routines[0]!.habits as any[])[0].areaId, undefined, 'an unknown area id is dropped (Auto), never a broken link');
+// an older reader that never knew the list must not cost the links: only a list that lacks the id removes one
+{
+    const noList: any = file(); delete noList.settings.lifeAreas;
+    const kept = loadState(noList);
+    assert.equal((kept.routines[0]!.habits as any[])[0].areaId, 'a-fajr', 'no lifeAreas loaded: area links are kept, never dropped');
+    assert.equal((storedState(kept) as any).routines[0].habits[0].areaId, 'a-fajr', 'and saved back unchanged');
+}
 ok('colour: area › own › Auto; area colours filled in memory, dropped at rest');
 
 // ---------- tools (MCP + app): read, set (add/rename/recolour/assign), delete ----------

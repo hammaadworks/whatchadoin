@@ -39,9 +39,12 @@ export type AreaItem = { color?: string | null; areaId?: string; [k: string]: un
 type Item = AreaItem;
 type Byid = Map<string, LifeArea>;
 
-/** In memory: an item in a known area takes its colour; an unknown area id is dropped (the item becomes Auto). */
-function paint<T extends Item>(item: T, areas: Byid): T {
-    if (item.areaId === undefined) return item;
+/**
+ * In memory: an item in a known area takes its colour; an id the list does not have is dropped (the area was deleted).
+ * With no list at all (null: never loaded, e.g. an older reader dropped it) links are kept, never lost.
+ */
+function paint<T extends Item>(item: T, areas: Byid | null): T {
+    if (item.areaId === undefined || !areas) return item;
     const a = areas.get(item.areaId);
     if (a) return item.color === a.color ? item : { ...item, color: a.color };
     const { areaId: _gone, ...rest } = item;
@@ -64,10 +67,12 @@ export function eachItem(routine: Routine, fn: <T extends Item>(x: T) => T): Rou
 }
 
 const byId = (areas: LifeArea[] | undefined): Byid => new Map((areas ?? []).map((a) => [a.id, a]));
+/** null when no list exists (links are then kept as they are). */
+const listOrNull = (areas: LifeArea[] | undefined): Byid | null => (Array.isArray(areas) ? byId(areas) : null);
 
-export const paintRoutine = (r: Routine, areas: LifeArea[] | undefined) => { const m = byId(areas); return eachItem(r, (x) => paint(x, m)); };
+export const paintRoutine = (r: Routine, areas: LifeArea[] | undefined) => { const m = listOrNull(areas); return eachItem(r, (x) => paint(x, m)); };
 export const paintGoals = (g: GoalsState, areas: LifeArea[] | undefined): GoalsState => {
-    const m = byId(areas);
+    const m = listOrNull(areas);
     return { ...g, life: g.life.map((x) => paint(x, m)), money: g.money.map((x) => paint(x, m)) };
 };
 

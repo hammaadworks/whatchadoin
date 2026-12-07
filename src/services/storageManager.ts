@@ -541,6 +541,13 @@ class StorageManager {
             this.adoptDisk(disk, 'file differs from the local copy');
             return true;
         }
+        // Same revision, yet different content: this copy was saved by an older build that dropped a field it did not know
+        // (found 2026-12-07: lifeAreas vanished this way). No local edit is pending (that would raise the revision), so the file wins.
+        if (current.revision === disk.revision && !sameContent(current, disk)) {
+            console.log('[StorageManager] Same revision as the file but different content; adopting the file.');
+            this.adoptDisk(disk, 'same revision, different content (older reader)');
+            return true;
+        }
         // shortcut: a base saved before updatedAt was tracked learns it from the file once (same revision), so this one read is unguarded.
         if (!this.baseUpdatedAt && disk.updatedAt) this.setBase(disk.revision, disk.updatedAt);
         if ((current.revision ?? 0) > disk.revision && current.revision !== this.refusedRevision) {
