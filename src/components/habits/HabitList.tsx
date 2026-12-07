@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
+import {parseTags} from '../../utils/habitTags';
+import {dropDayKey} from '../../utils/dailyGist';
 import OrderControls from '../OrderControls';
 import BundlesSection from './BundlesSection';
 import type { HabitBundle, HabitExperience } from '../../types/routine';
@@ -23,6 +25,8 @@ interface HabitListProps {
     effectiveDate: string | null;
     dailyLogs: any;
     displayedRoutineGoals: any[];
+    /** Chronological sort key per habit id (-1 = no block today); up/down only swaps habits sharing a key. */
+    habitOrderKey?: Record<string, number>;
     checkRoutineAddressed: (goal: any) => boolean;
     routineGoals: any[];
     lifeGoals: any[];
@@ -66,6 +70,7 @@ export default function HabitList({
     activeRoutine,
     habitProgress,
     displayedRoutineGoals,
+    habitOrderKey,
     checkRoutineAddressed,
     routineGoals,
     lifeGoals,
@@ -197,6 +202,8 @@ export default function HabitList({
             return;
         }
 
+        const nowLog = (dailyLogs as any)?.[effectiveDate] || {};
+        const wasComplete = nowLog[goal.id] === true || blocks.every((b: any, idx: number) => !!nowLog[getInstanceKey(b, idx)]);
         if (updateActiveRoutine) {
             updateActiveRoutine({
                 dailyLogs: (prevLogs: any) => {
@@ -221,7 +228,12 @@ export default function HabitList({
                         ...currentLogs,
                         [effectiveDate]: dayLog
                     };
-                }
+                },
+                // Same rule as setHabitsDone: an untick also clears "done late" and the day's step progress.
+                ...(wasComplete ? {
+                    lateDone: (prev: any) => dropDayKey(prev, effectiveDate, goal.id),
+                    habitProgress: (prev: any) => dropDayKey(prev, effectiveDate, goal.id)
+                } : {})
             });
         } else {
             toggleDailyGoal(effectiveDate, goal.id);
@@ -274,6 +286,13 @@ export default function HabitList({
                         ...currentLogs,
                         [dateStr]: dayLog
                     };
+                },
+                // Unticking any instance makes the habit not done: clear "done late" like setHabitsDone does.
+                lateDone: (prev: any) => {
+                    const log = (dailyLogs as any)?.[dateStr] || {};
+                    const key = getInstanceKey(targetBlock, targetIndex);
+                    const unticking = log[goalId] === true || !!log[key];
+                    return unticking ? dropDayKey(prev, dateStr, goalId) : prev;
                 }
             });
         }
@@ -306,7 +325,8 @@ export default function HabitList({
 
         const updates: any = {
             dailyLogs: currentLogs,
-            habitProgress: currentProg
+            habitProgress: currentProg,
+            ...(isComplete ? {} : {lateDone: dropDayKey(activeRoutine?.lateDone, effectiveDate, goal.id)})
         };
 
         if (activeRoutine?.timeLogs) {
@@ -372,6 +392,8 @@ export default function HabitList({
 
         const isCompletedForView = getIsCompleted(goal);
         const isReorderable = !searchQuery && !sortByName;
+        // In the chronological list, moving past a habit at another time would change nothing visible.
+        const sameSlot = (a: any, b: any) => !habitOrderKey || habitOrderKey[a?.id] === habitOrderKey[b?.id];
         const isExpanded = isMultiInstance && !!expandedHabitIds[goal.id];
         const progress = getHabitProgress(goal.id, blocks);
         const habitExp: HabitExperience | undefined = effectiveDate ? (activeRoutine?.habitExperiences?.[effectiveDate]?.[goal.id]) : undefined;
@@ -395,7 +417,7 @@ export default function HabitList({
                     transition: 'background-color 0.2s, border-color 0.2s, box-shadow 0.2s',
                     ...bgStyle
                 }}
-                title={goal.desc ? `${goal.name}\n\n${goal.desc}` : goal.name}
+                title={[goal.name, parseTags(goal.tags).map(t => `#${t}`).join(' '), goal.desc].filter(Boolean).join('\n\n')}
             >
                 {/* Main Card Header Row */}
                 <div style={{
@@ -409,8 +431,8 @@ export default function HabitList({
                         display: 'flex', gap: '8px', alignItems: 'center', flex: 1, minWidth: 0
                     }}>
                         <OrderControls
-                            canMoveUp={idx > 0}
-                            canMoveDown={idx < list.length - 1}
+                            canMoveUp={idx > 0 && sameSlot(list[idx - 1], goal)}
+                            canMoveDown={idx < list.length - 1 && sameSlot(list[idx + 1], goal)}
                             onMoveUp={() => setHabits(moveItemRelativeTo(habits, goal, list[idx - 1], 'before'))}
                             onMoveDown={() => setHabits(moveItemRelativeTo(habits, goal, list[idx + 1], 'after'))}
                             disabled={!isReorderable}
@@ -465,6 +487,7 @@ export default function HabitList({
                                 }}>
                                     {goal.name}
                                 </span>
+                                {goal.offDay && <span className="habit-extra-chip" title="Not planned for this day: ticking it records an extra">extra</span>}
                                 {isAddressed && (
                                     <CheckCircle2
                                         size={12}
@@ -964,6 +987,7 @@ export default function HabitList({
                     if (setHabitFilterRoutineGoalId) setHabitFilterRoutineGoalId(null);
                     if (setHabitFilterLifeGoalId) setHabitFilterLifeGoalId(null);
                 }}
+                placeholder="Find by name or #tag..."
             />
 
             <div

@@ -7,12 +7,19 @@ import {
     normalizeDayName,
     normalizeDayMapping,
     parseTimeStringToMinutes,
-    formatMinutesToTime
+    formatMinutesToTime,
+    vaultRoot,
+    vaultJournalFolder
 } from './store.ts';
 import { parseDuration } from '../src/utils.ts';
+import { parseTags } from '../src/utils/habitTags.ts';
 import { parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgress, applyStepDelta, clearStepsIfReset, findStepIndex, rebaseSteps } from '../src/utils/counterSteps.ts';
-import { isReservedRoutineName } from '../src/services/memoScope.ts';
-import { buildDailyGist, closeDay, migrateJournal, readJournal, saveJournal } from '../src/utils/dailyGist.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { isReservedRoutineName, safeNoteName } from '../src/services/memoScope.ts';
+import { findByNameOrId, normName, renameHabitBlocks } from '../src/utils/lookup.ts';
+import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
+import { appendEntry, entriesOn, journalEntry, journalMemoId, journalTitle, newJournalNote } from '../src/utils/journal.ts';
 import type { CounterItem, Routine } from './types.ts';
 
 // Handlers Map
@@ -23,9 +30,7 @@ export const handlers: Record<string, (args: any) => Promise<any> | any> = {};
 // ---------------------------------------------------------------------------
 
 /** Normalized name used for idempotency matching: trimmed, whitespace collapsed, case-folded. */
-export function normName(v: unknown): string {
-    return String(v ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-}
+export { normName };
 
 /** `name` is canonical (the app's field); `text` and `title` are accepted as input aliases. */
 function pickName(inputs: any): string {
@@ -74,16 +79,6 @@ function habitsOf(r: Routine | null | undefined): any[] {
     return Array.isArray(r.habits) ? r.habits : [...(r.habits?.daily || []), ...(r.habits?.weekly || [])];
 }
 
-/** Exact (normalized) name or id match first, then substring match like the app's tools. */
-function findByNameOrId<T extends Record<string, any>>(items: T[], id: unknown, name: unknown, nameKey = 'name'): T | undefined {
-    if (id) {
-        const byId = items.find(i => i.id === id);
-        if (byId) return byId;
-    }
-    const q = normName(name);
-    if (!q) return undefined;
-    return items.find(i => normName(i[nameKey]) === q) || items.find(i => normName(i[nameKey]).includes(q));
-}
 
 function minutesOf(v: unknown, fallback = 0): number {
     if (typeof v === 'number') return v;
@@ -625,6 +620,7 @@ handlers['add_habit'] = async (inputs: any) => {
 
     const newHabit = {
         id: newId(inputs),
+        startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : getTodayDateStr(),
         name,
         desc: inputs.desc || '',
         duration: durMinutes,
@@ -636,7 +632,8 @@ handlers['add_habit'] = async (inputs: any) => {
         routineGoalIds: links.routineGoalIds,
         lifeGoalIds: links.lifeGoalIds,
         moneyGoalIds: links.moneyGoalIds,
-        isPublic: Boolean(inputs.isPublic)
+        isPublic: Boolean(inputs.isPublic),
+        ...(parseTags(inputs.tags).length ? { tags: parseTags(inputs.tags) } : {})
     };
 
     const current = active.habits || [];
@@ -656,6 +653,7 @@ handlers['edit_habit'] = async (inputs: any) => {
     const active = requireActive();
     const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
     if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name}' not found.`);
+    const oldName = normName(habit.name);
 
     if (inputs.newName) habit.name = inputs.newName;
     if (inputs.desc !== undefined) habit.desc = inputs.desc;
@@ -672,6 +670,10 @@ handlers['edit_habit'] = async (inputs: any) => {
         if (inputs.carryOver === false || inputs.carryOver === 'false') habit.carryOver = false;
         else delete habit.carryOver; // default (true) is stored as absent
     }
+    if (inputs.tags !== undefined) {
+        const tags = parseTags(inputs.tags);
+        if (tags.length) habit.tags = tags; else delete habit.tags;
+    }
     if (hasAnyLinkInput(inputs)) {
         const links = habitGoalLinks(inputs);
         habit.routineGoalIds = links.routineGoalIds;
@@ -679,7 +681,9 @@ handlers['edit_habit'] = async (inputs: any) => {
         habit.lifeGoalIds = links.lifeGoalIds;
         habit.moneyGoalIds = links.moneyGoalIds;
     }
-    store.updateActiveRoutine({ habits: active.habits });
+    // Like the app's habit form: the habit's scheduled blocks follow its new name and colour (block lengths stay as planned).
+    const templates = renameHabitBlocks(active.templates, habit, oldName);
+    store.updateActiveRoutine({ habits: active.habits, templates });
     return { success: true, habit, message: `Updated habit '${habit.name}'.` };
 };
 
@@ -703,19 +707,8 @@ handlers['toggle_habit_log'] = async (inputs: any) => {
     const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
     if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name || inputs.habitName}' not found.`);
 
-    const dailyLogs = { ...(active.dailyLogs || {}) };
-    const dayLog = { ...(dailyLogs[dateStr] || {}) };
-    const newStatus = inputs.completed !== undefined ? Boolean(inputs.completed) : !dayLog[habit.id];
-    dayLog[habit.id] = newStatus;
-    dailyLogs[dateStr] = dayLog;
-
-    const habitProgress = { ...(active.habitProgress || {}) };
-    const dayProg = { ...(habitProgress[dateStr] || {}) };
-    const durMin = habitMinutes(habit);
-    dayProg[habit.id] = { current: newStatus ? durMin : 0, target: durMin, unit: 'minutes', updatedAt: new Date().toISOString() };
-    habitProgress[dateStr] = dayProg;
-
-    store.updateActiveRoutine({ dailyLogs, habitProgress });
+    const newStatus = inputs.completed !== undefined ? Boolean(inputs.completed) : !active.dailyLogs?.[dateStr]?.[habit.id];
+    store.updateActiveRoutine(setHabitDone(active as any, dateStr, habit.id, newStatus) as any);
     return { success: true, habitName: habit.name, date: dateStr, completed: newStatus, message: `Habit '${habit.name}' marked ${newStatus ? 'completed' : 'incomplete'} on ${dateStr}.` };
 };
 
@@ -818,6 +811,9 @@ handlers['schedule_myday_block'] = async (inputs: any) => {
     const startIn = inputs.startTime ?? inputs.time ?? inputs.start;
     if (!name || startIn === undefined || !inputs.duration) throw new Error("name, startTime, and duration are required.");
     const active = requireActive();
+    // A block is always a scheduled habit: no free-floating blocks (his rule 2026-12-06).
+    const habit = habitsOf(active).find((x: any) => normName(x.name) === normName(name));
+    if (!habit) throw new Error(`No habit named '${name}'. Create the habit first (add_habit), then schedule it.`);
     const templates: any[] = [...(active.templates || [])];
     const dayMapping = normalizeDayMapping(active.dayMapping as any);
     const normalizedDay = inputs.day !== undefined ? normalizeDayName(inputs.day) : null;
@@ -851,10 +847,12 @@ handlers['schedule_myday_block'] = async (inputs: any) => {
     if (normalizedDay && !inputs.templateId) targetTemplate = uncoupleDay(templates, dayMapping, normalizedDay, targetTemplate);
     const newBlock = {
         id: newId(inputs),
-        name,
+        name: habit.name,
         startTime: startMinutes,
         duration: durationMinutes,
-        color: inputs.color || inheritedBlockColor(active, name) || '#3498db'
+        color: inputs.color || inheritedBlockColor(active, name) || '#3498db',
+        // linked like the app's drag-to-schedule, so the habit list counts this block as the habit's
+        routineGoalId: habit.id
     };
     const note = overlapNote(targetTemplate.blocks || [], startMinutes, durationMinutes);
     const updatedTarget = { ...targetTemplate, blocks: [...(targetTemplate.blocks || []), newBlock] };
@@ -1384,13 +1382,9 @@ handlers['toggle_habit_bundle'] = async (inputs: any) => {
     const habitIds = idList((bundle.items || []).map((i: any) => i?.habitId), bundle.habitIds);
     if (habitIds.length === 0) throw new Error(`Habit bundle '${bundle.name}' has no habits.`);
 
-    const dailyLogs = { ...(active.dailyLogs || {}) };
-    const dayLog = { ...(dailyLogs[dateStr] || {}) };
-    const isCurrentlyDone = habitIds.every(id => Boolean(dayLog[id]));
+    const isCurrentlyDone = habitIds.every(id => Boolean(active.dailyLogs?.[dateStr]?.[id]));
     const targetDone = inputs.completed !== undefined ? Boolean(inputs.completed) : !isCurrentlyDone;
-    for (const id of habitIds) dayLog[id] = targetDone;
-    dailyLogs[dateStr] = dayLog;
-    store.updateActiveRoutine({ dailyLogs });
+    store.updateActiveRoutine(setHabitsDone(active as any, dateStr, habitIds, targetDone) as any);
 
     return {
         success: true,
@@ -1655,6 +1649,8 @@ handlers['read_lagging'] = async (inputs: any = {}) => {
         const dayLog = dailyLogs[d] || {};
         const dayProg = habitProgress[d] || {};
         for (const h of filteredHabits) {
+            // Same rule as the Daily Gist: only days the habit was due; past days only for habits that carry over.
+            if (!dueOn(h, targetRoutine as any, d) || (d < todayStr && !carriesOver(h))) continue;
             const isComplete = dayLog[h.id] === true;
             if (!isComplete) {
                 const durMin = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
@@ -1917,7 +1913,7 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
     const completedHabits: string[] = [];
     const pendingHabits: Array<{ name: string; remainingMinutes: number }> = [];
 
-    for (const h of rawHabits) {
+    for (const h of rawHabits.filter((x: any) => !active || dueOn(x, active as any, dateStr))) { // only habits due that day (as in the Gist)
         const dur = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
         if (dayLog[h.id] === true) {
             completedHabits.push(h.name);
@@ -1969,15 +1965,9 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
 handlers['read_daily_gist'] = async (inputs: any = {}) => {
     const date = inputs.date || getTodayDateStr();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
-    let active = requireActive();
-    const migrated = migrateJournal(active as any, store.getMemos(active.id) as any);
-    if (migrated) {
-        store.setMemos(active.id, migrated.memos as any);
-        active = store.updateActiveRoutine(migrated.routine as any);
-    }
+    const active = requireActive();
     const state = store.getState();
     const gist = buildDailyGist({
-        memos: store.getMemos(active.id) as any,
         routine: active as any,
         tasks: store.getQuickTasks() as any,
         milestones: state.milestones,
@@ -2006,30 +1996,45 @@ handlers['read_daily_gist'] = async (inputs: any = {}) => {
         }
     }
     const { counterIds: _ids, ...rest } = gist;
-    return { ...rest, counters, dispatch: slots };
+    return { ...rest, counters, dispatch: slots, journal: { note: journalWhere(date), today: entriesOn(readJournalNote(date), date) } };
 };
 
-handlers['close_day'] = async (inputs: any = {}) => {
+// Journal (design log section 38): with --vault, the month note in the plugin's journal folder; otherwise the JSON month memo.
+const journalFile = (date: string): string | null => {
+    const root = vaultRoot();
+    return root ? path.join(root, vaultJournalFolder(root), `${safeNoteName(journalTitle(date))}.md`) : null;
+};
+const journalWhere = (date: string) => {
+    const root = vaultRoot();
+    const f = journalFile(date);
+    return root && f ? path.relative(root, f) : `life memo "${journalTitle(date)}"`;
+};
+function readJournalNote(date: string): string {
+    const f = journalFile(date);
+    if (f) return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+    return (store.getState().plans.lifePlans as any[]).find(m => m.id === journalMemoId(date))?.content || '';
+}
+handlers['read_journal'] = async (inputs: any = {}) => {
+    const month = inputs.month || getTodayDateStr().slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM.');
+    return { note: journalWhere(`${month}-01`), text: readJournalNote(`${month}-01`) };
+};
+
+function addJournal(active: any, date: string, text: string): void {
+    const entry = journalEntry(date, text, new Date(), active.name);
+    const f = journalFile(date);
+    if (!f) { const s = store.getState(); s.plans.lifePlans = appendJournalMemo(s.plans.lifePlans as any, date, entry) as any; store.save(); return; }
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, fs.existsSync(f) ? appendEntry(fs.readFileSync(f, 'utf8'), entry) : newJournalNote(entry));
+}
+
+handlers['add_journal_entry'] = async (inputs: any = {}) => {
     const date = inputs.date || getTodayDateStr();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
+    const text = typeof inputs.text === 'string' ? inputs.text : '';
+    if (!text.trim()) throw new Error('text is required.');
     const active = requireActive();
-    const hasJournal = ['did', 'win', 'lesson'].some(k => typeof inputs[k] === 'string' && inputs[k].trim());
-    if (hasJournal) {
-        const memos = store.getMemos(active.id) as any;
-        const prev: any = readJournal(memos, active as any, date) || {};
-        const pick = (k: string) => (typeof inputs[k] === 'string' ? inputs[k] : prev[k] || '');
-        const saved = saveJournal(active as any, memos, date, { did: pick('did'), win: pick('win'), lesson: pick('lesson') });
-        store.setMemos(active.id, saved.memos as any);
-        store.updateActiveRoutine(saved.routine as any);
-    }
-    const state = store.getState();
-    const gist = buildDailyGist({ routine: requireActive() as any, counters: state.counters }, date);
-    store.updateActiveRoutine(closeDay(requireActive() as any, date, gist.score) as any);
-    return {
-        success: true,
-        date,
-        score: gist.score,
-        journalSaved: hasJournal,
-        message: `Closed ${date}: ${gist.score.done} / ${gist.score.total} habits.${hasJournal ? ' Journal saved.' : ''}`
-    };
+    addJournal(active, date, text);
+    store.updateActiveRoutine(tickJournalHabit(active as any, date) as any);
+    return { success: true, date, note: journalWhere(date), message: `Journal entry added to ${journalWhere(date)}.` };
 };

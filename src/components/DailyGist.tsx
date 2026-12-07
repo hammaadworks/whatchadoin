@@ -1,11 +1,15 @@
-import {useEffect, useMemo, useState} from 'react';
-import {Minus, Moon, Wallet} from 'lucide-react';
+import React, {useEffect, useMemo, useState} from 'react';
+import {ChevronDown, ExternalLink, Minus} from 'lucide-react';
 import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
 import {getTodayDateStr, getTargetForDate, loadCounters, recordCounterDelta} from '../utils/counterStore';
 import {getResolvedPlatformSlots, loadDispatchData, toggleSlotCompletion} from '../utils/dispatchStore';
-import {buildDailyGist, clock, closeDay, saveJournal, setHabitDone, toggleGistHabit, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
-import {useCurrency} from '../hooks/useCurrency';
+import {buildDailyGist, clock, habitsOf, setHabitDone, tickJournalHabit, toggleGistHabit, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
+import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
+import type {MissedNote} from '../utils/journal';
+import {getVaultMemos} from '../services/vaultMemos';
+import MentionTextarea, {type MentionOption} from './MentionTextarea';
+import {parseTags} from '../utils/habitTags';
 import type {Routine} from '../types/routine';
 import type {CounterItem} from '../types/counter';
 import type {WhatchadoinState} from '../types/schema';
@@ -14,7 +18,8 @@ interface DailyGistProps {
     routine: Routine;
     updateRoutineWith: (fn: (r: Routine) => Partial<Routine>) => void;
     onClose: () => void;
-    onLogEarnings: () => void;
+    /** Web app: the journal is a life memo, so its link opens the Memo tab. */
+    onOpenMemos: () => void;
 }
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -28,6 +33,11 @@ const HABIT_GROUPS: Array<{ label: string; has: (start: number | null) => boolea
     {label: 'Anytime', has: t => t === null}
 ];
 const MILESTONE_LIMIT = 5;
+/** "What got in the way" (section 39): a few one-tap reasons, so noting a slip takes seconds. */
+const MISS_REASONS = ['tired', 'phone', 'people', 'forgot', 'plan didn\'t fit', 'other'];
+const MISS_LIMIT = 5;
+type MissDraft = { status?: MissedNote['status']; reason?: string };
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Short chip label: "Fri 4", with the month only when it is not this month. */
 function chipLabel(date: string, today: string) {
@@ -39,7 +49,6 @@ function dayLabel(date: string, opts: Intl.DateTimeFormatOptions = {weekday: 'sh
     return new Date(y, m - 1, d).toLocaleDateString(undefined, opts);
 }
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
 
 function habitMeta(h: GistHabit): string {
     if (h.weekly) {
@@ -49,10 +58,22 @@ function habitMeta(h: GistHabit): string {
     return h.startTime === null ? '' : clock(h.startTime);
 }
 
-/** D48: one screen to close the day. Every tick writes the same data the other panes use. */
-export default function DailyGist({routine, updateRoutineWith, onClose, onLogEarnings}: DailyGistProps) {
-    const {formatCurrency} = useCurrency();
-    const money = (n: number) => formatCurrency(n, {minimumFractionDigits: 0, maximumFractionDigits: n % 1 === 0 ? 0 : 2});
+/** A Gist section that folds (his ask 2026-12-07: less scrolling). The summary keeps the title and a count. */
+function Fold({id, title, meta, open, children}: { id: string; title: React.ReactNode; meta?: React.ReactNode; open?: boolean; children: React.ReactNode }) {
+    return (
+        <details className="gist-section gist-fold" open={open} aria-labelledby={id}>
+            <summary>
+                <h3 id={id}>{title}</h3>
+                {meta !== undefined && <span className="gist-meta">{meta}</span>}
+                <ChevronDown size={16} className="gist-fold-chev" aria-hidden="true"/>
+            </summary>
+            <div className="gist-fold-body">{children}</div>
+        </details>
+    );
+}
+
+/** D48: one screen for the end of the day. Every tick writes the same data the other panes use. */
+export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos}: DailyGistProps) {
     const today = getTodayDateStr();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
@@ -81,13 +102,52 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
         milestones: state.milestones,
         milestonesDone: state.milestonesDone,
         coins: state.coins,
-        counters,
-        memos: state.plans.byRoutine[routine.id] || []
+        counters
     }, today), [routine, state, counters, today]);
 
-    const [journal, setJournal] = useState(() => ({did: gist.journal?.did || '', win: gist.journal?.win || '', lesson: gist.journal?.lesson || ''}));
-    const journalDirty = journal.did !== (gist.journal?.did || '') || journal.win !== (gist.journal?.win || '') || journal.lesson !== (gist.journal?.lesson || '');
-    const journalEmpty = !journal.did.trim() && !journal.win.trim() && !journal.lesson.trim();
+    // Journal (section 38): one box; each save appends an entry to this month's note. Add as often as you like.
+    const vault = getVaultMemos();
+    const [entry, setEntry] = useState('');
+    const [journalStatus, setJournalStatus] = useState<{ ok: boolean; text: string } | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [notePath, setNotePath] = useState<string | null>(null);
+    // @ in the journal tags any goal, habit or habit tag (his ask, 2026-12-07).
+    const mentionOptions = useMemo<MentionOption[]>(() => {
+        const habits = habitsOf(routine);
+        const named = (list: Array<{ id: string; name?: string }> | undefined, type: string) =>
+            (list || []).filter(x => x.name?.trim()).map(x => ({id: x.id, name: x.name!.trim(), type}));
+        const tags = [...new Set(habits.flatMap(h => parseTags(h.tags)))].map(t => ({id: t, name: t, type: 'Tag'}));
+        return [...named(habits, 'Habit'), ...named(routine.routineGoals, 'Routine goal'), ...named(state.goals.life, 'Life goal'), ...named(state.goals.money, 'Money goal'), ...tags];
+    }, [routine, state.goals]);
+    useEffect(() => { void journalNotePath(today).then(setNotePath); }, [today]);
+
+    // What got in the way: planned habits whose block has ended, not done, and not noted yet today. Collapsed by default.
+    const [noted, setNoted] = useState<Set<string> | null>(null);
+    const [missOpen, setMissOpen] = useState(false);
+    const [drafts, setDrafts] = useState<Record<string, MissDraft>>({});
+    const [missAll, setMissAll] = useState(false);
+    useEffect(() => { void missedNotedToday(routine, today).then(setNoted); }, [routine.id, routine.name, today]);
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const missed = noted ? gist.habits.filter(h => !h.weekly && !h.done && h.endTime !== null && h.endTime <= nowMin && !noted.has(h.name)) : [];
+    const missReady = missed.filter(h => drafts[h.id]?.status && drafts[h.id]?.reason);
+    const setDraft = (id: string, d: MissDraft) => setDrafts(prev => ({...prev, [id]: d}));
+    const saveMissed = async () => {
+        if (!missReady.length || saving) return;
+        setSaving(true);
+        try {
+            await addMissedNotes(routine, today, missReady.map(h => ({name: h.name, start: h.startTime!, status: drafts[h.id]!.status!, reason: drafts[h.id]!.reason!})));
+            setNoted(prev => new Set([...(prev || []), ...missReady.map(h => h.name)]));
+            setDrafts({});
+            setMissOpen(false);
+            const now = new Date();
+            setJournalStatus({ok: true, text: `Noted at ${clock(now.getHours() * 60 + now.getMinutes())}`});
+            setNotePath(await journalNotePath(today));
+        } catch (err) {
+            setJournalStatus({ok: false, text: `Not saved: ${err instanceof Error ? err.message : String(err)}`});
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const slots = (dispatch.personas || []).flatMap(p => (p.platforms || []).flatMap(pl =>
         getResolvedPlatformSlots(dispatch, today, pl).map(s => ({...s, platform: pl.label}))));
@@ -105,21 +165,29 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
     };
     const completeTask = (id: string) => storageManager.updateQuickTasks(prev => prev.map(t => (t.id === id ? {...t, completed: true, completedAt: new Date().toISOString()} : t)));
     const toggleMilestone = (key: string) => storageManager.updateMilestonesDone(prev => toggleMilestoneDone(prev, key));
-    /** Writes the day's block into this month's journal memo; the routine fields (habit tick) are applied from the latest routine. */
-    const writeJournalMemo = () => storageManager.updateMemos(routine.id, saveJournal(routine, storageManager.getMemos(routine.id).routineMemos, today, journal).memos);
-    const journalFields = (r: Routine) => saveJournal(r, [], today, journal).routine;
-    const saveJournalNow = () => {
-        writeJournalMemo();
-        updateRoutineWith(journalFields);
+    /** Appends the box as one entry and ticks the journal habit; false when the write failed (the text stays in the box). */
+    const addEntry = async (): Promise<boolean> => {
+        const text = entry.trim();
+        if (!text || saving) return !text;
+        setSaving(true);
+        try {
+            await addJournalEntry(routine, today, text);
+            updateRoutineWith(r => tickJournalHabit(r, today));
+            setEntry('');
+            const now = new Date();
+            setJournalStatus({ok: true, text: `Added at ${clock(now.getHours() * 60 + now.getMinutes())}`});
+            setNotePath(await journalNotePath(today));
+            return true;
+        } catch (err) {
+            setJournalStatus({ok: false, text: `Not saved: ${err instanceof Error ? err.message : String(err)}`});
+            return false;
+        } finally {
+            setSaving(false);
+        }
     };
-    const closeTheDay = () => {
-        // An unsaved journal is saved first, so the journal habit it ticks counts in the score.
-        const withJournal = journalDirty && !journalEmpty;
-        if (withJournal) writeJournalMemo();
-        updateRoutineWith(r => {
-            const saved = withJournal ? {...r, ...journalFields(r)} : r;
-            return {...(saved === r ? {} : saved), ...closeDay(saved, today, buildDailyGist({routine: saved}, today).score)};
-        });
+    const openJournal = () => {
+        if (vault && notePath) void vault.open(notePath);
+        else if (!vault) onOpenMemos();
     };
 
     return (
@@ -133,18 +201,17 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                     </span>
                 </div>
 
-                <section className="gist-section" aria-labelledby="gist-habits">
-                    <h3 id="gist-habits">Today's habits</h3>
+                <Fold id="gist-habits" title="Today's habits" meta={`${gist.score.done} / ${gist.score.total}`} open>
                     {gist.habits.length === 0 && <p className="gist-empty">No habits planned for today.</p>}
                     {HABIT_GROUPS.map(group => {
                         const list = gist.habits.filter(h => group.has(h.startTime));
                         if (!list.length) return null;
                         return (
-                            <div key={group.label} className="gist-group">
-                                <h4 className="gist-group-head">
+                            <details key={group.label} className="gist-group" open={list.some(h => !h.done)}>
+                                <summary className="gist-group-head">
                                     <span>{group.label}</span>
                                     <span className="gist-meta">{list.filter(h => h.done).length} / {list.length}</span>
-                                </h4>
+                                </summary>
                                 <ul className="gist-list gist-habits">
                                     {list.map(h => (
                                         <li key={h.id} className={`gist-row ${h.done ? 'is-done' : ''}`}>
@@ -156,15 +223,14 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                         </li>
                                     ))}
                                 </ul>
-                            </div>
+                            </details>
                         );
                     })}
-                </section>
+                </Fold>
 
                 {(gistCounters.length > 0 || counters.length > 0) && (
-                    <section className="gist-section" aria-labelledby="gist-counters">
-                        <div className="gist-section-head">
-                            <h3 id="gist-counters">Counters</h3>
+                    <Fold id="gist-counters" title="Counters" meta={gistCounters.length}>
+                        <div className="gist-section-head gist-fold-actions">
                             <button type="button" className="gist-link" aria-expanded={choosingCounters} onClick={() => setChoosingCounters(o => !o)}>
                                 {choosingCounters ? 'Done' : 'Choose counters'}
                             </button>
@@ -211,12 +277,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                 );
                             })}
                         </ul>
-                    </section>
+                    </Fold>
                 )}
 
                 {gist.tasks.length > 0 && (
-                    <section className="gist-section" aria-labelledby="gist-tasks">
-                        <h3 id="gist-tasks">Tasks</h3>
+                    <Fold id="gist-tasks" title="Tasks" meta={gist.tasks.length}>
                         <ul className="gist-list">
                             {gist.tasks.map(t => (
                                 <li key={t.id} className="gist-row">
@@ -227,12 +292,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                 </li>
                             ))}
                         </ul>
-                    </section>
+                    </Fold>
                 )}
 
                 {(gist.milestones.due.length > 0 || gist.milestones.upcoming.length > 0) && (
-                    <section className="gist-section" aria-labelledby="gist-milestones">
-                        <h3 id="gist-milestones">Milestones</h3>
+                    <Fold id="gist-milestones" title="Milestones" meta={gist.milestones.due.length ? `${gist.milestones.due.length} due` : `${gist.milestones.upcoming.length} coming`} open={gist.milestones.due.length > 0}>
                         {gist.milestones.due.length > MILESTONE_LIMIT && (
                             <button type="button" className="gist-link" onClick={() => setAllMilestones(a => !a)}>
                                 {allMilestones ? 'Show the latest only' : `Show all ${gist.milestones.due.length} due`}
@@ -255,12 +319,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                 </li>
                             ))}
                         </ul>
-                    </section>
+                    </Fold>
                 )}
 
                 {slots.length > 0 && (
-                    <section className="gist-section" aria-labelledby="gist-dispatch">
-                        <h3 id="gist-dispatch">Content dispatch</h3>
+                    <Fold id="gist-dispatch" title="Content dispatch" meta={`${slots.filter(x => x.completed).length} / ${slots.length}`}>
                         <ul className="gist-list">
                             {slots.map(s => (
                                 <li key={s.id} className={`gist-row ${s.completed ? 'is-done' : ''}`}>
@@ -273,25 +336,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                 </li>
                             ))}
                         </ul>
-                    </section>
+                    </Fold>
                 )}
 
-                <section className="gist-section gist-money" aria-labelledby="gist-money">
-                    <h3 id="gist-money">Money</h3>
-                    <div className="gist-money-row">
-                        <span className="gist-meta">
-                            This month <strong>{money(gist.money.monthEarned)}</strong>
-                            {gist.money.monthTarget > 0 && <> of {money(gist.money.monthTarget)}</>}
-                        </span>
-                        <button type="button" className="secondary gist-action" onClick={onLogEarnings}>
-                            <Wallet size={15} aria-hidden="true"/> Log earnings
-                        </button>
-                    </div>
-                </section>
-
                 {gist.carriedOver.length > 0 && (
-                    <section className="gist-section" aria-labelledby="gist-carry">
-                        <h3 id="gist-carry">Carried over</h3>
+                    <Fold id="gist-carry" title="Carried over" meta={gist.carriedOver.length}>
                         <p className="gist-hint">Missed days wait here until done. Tap a day to mark it done late.</p>
                         <ul className="gist-list">
                             {(allCarried ? gist.carriedOver : gist.carriedOver.slice(0, CARRY_LIMIT)).map(c => {
@@ -328,34 +377,87 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                                 {allCarried ? 'Show fewer habits' : `Show all ${gist.carriedOver.length} habits`}
                             </button>
                         )}
-                    </section>
+                    </Fold>
                 )}
 
-                <section className="gist-section" aria-labelledby="gist-journal">
-                    <h3 id="gist-journal">Journal</h3>
+                <Fold id="gist-journal" title="Journal" open>
+                    <div className="gist-section-head gist-fold-actions">
+                        {(vault ? notePath : true) ? (
+                            <button type="button" className="gist-link gist-journal-open" onClick={openJournal}
+                                    title={vault ? 'Open the note to read or edit it' : 'Opens the Memo tab, where this month\'s journal memo lives'}>
+                                {gist.journalNote} <ExternalLink size={13} aria-hidden="true"/>
+                            </button>
+                        ) : (
+                            <span className="gist-meta">Your first entry starts {gist.journalNote}</span>
+                        )}
+                    </div>
                     <div className="gist-journal">
-                        {([['did', 'What I did'], ['win', 'One win'], ['lesson', 'One lesson']] as const).map(([k, label]) => (
-                            <label key={k} className="gist-field">
-                                <span>{label}</span>
-                                <textarea rows={2} value={journal[k]} onChange={e => setJournal(j => ({...j, [k]: e.target.value}))}/>
-                            </label>
-                        ))}
+                        {missed.length > 0 && (
+                            <div className="gist-missed">
+                                {!missOpen ? (
+                                    <div className="gist-missed-prompt">
+                                        <span className="gist-hint">{missed.length} planned {missed.length === 1 ? 'habit' : 'habits'} didn't happen on time today.</span>
+                                        <button type="button" className="gist-link" aria-expanded="false" onClick={() => setMissOpen(true)}>Note why</button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p className="gist-hint">Optional. One tap each: it shows later what gets in the way.</p>
+                                        <ul className="gist-list">
+                                            {(missAll ? missed : missed.slice(0, MISS_LIMIT)).map(h => {
+                                                const d = drafts[h.id] || {};
+                                                return (
+                                                    <li key={h.id} className="gist-carry">
+                                                        <span className="gist-name">{h.name} <span className="gist-meta">{clock(h.startTime!)}</span></span>
+                                                        <div className="gist-chips" role="group" aria-label={`Why ${h.name} didn't happen`}>
+                                                            {!d.status && (['late', 'skipped'] as const).map(st => (
+                                                                <button key={st} type="button" className="gist-chip" aria-pressed="false" onClick={() => setDraft(h.id, {status: st})}>{cap(st)}</button>
+                                                            ))}
+                                                            {d.status && (
+                                                                <button type="button" className="gist-chip is-done" aria-pressed="true" title="Tap to change" onClick={() => setDraft(h.id, {})}>{cap(d.status)}</button>
+                                                            )}
+                                                            {d.status && !d.reason && MISS_REASONS.map(r => (
+                                                                <button key={r} type="button" className="gist-chip" aria-pressed="false" onClick={() => setDraft(h.id, {...d, reason: r})}>{cap(r)}</button>
+                                                            ))}
+                                                            {d.reason && (
+                                                                <button type="button" className="gist-chip is-done" aria-pressed="true" title="Tap to change" onClick={() => setDraft(h.id, {status: d.status})}>{cap(d.reason)}</button>
+                                                            )}
+                                                        </div>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                        {missed.length > MISS_LIMIT && (
+                                            <button type="button" className="gist-link" onClick={() => setMissAll(a => !a)}>
+                                                {missAll ? 'Show fewer' : `+${missed.length - MISS_LIMIT} more`}
+                                            </button>
+                                        )}
+                                        <div className="gist-journal-foot">
+                                            <button type="button" className="gist-link" onClick={() => { setMissOpen(false); setDrafts({}); }}>Not now</button>
+                                            <button type="button" className="secondary gist-action" disabled={!missReady.length || saving} onClick={() => void saveMissed()}>
+                                                {missReady.length ? `Save ${missReady.length} to journal` : 'Save to journal'}
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                        <label className="gist-field">
+                            <span className="sr-only">Journal entry</span>
+                            <MentionTextarea rows={4} value={entry} onChange={setEntry} options={mentionOptions}
+                                             placeholder="Anything on your mind: a win, a lesson, a slip. Type @ to tag a goal, habit or tag."/>
+                        </label>
                         <div className="gist-journal-foot">
-                            <span className="gist-meta">
-                                {[
-                                    gist.journal && !journalDirty ? `Saved in ${gist.journalMemo}` : journalDirty ? 'Not saved yet' : '',
-                                    gist.journalHabitId ? 'saving ticks your journal habit' : ''
-                                ].filter(Boolean).join(' · ')}
+                            <span className={`gist-meta ${journalStatus && !journalStatus.ok ? 'is-late' : ''}`} role="status">
+                                {[journalStatus?.text, gist.journalHabitId ? 'adding ticks your journal habit' : ''].filter(Boolean).join(' · ')}
                             </span>
-                            <button type="button" className="secondary gist-action" disabled={!journalDirty || journalEmpty} onClick={saveJournalNow}>
-                                Save journal
+                            <button type="button" className="secondary gist-action" disabled={!entry.trim() || saving} onClick={() => void addEntry()}>
+                                {saving ? 'Adding…' : 'Add to journal'}
                             </button>
                         </div>
                     </div>
-                </section>
+                </Fold>
 
-                <section className="gist-section" aria-labelledby="gist-tomorrow">
-                    <h3 id="gist-tomorrow">Tomorrow · {dayLabel(gist.tomorrow.date, {weekday: 'long'})}</h3>
+                <Fold id="gist-tomorrow" title={`Tomorrow · ${dayLabel(gist.tomorrow.date, {weekday: 'long'})}`}>
                     <ul className="gist-list">
                         {gist.tomorrow.firstBlock && (
                             <li className="gist-row gist-upcoming">
@@ -371,18 +473,8 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onLogEar
                         ))}
                         {!gist.tomorrow.firstBlock && gist.tomorrow.special.length === 0 && <li className="gist-empty">Nothing planned yet.</li>}
                     </ul>
-                </section>
+                </Fold>
 
-                <div className="gist-close">
-                    {gist.closed && (
-                        <p className="gist-closed" role="status">
-                            <Moon size={15} aria-hidden="true"/> Day closed at {timeOf(gist.closed.at)} with {gist.closed.done} / {gist.closed.total}. Rest well.
-                        </p>
-                    )}
-                    <button type="button" className="primary gist-close-btn" onClick={closeTheDay}>
-                        {gist.closed ? 'Close the day again' : 'Close the day'}
-                    </button>
-                </div>
             </div>
         </BaseModal>
     );

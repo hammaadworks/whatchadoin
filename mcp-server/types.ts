@@ -37,6 +37,7 @@ export interface Habit {
     templateId?: string;
     templateIds?: string[];
     carryOver?: boolean;
+    tags?: string[];
     [key: string]: unknown;
 }
 

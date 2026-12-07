@@ -1,3 +1,4 @@
+import {ymdLocal} from '../utils/localDate';
 import React, {useEffect, useMemo, useState} from "react";
 import { storageManager } from "../services/storageManager";
 import {
@@ -99,7 +100,7 @@ const CAREER_START_MONTH = 1;
 const NOW = new Date();
 const CURRENT_YEAR = NOW.getFullYear();
 const CURRENT_MONTH = NOW.getMonth() + 1;
-const TODAY_STR = NOW.toISOString().slice(0, 10);
+const TODAY_STR = ymdLocal(NOW);
 const YEARS = Array.from({length: CURRENT_YEAR - CAREER_START_YEAR + 3}, (_, i) => CAREER_START_YEAR + i);
 const SOURCE_PRESETS = ["Startup", "Dividend", "Job", "Freelance", "Consulting", "Investment", "Product", "Broke / Nil", "Other"];
 const COINS_SECTIONS_KEY = "whatchadoin.coins.sections";
@@ -112,7 +113,7 @@ function monthKey(y: number, m: number) {
 function addMonthsToToday(months: number) {
     const d = new Date();
     d.setMonth(d.getMonth() + months);
-    return d.toISOString().slice(0, 10);
+    return ymdLocal(d);
 }
 
 function emptyRangeDraft() {
@@ -431,7 +432,7 @@ export default function CoinsPane({
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `coins-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `coins-ledger-${ymdLocal(new Date())}.csv`;
         a.click();
         URL.revokeObjectURL(url);
     }

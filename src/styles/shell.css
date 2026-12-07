@@ -1513,6 +1513,19 @@ input, textarea {
     overflow: hidden; /* text never spills into the next block */
 }
 
+/* Past blocks (today, clock past their end) grey a little; hover or focus brings the colour back */
+.time-block[data-past] {
+    filter: saturate(0.35) brightness(0.92);
+    opacity: 0.8;
+    transition: filter 0.2s, opacity 0.2s, box-shadow 0.2s;
+}
+
+.time-block[data-past]:hover,
+.time-block[data-past]:focus-visible {
+    filter: none;
+    opacity: 1;
+}
+
 .time-block[data-compact] .time-block-meta,
 .time-block[data-compact] > div > button,
 .time-block[data-compact] > button {
@@ -1524,8 +1537,8 @@ input, textarea {
     min-height: 64px !important;
     overflow: visible;
     z-index: 40 !important;
-    background-color: var(--surface) !important;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25) !important;
+    /* keeps its own solid colour while it opens; the soft lift says "this one is active" */
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.3) !important;
 }
 
 .time-block[data-compact]:is(:focus-within, :hover) .time-block-meta,
@@ -1542,7 +1555,8 @@ input, textarea {
     display: none;
     flex-shrink: 0;
     font-size: var(--fs-xs);
-    color: var(--text);
+    color: inherit; /* the block's ink on its solid colour */
+    opacity: 0.85;
     white-space: nowrap;
 }
 
@@ -1737,10 +1751,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     font-size: 11px !important;
 }
 
-.time-block[data-crowded]:is(:focus-within, :hover) {
-    left: 10px !important;
-    width: min(320px, calc(100% - 20px)) !important;
-}
+/* A crowded block keeps its own column on hover (it only grows taller via [data-compact]).
+   Moving it to the left edge pulled it out from under the cursor: hover ended, it jumped back, and it flickered. */
 
 .time-block[data-crowded]:is(:focus-within, :hover) .time-block-range {
     display: none;
@@ -2144,7 +2156,30 @@ button > svg {
     font-style: italic;
 }
 
-/* Header: three everyday actions stay in the bar on a wide pane; everything else lives in the ⋯ menu at every width */
+/* Header (2026-12-07, his ask: one clean, consistent bar at every size).
+   Same three zones everywhere: logo | routine (truly centred) | actions.
+   Daily Gist + Assistant always stay in the bar (labels when there is room, icons when not);
+   Wallet and Private mode live in the bar on wide panes and in the ⋯ menu below 1180px. */
+/* Two balanced clusters (his note: "the top bar does not look symmetric"): identity on the left (logo | routine),
+   actions on the right, both on the page gutter. A lone centred pill between a light left and a heavy right read lopsided. */
+.header.hv2 {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+}
+.header.hv2 > .header-left-group { flex: none; }
+.header.hv2 > .header-center-wrapper {
+    flex: 0 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    padding-left: var(--s-3);
+    border-left: 1px solid var(--hairline);
+}
+.header.hv2 > .header-primary-actions { margin-left: auto; }
+.header.hv2 > .header-menu-btn { flex: none; }
+.routine-pill-range { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.routine-date { display: none; }
+
 .header-primary-actions {
     display: flex;
     align-items: center;
@@ -2157,9 +2192,16 @@ button > svg {
 }
 
 @container app (max-width: 1179px) {
-    .header-primary-actions {
-        display: none;
-    }
+    .header-primary-actions .header-secondary-action { display: none; }
+    .header-primary-actions .header-btn-text,
+    .header-primary-actions .header-action-value { display: none; }
+    .header-primary-actions .header-action { min-width: var(--tap); min-height: var(--tap); justify-content: center; padding: 0; }
+    /* the ⋯ menu keeps only what left the bar */
+    .header-menu-primary > .header-action:not(.header-secondary-action) { display: none; }
+}
+
+@container app (max-width: 420px) {
+    .routine-pill-range { display: none; }
 }
 
 @container app (min-width: 1180px) {
@@ -2635,4 +2677,12 @@ button > svg {
 .milestones-list-scroll-container > *,
 .item-card {
     flex-shrink: 0;
+}
+
+/* Header, mid-width desktops: keep every action in the bar but drop the secondary labels (₹10.6Cr instead of "Wallet goal ₹10,63,58,000") */
+@container app (min-width: 1180px) and (max-width: 1499px) {
+    .header-primary-actions .header-secondary-action .header-btn-text,
+    .header-primary-actions .header-action-hint,
+    .header-primary-actions .header-wallet-amount-full { display: none; }
+    .header-primary-actions .header-wallet-amount-compact { display: inline; }
 }

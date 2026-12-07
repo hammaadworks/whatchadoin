@@ -1,3 +1,4 @@
+import {ymdLocal} from '../../utils/localDate';
 import { useMemo } from 'react';
 import { Calendar, CheckCircle2, Globe, Pencil, Plus, } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -73,7 +74,7 @@ export default function MilestonesView({
             <button
                 onClick={() => {
                     setEditingMilestoneIdx(null);
-                    const initialDate = effectiveDate || new Date().toISOString().split('T')[0] || '';
+                    const initialDate = effectiveDate || ymdLocal(new Date());
                     const day = initialDate ? new Date(initialDate + 'T00:00:00').getDay() : 4;
                     setMilestoneForm({
                         date: initialDate,

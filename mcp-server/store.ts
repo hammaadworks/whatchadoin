@@ -39,6 +39,22 @@ export function vaultStateRelative(vaultRoot: string): string {
     return VAULT_STATE_RELATIVE;
 }
 
+/** The vault root given with `--vault`, or null (design log section 38: the journal then lives in the vault). */
+export function vaultRoot(argv: string[] = process.argv.slice(2)): string | null {
+    const v = readArg(argv, '--vault');
+    return v ? path.resolve(expandHome(v)) : null;
+}
+
+/** The plugin's "Journal folder" setting (safe vault-relative folder), else its default. */
+export function vaultJournalFolder(vaultRoot: string): string {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(vaultRoot, '.obsidian', 'plugins', 'whatchadoin', 'data.json'), 'utf8'));
+        const p = typeof cfg?.journalFolder === 'string' ? cfg.journalFolder.trim().replace(/^\/+|\/+$/g, '') : '';
+        if (p && !p.split('/').some((seg: string) => seg === '..' || seg === '.' || !seg)) return p;
+    } catch { /* no plugin settings yet: use the default */ }
+    return 'whatchadoin_journal';
+}
+
 function readArg(argv: string[], flag: string): string | undefined {
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]!;
@@ -283,9 +299,18 @@ export function normalizeLoadedState(parsed: any): WhatchadoinState {
     };
 }
 
+const stampOf = (s: { revision?: number; updatedAt?: string } | null) => (s ? `${s.revision ?? ''}|${s.updatedAt ?? ''}` : null);
+
+/** The file's revision|updatedAt, or null when it is missing or unreadable (those cases are guarded elsewhere). */
+function readStamp(file: string): string | null {
+    try { return stampOf(JSON.parse(fs.readFileSync(file, 'utf-8'))); } catch { return null; }
+}
+
 class Store {
     private state: WhatchadoinState | null = null;
     private lastMtime: number = 0;
+    /** revision|updatedAt of the file as last read or written: save() refuses when the disk no longer matches (no stale overwrite). */
+    private baseStamp: string | null = null;
     private saveListeners = new Set<() => void>();
     /** Set while the state file exists but cannot be parsed: never write over it. */
     private corruptReason: string | null = null;
@@ -313,7 +338,7 @@ class Store {
         try {
             if (fs.existsSync(STATE_FILE_PATH)) {
                 const stat = fs.statSync(STATE_FILE_PATH);
-                if (stat.mtimeMs > this.lastMtime) {
+                if (stat.mtimeMs !== this.lastMtime) { // !== : a file swapped in with an older mtime (iCloud, restore) must reload too
                     this.load();
                 }
             }
@@ -338,7 +363,9 @@ class Store {
                 let raw: string;
                 try {
                     raw = fs.readFileSync(targetPath, 'utf-8');
-                    this.state = normalizeLoadedState(JSON.parse(raw));
+                    const parsed = JSON.parse(raw);
+                    this.baseStamp = stampOf(parsed); // from the raw file, before normalising fills any gaps
+                    this.state = normalizeLoadedState(parsed);
                 } catch (e) {
                     // File exists but is unreadable (conflict copy, half-synced): keep the last good state, never fall back to a default or overwrite it.
                     console.error('[Store] State file exists but cannot be parsed; refusing to replace it:', e);
@@ -414,6 +441,12 @@ class Store {
         if (!this.state) return;
         if (this.corruptReason) throw new Error(`Refusing to overwrite an unreadable state file (${this.corruptReason}). Fix or restore it first.`);
         assertStatePayload(this.state);
+        // Never write over a file another writer changed since we read it: drop our stale copy and ask for a retry.
+        const disk = readStamp(STATE_FILE_PATH);
+        if (disk !== null && this.baseStamp !== null && disk !== this.baseStamp) {
+            this.load();
+            throw new Error('The data file was changed by another app or device after it was read. Nothing was saved; run the request again.');
+        }
         try {
             this.state.updatedAt = new Date().toISOString();
             this.state.revision = (this.state.revision || 1) + 1;
@@ -424,6 +457,7 @@ class Store {
             writeAtomic(STATE_FILE_PATH, JSON.stringify(this.state, null, 2));
             const stat = fs.statSync(STATE_FILE_PATH);
             this.lastMtime = stat.mtimeMs;
+            this.baseStamp = stampOf(this.state);
 
             // Notify save listeners (e.g. background Gist sync)
             this.saveListeners.forEach(fn => {
@@ -440,9 +474,16 @@ class Store {
         if (this.corruptReason) throw new Error(`Refusing to overwrite an unreadable state file (${this.corruptReason}).`);
         stripApiKeys(next);
         assertStatePayload(next);
+        // A remote copy may be older than it looks (merged elsewhere and re-stamped): keep a dated copy of the file it replaces.
+        if (fs.existsSync(STATE_FILE_PATH)) {
+            const dir = path.join(path.dirname(STATE_FILE_PATH), 'backups');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.copyFileSync(STATE_FILE_PATH, path.join(dir, `routine_before-gist-pull_${new Date().toISOString().replace(/[:.]/g, '-')}.json`));
+        }
         writeAtomic(STATE_FILE_PATH, JSON.stringify(next, null, 2));
         this.state = next;
         this.lastMtime = fs.statSync(STATE_FILE_PATH).mtimeMs;
+        this.baseStamp = stampOf(next);
     }
 
     // Getters and Mutators

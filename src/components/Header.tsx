@@ -152,7 +152,8 @@ export default function Header({
                         setMenuOpen(false);
                         onOpenGist();
                     }}
-                    title="Daily Gist: tick everything for today and close the day"
+                    title="Daily Gist: tick everything for today"
+                    aria-label="Daily Gist"
                 >
                     <ListChecks size={16}/>
                     <span className="header-btn-text">Daily Gist</span>
@@ -166,6 +167,7 @@ export default function Header({
                     setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'));
                 }}
                 title="Open the AI assistant (add your key in Settings → AI)"
+                aria-label="Assistant"
             >
                 <Sparkles size={16}/>
                 <span className="header-btn-text">Assistant</span>
@@ -174,32 +176,33 @@ export default function Header({
             {walletTotal !== undefined && (
                 <button
                     type="button"
-                    className="header-action header-wallet-btn"
+                    className="header-action header-wallet-btn header-secondary-action"
                     onClick={() => {
                         setMenuOpen(false);
                         onWalletClick?.();
                     }}
                     title={`Wallet goal: ${money(walletTotal)}`}
+                    aria-label={`Wallet goal ${money(walletTotal)}`}
                 >
                     <Wallet size={16}/>
                     <span className="header-btn-text">Wallet goal</span>
                     <span className="header-action-value header-wallet-amount-full">{money(walletTotal)}</span>
                     <span className="header-action-value header-wallet-amount-compact">
-                        {walletTotal >= 1000000
-                            ? `${currencySymbol}${(walletTotal / 1000000).toFixed(walletTotal % 1000000 === 0 ? 0 : 1)}M`
-                            : walletTotal >= 10000
-                                ? `${currencySymbol}${(walletTotal / 1000).toFixed(walletTotal % 1000 === 0 ? 0 : 1)}k`
-                                : money(walletTotal)}
+                        {/* ₹ reads in lakh/crore ("₹10.6Cr"), other currencies in K/M */}
+                        {walletTotal >= 10000
+                            ? `${currencySymbol}${new Intl.NumberFormat(currencySymbol === '₹' ? 'en-IN' : 'en', {notation: 'compact', maximumFractionDigits: 1}).format(walletTotal)}`
+                            : money(walletTotal)}
                     </span>
                 </button>
             )}
 
             <button
                 type="button"
-                className="header-action"
+                className="header-action header-privacy-btn header-secondary-action"
                 onClick={() => setIsPublicView(prev => !prev)}
                 aria-pressed={isPublicView}
                 title={isPublicView ? 'Public mode: private items are hidden' : 'Private mode: showing everything'}
+                aria-label={isPublicView ? 'Public mode, private items hidden' : 'Private mode, showing everything'}
             >
                 {isPublicView ? <Globe size={16}/> : <Lock size={16}/>}
                 <span className="header-btn-text">{isPublicView ? 'Public mode' : 'Private mode'}</span>
@@ -209,7 +212,7 @@ export default function Header({
     );
 
     return (
-        <header className="header" ref={headerRef}>
+        <header className="header hv2" ref={headerRef}>
             <div className="header-left-group">
                 <button
                     type="button"

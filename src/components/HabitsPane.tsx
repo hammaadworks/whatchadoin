@@ -1,4 +1,7 @@
+import {ymdLocal} from '../utils/localDate';
 import {colorName} from '../utils/colors';
+import HabitDesc from './habits/HabitDesc';
+import {getTodayDateStr} from '../utils/counterStore';
 import * as React from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -39,7 +42,7 @@ import {
     getBundleVisibility
 } from '../utils';
 import type { HabitBundle, Routine } from '../types/routine';
-import { habitOnTemplate } from '../utils/dailyGist';
+import { habitOnTemplate, setHabitsDone } from '../utils/dailyGist';
 import HabitList from './habits/HabitList';
 import HabitWeeklyPieView from './habits/HabitWeeklyPieView';
 import MilestonesView from './habits/MilestonesView';
@@ -47,6 +50,7 @@ import TimelogView from './habits/TimelogView';
 import LinkedMilestonesSection from './habits/LinkedMilestonesSection';
 import BundleModal from './habits/BundleModal';
 import { addAppEventListener } from '../utils/events';
+import { habitMatchesQuery, parseTags } from '../utils/habitTags';
 
 
 const COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5', '#E07A5F'];
@@ -141,6 +145,8 @@ export default function HabitsPane({
         color: string;
         isPublic?: boolean;
         carryOver?: boolean;
+        /** comma separated in the form; stored as string[] */
+        tags?: string;
         templateId?: string;
         templateIds?: string[];
     }>({
@@ -805,7 +811,7 @@ export default function HabitsPane({
         const handleFab = () => {
             if (calendarSubTab === 'milestones') {
                 setEditingMilestoneIdx(null);
-                const curDate = effectiveDate || new Date().toISOString().split('T')[0] || '';
+                const curDate = effectiveDate || ymdLocal(new Date());
                 const day = curDate ? new Date(curDate + 'T00:00:00').getDay() : 4;
                 setMilestoneForm({
                     date: curDate,
@@ -854,6 +860,7 @@ export default function HabitsPane({
             color: goal.color || '',
             isPublic: !!goal.isPublic,
             carryOver: goal.carryOver !== false,
+            tags: parseTags(goal.tags).join(', '),
             templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
             templateIds: tIds
         });
@@ -869,6 +876,7 @@ export default function HabitsPane({
             ...goal,
             name: '0_' + goalName,
             id: 'rg-' + Date.now(),
+            startDate: getTodayDateStr(),
             completed: false,
             templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
             templateIds: tIds
@@ -903,6 +911,7 @@ export default function HabitsPane({
             isPublic: !!habitForm.isPublic,
             // Daily Gist carry-over: default (true) is stored as absent
             carryOver: habitForm.carryOver === false ? false : undefined,
+            tags: parseTags(habitForm.tags).length ? parseTags(habitForm.tags) : undefined,
             color: habitForm.color,
             templateId: primaryTId,
             templateIds: selectedTIds
@@ -946,7 +955,7 @@ export default function HabitsPane({
             }
         } else {
             const newGoal = {
-                ...goalData, id: 'rg-' + Date.now(), completed: false
+                ...goalData, id: 'rg-' + Date.now(), startDate: getTodayDateStr(), completed: false
             };
             setHabits([...(habits || []), newGoal]);
         }
@@ -1017,18 +1026,8 @@ export default function HabitsPane({
         const targetDone = !isCurrentlyDone;
 
         if (effectiveDate) {
-            const currentLogs = activeRoutine?.dailyLogs || {};
-            const dayLog = { ...(currentLogs[effectiveDate] || {}) };
-            bundle.items.forEach(item => {
-                dayLog[item.habitId] = targetDone;
-            });
-            if (updateActiveRoutine) {
-                updateActiveRoutine({
-                    dailyLogs: {
-                        ...currentLogs,
-                        [effectiveDate]: dayLog
-                    }
-                });
+            if (updateActiveRoutine && activeRoutine) {
+                updateActiveRoutine(setHabitsDone(activeRoutine, effectiveDate, bundle.items.map(i => i.habitId), targetDone));
             }
         } else {
             const updatedHabits = (habits || []).map(h => {
@@ -1139,7 +1138,10 @@ export default function HabitsPane({
     let displayedRoutineGoals: any[] = templateFilteredHabits;
 
     if (searchQuery) {
-        displayedRoutineGoals = displayedRoutineGoals.filter(g => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()));
+        // Search finds EVERY habit, so an extra on an off day can be ticked (an extra fast on Tuesday); those are marked "extra".
+        const planned = new Set(templateFilteredHabits.map(g => g.id));
+        displayedRoutineGoals = allVisibleHabits.filter(g => habitMatchesQuery(g, searchQuery))
+            .map(g => (planned.has(g.id) ? g : {...g, offDay: true}));
     }
 
     if (habitFilterRoutineGoalId) {
@@ -1159,8 +1161,25 @@ export default function HabitsPane({
         });
     }
 
+    // Chronological by default (his rule 2026-12-06): habits with no block today come first ("sometime in the day"),
+    // then by their first block's start time in this template; ties keep the bank order. A block stands for a habit
+    // when linked by id or carrying its name (same rule as the Daily Gist).
+    const habitOrderKey: Record<string, number> = {};
+    const templateBlocks = getEffectiveHabitBlocks(currentTemplate?.blocks || []);
+    displayedRoutineGoals.forEach((g: any) => {
+        const nm = (g.name || '').trim().toLowerCase();
+        const times = templateBlocks
+            .filter((b: any) => String(b.routineGoalId) === String(g.id) || (b.name || '').trim().toLowerCase() === nm)
+            .map((b: any) => b.startTime);
+        habitOrderKey[g.id] = times.length ? Math.min(...times) : -1;
+    });
     if (sortByName) {
         displayedRoutineGoals.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+    } else {
+        displayedRoutineGoals = displayedRoutineGoals
+            .map((g: any, i: number) => ({g, i}))
+            .sort((a, b) => habitOrderKey[a.g.id]! - habitOrderKey[b.g.id]! || a.i - b.i)
+            .map(({g}) => g);
     }
 
     const isMilestoneBlockPublic = useCallback((block: string) => {
@@ -1406,6 +1425,7 @@ export default function HabitsPane({
                         effectiveDate={effectiveDate}
                         dailyLogs={dailyLogs}
                         displayedRoutineGoals={displayedRoutineGoals}
+                        habitOrderKey={sortByName ? undefined : habitOrderKey}
                         checkRoutineAddressed={checkRoutineAddressed}
                         routineGoals={routineGoals}
                         lifeGoals={lifeGoals}
@@ -1708,6 +1728,16 @@ export default function HabitsPane({
                                   placeholder="Add any specific criteria for success..." value={habitForm.desc}
                                   onChange={(e) => setHabitForm({...habitForm, desc: e.target.value})}
                                   style={{width: '100%', minHeight: '80px', resize: 'vertical'}}
+                        />
+                    </div>
+                    <div>
+                        <label style={{
+                            fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
+                        }}>Tags <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional, comma separated; search with #tag)</span></label>
+                        <input type="text" name="habit_tags" placeholder="e.g. asr, deen"
+                               value={habitForm.tags || ''}
+                               onChange={(e) => setHabitForm({...habitForm, tags: e.target.value})}
+                               style={{width: '100%'}}
                         />
                     </div>
 
@@ -2903,13 +2933,34 @@ export default function HabitsPane({
                             )}
                         </div>
 
+                        {parseTags(habit.tags).length > 0 && (
+                            <div style={{display: 'flex', flexWrap: 'wrap', gap: '6px'}}>
+                                {parseTags(habit.tags).map(t => (
+                                    <button key={t} type="button" title={`Show all #${t} habits`}
+                                            onClick={() => { setSearchQuery(`#${t}`); setInfoHabitId(null); }}
+                                            style={{fontSize: '12px', padding: '2px 10px', borderRadius: '999px', border: `1px solid ${primaryColor}`, background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer'}}>
+                                        #{t}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
                         {!!(habit.desc || habit.notes) && (
                             <div>
                                 <div style={{fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 'bold'}}>
                                     Description / Notes
                                 </div>
-                                <div style={{background: 'var(--surface-light)', padding: '12px', borderRadius: '8px', fontSize: '14px', whiteSpace: 'pre-wrap', lineHeight: 1.5}}>
-                                    {String(habit.desc || habit.notes)}
+                                <div className="markdown-preview" style={{background: 'var(--surface-light)', padding: '12px', borderRadius: '8px', fontSize: '14px', lineHeight: 1.5}}>
+                                    <HabitDesc text={String(habit.desc || habit.notes)}
+                                               checked={activeRoutine?.descChecks?.[getTodayDateStr()]?.[habit.id] || []}
+                                               onToggle={(label, i) => {
+                                                   const day = getTodayDateStr();
+                                                   const all = activeRoutine?.descChecks || {};
+                                                   const cur: Array<string | number> = all[day]?.[habit.id] || [];
+                                                   const on = cur.includes(label) || cur.includes(i);
+                                                   const next = on ? cur.filter(x => x !== label && x !== i) : [...cur, label];
+                                                   updateActiveRoutine?.({descChecks: {...all, [day]: {...(all[day] || {}), [habit.id]: next}}});
+                                               }}/>
                                 </div>
                             </div>
                         )}

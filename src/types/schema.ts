@@ -1,3 +1,4 @@
+import { ymdLocal } from '../utils/localDate';
 import type { Routine, QuickTask, MediaType, HabitExperience } from './routine';
 export type { Routine, QuickTask, MediaType, HabitExperience };
 import type { CounterItem } from './counter';
@@ -150,7 +151,7 @@ export const createDefaultState = (): WhatchadoinState => ({
         id: 'routine-1',
         name: 'Routine 1',
         desc: 'Default Routine',
-        start: new Date().toISOString().split('T')[0],
+        start: ymdLocal(new Date()),
         end: '',
         routineGoals: [],
         habits: [],

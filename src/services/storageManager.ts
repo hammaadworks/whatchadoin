@@ -32,6 +32,7 @@ export interface WhatchadoinHost {
 
 const LIVE_REFRESH_MS = 3_000;
 const BASE_REVISION_KEY = 'whatchadoin_base_revision';
+const BASE_UPDATED_KEY = 'whatchadoin_base_updated_at';
 const CONFLICT_BACKUP_KEY = 'whatchadoin_conflict_backup';
 
 const newLineage = (): string =>
@@ -52,6 +53,8 @@ class StorageManager {
     public readonly fileReady: Promise<void> = new Promise((resolve) => { this.resolveFileReady = resolve; });
     /** Revision of the file as last read from or written to it (null = never synced with the file). */
     private baseRevision: number | null = null;
+    /** updatedAt of the file we last read/wrote: two writers can both reach the same revision number, the time tells them apart. */
+    private baseUpdatedAt: string | null = null;
 
     constructor() {
         if (typeof window !== 'undefined') {
@@ -96,6 +99,7 @@ class StorageManager {
         try {
             const b = localStorage.getItem(BASE_REVISION_KEY);
             this.baseRevision = b !== null && !Number.isNaN(Number(b)) ? Number(b) : null;
+            this.baseUpdatedAt = localStorage.getItem(BASE_UPDATED_KEY);
         } catch { /* storage unavailable */ }
 
         // Hydrate from the state file (host bridge or localhost /api/state) and keep it live
@@ -378,6 +382,7 @@ class StorageManager {
             'whatchadoin_voice_muted',
             'whatchadoin_ai_local_config',
             BASE_REVISION_KEY,
+            BASE_UPDATED_KEY,
             CONFLICT_BACKUP_KEY,
             CONFLICT_BACKUP_KEY + '_prev'
         ]);
@@ -610,9 +615,13 @@ class StorageManager {
         }
     }
 
-    private setBase(revision: number): void {
+    private setBase(revision: number, updatedAt?: string): void {
         this.baseRevision = revision;
-        try { localStorage.setItem(BASE_REVISION_KEY, String(revision)); } catch { /* storage unavailable */ }
+        this.baseUpdatedAt = updatedAt || null;
+        try {
+            localStorage.setItem(BASE_REVISION_KEY, String(revision));
+            if (updatedAt) localStorage.setItem(BASE_UPDATED_KEY, updatedAt); else localStorage.removeItem(BASE_UPDATED_KEY);
+        } catch { /* storage unavailable */ }
     }
 
     /** Keeps the losing side of a conflict (latest two) so nothing is lost silently. */
@@ -630,7 +639,8 @@ class StorageManager {
     /** True when the file has moved on from what this copy last read or wrote (or is another history). */
     private diskDiverged(disk: WhatchadoinState): boolean {
         const lineageDiffers = !!disk.lineage && !!this.state?.lineage && disk.lineage !== this.state.lineage;
-        return lineageDiffers || disk.revision !== this.baseRevision;
+        const timeDiffers = !!this.baseUpdatedAt && !!disk.updatedAt && disk.updatedAt !== this.baseUpdatedAt;
+        return lineageDiffers || disk.revision !== this.baseRevision || timeDiffers;
     }
 
     /** The file wins: back up unsynced local edits (if any differ), then adopt the file. */
@@ -639,7 +649,7 @@ class StorageManager {
         const otherHistory = !!local?.lineage && !!disk.lineage && local.lineage !== disk.lineage;
         const hasLocalEdits = !!local && ((local.revision ?? 0) > (this.baseRevision ?? 0) || otherHistory) && !sameContent(local, disk);
         if (hasLocalEdits) this.backupLocal(reason);
-        this.setBase(disk.revision as number);
+        this.setBase(disk.revision as number, disk.updatedAt);
         this.setState(disk, false);
     }
 
@@ -665,9 +675,10 @@ class StorageManager {
                 const out = this.state ?? state;
                 if (!out.lineage) out.lineage = disk?.lineage || newLineage();
                 await this.writeDisk(out);
-                this.setBase(out.revision ?? 0);
+                this.setBase(out.revision ?? 0, out.updatedAt);
             } catch {
-                // Silent fail if the bridge isn't running
+                // Bridge down, or the host refused because the file changed underneath: pull now (the file wins, our edit is backed up).
+                void this.syncFromLocalDiskIfNewer();
             }
         }, SYNC_TIMINGS.LOCAL_API_DEBOUNCE_MS);
     }
@@ -683,13 +694,15 @@ class StorageManager {
         const current = this.getState();
         if (this.diskDiverged(disk)) {
             if (sameContent(current, disk) && !(disk.lineage && current.lineage && disk.lineage !== current.lineage)) {
-                this.setBase(disk.revision);
+                this.setBase(disk.revision, disk.updatedAt);
                 return false;
             }
             console.log('[StorageManager] Adopted state from file (revision ' + disk.revision + ').');
             this.adoptDisk(disk, 'file differs from the local copy');
             return true;
         }
+        // shortcut: a base saved before updatedAt was tracked learns it from the file once (same revision), so this one read is unguarded.
+        if (!this.baseUpdatedAt && disk.updatedAt) this.setBase(disk.revision, disk.updatedAt);
         if ((current.revision ?? 0) > disk.revision) {
             this.queueLocalApiWrite(current);
         }

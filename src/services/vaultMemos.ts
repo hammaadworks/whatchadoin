@@ -14,6 +14,9 @@ export interface VaultMemoMeta {
 export interface VaultMemoConfig {
     memoFolder: string;
     aiFolder: string;
+    /** Section 38: where the journal's month notes live, and where the assistant saves what it distils from them. */
+    journalFolder?: string;
+    insightsTarget?: string;
     editMemosIn: 'whatchadoin' | 'obsidian';
 }
 
@@ -32,6 +35,10 @@ export interface VaultMemosHost {
     pick(scopes: string[] | null): Promise<string | null>;
     names(): Promise<Array<{ name: string; path: string }>>;
     config(): Promise<VaultMemoConfig>;
+    /** Appends one entry to the month note in the journal folder (created as a life memo); returns its path. */
+    journal(req: { title: string; entry: string }): Promise<string>;
+    /** The month note's path, or null while it does not exist yet. */
+    journalPath(title: string): Promise<string | null>;
     /** A "Back to Memo" request made before the app was listening (taken once). */
     takeOpen(): Promise<string | null>;
     backupState(): Promise<string>;

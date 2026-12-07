@@ -4,6 +4,7 @@ import type {DayMapping, Habit, Routine, RoutineGoal} from '../types/routine';
 import type {LifeGoal, MoneyGoal} from '../types/goals';
 import type {CalendarSubTab} from '../types/ui';
 import {dueOn} from '../utils/dailyGist';
+import {parseMilestoneBlock} from '../utils/milestoneHelpers';
 
 interface CalendarPaneProps {
     isPublicView?: boolean;
@@ -178,9 +179,26 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     });
 
     const selectDay = (dateStr: string) => {
+        // Keep the panel's tab (his note 2026-12-07): on Milestones, a date click shows that date's milestones; on Mark Habits, its habits.
         setSelectedTargetDate(dateStr);
-        if (setCalendarSubTab) setCalendarSubTab('mark_goals');
         if (onDateSelect) onDateSelect(dateStr);
+    };
+
+    /** A day's milestones (title, colour, done), public ones only in Public Mode. */
+    const milestonesOn = (dateStr: string) => (milestones[dateStr] || '').split('\n\n').map(b => b.trim()).filter(Boolean)
+        .filter(b => !isPublicView || b.toLowerCase().includes('[public]'))
+        .map(b => { const m = parseMilestoneBlock(b, dateStr); return {name: m.cleanName.replace(/\[public\]/gi, '').trim(), done: m.done, color: milestoneColorsFor(b)[0]!}; });
+    const focusDate = selectedTargetDate && isDateInRange(selectedTargetDate) ? selectedTargetDate : (todayInRange ? todayStr : null);
+    const focusDue = focusDate ? getGoalsForDateStr(focusDate) : [];
+    const focusDone = focusDate ? focusDue.filter(g => activeRoutine.dailyLogs?.[focusDate]?.[g.id] === true).length : 0;
+    const focusMilestones = focusDate ? milestonesOn(focusDate) : [];
+    // Extras: habits ticked on a day they were not planned (an extra fast on Tuesday); they never lower the day's score.
+    const focusExtras = focusDate ? visibleHabits.filter(h => activeRoutine.dailyLogs?.[focusDate]?.[h.id] === true && !focusDue.some(g => g.id === h.id)).length : 0;
+    /** Opens the day panel on a sub-tab; on phones the panel sits below the month, so bring it into view. */
+    const openPanel = (tab: CalendarSubTab) => {
+        if (focusDate && focusDate !== selectedTargetDate) setSelectedTargetDate(focusDate);
+        setCalendarSubTab?.(tab);
+        requestAnimationFrame(() => document.querySelector('.right-pane')?.scrollIntoView({behavior: 'smooth', block: 'start'}));
     };
 
     const onTouchStart = (e: React.TouchEvent) => {
@@ -249,6 +267,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                 const milestoneColors = hasMilestone ? milestoneColorsFor(dayMilestonesText) : [];
 
                 const state = completed ? 'done' : isPartialDay ? 'partial' : 'none';
+                const dayMilestones = hasMilestone ? milestonesOn(dateStr) : [];
+                const showCount = inRange && goalsForDay.length > 0 && dateStr <= todayStr;
                 const label = [
                     d.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}),
                     isToday ? 'today' : '',
@@ -267,15 +287,45 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                     aria-label={label}
                     onClick={() => selectDay(dateStr)}
                 >
-                    <span className="cal-num">{d.getDate()}</span>
+                    <span className="cal-top">
+                        <span className="cal-num">{d.getDate()}</span>
+                        {showCount && <span className="cal-count" aria-hidden="true">{completedHabitsCount}/{goalsForDay.length}</span>}
+                    </span>
                     <span className="cal-marks" aria-hidden="true">
                         {milestoneColors.slice(0, 3).map((c, i) => <i key={i} className="cal-dot" style={{background: c}}/>)}
                         {hasExperiences && <i className="cal-dot cal-dot--note"/>}
                     </span>
+                    {dayMilestones.length > 0 && (
+                        <span className="cal-ms" aria-hidden="true">
+                            {dayMilestones.slice(0, 3).map((m, i) => (
+                                <span key={i} className={`cal-ms-item${m.done ? ' is-done' : ''}`}><i style={{background: m.color}}/>{m.name}</span>
+                            ))}
+                            {dayMilestones.length > 3 && <span className="cal-ms-more">+{dayMilestones.length - 3} more</span>}
+                        </span>
+                    )}
                 </button>);
             })}
         </div>
 
+        {focusDate && (
+            <section className="cal-dayinfo" aria-label="Selected day">
+                <div className="cal-dayinfo-head">
+                    <h3>{parseDate(focusDate).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h3>
+                    {focusDue.length > 0 && <span className="cal-dayinfo-score"><strong>{focusDone}</strong> of {focusDue.length} habits{focusExtras > 0 ? ` · +${focusExtras} extra` : ''}</span>}
+                </div>
+                {focusMilestones.length > 0 ? (
+                    <ul className="cal-dayinfo-ms">
+                        {focusMilestones.map((m, i) => (
+                            <li key={i} className={m.done ? 'is-done' : ''}><i style={{background: m.color}}/>{m.name}</li>
+                        ))}
+                    </ul>
+                ) : <p className="cal-dayinfo-empty">No milestones on this day.</p>}
+                <div className="cal-dayinfo-actions">
+                    <button type="button" className="secondary" onClick={() => openPanel('mark_goals')}>Check habits</button>
+                    <button type="button" className="secondary" onClick={() => openPanel('milestones')}>Check milestones</button>
+                </div>
+            </section>
+        )}
         <ul className="cal-legend" aria-label="Legend">
             <li><i className="cal-key cal-key--done"/>All habits done</li>
             <li><i className="cal-key cal-key--partial"/>Some done</li>

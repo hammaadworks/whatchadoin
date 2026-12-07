@@ -1,5 +1,6 @@
 import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
 import { MEMO_KEY, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
+import { appendEntry, newJournalNote } from '../src/utils/journal';
 
 /** The whole app (one HTML file), embedded at build time so a release is just main.js + manifest.json + styles.css. */
 declare const __WCD_APP_HTML__: string;
@@ -20,11 +21,15 @@ interface WcdSettings {
     memoFolder: string;
     /** Where the assistant drops captures and proposals (vault-relative folder). */
     aiFolder: string;
+    /** Where the Daily Gist journal's month notes live (vault-relative folder), section 38. */
+    journalFolder: string;
+    /** Told to the assistant: where to save what it distils from the journal (free text, e.g. "my brains wiki"). */
+    insightsTarget: string;
     /** Tapping a memo opens it in the app's editor or in Obsidian's own. */
     editMemosIn: 'whatchadoin' | 'obsidian';
 }
 const DEFAULT_SETTINGS: WcdSettings = {
-    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', editMemosIn: 'whatchadoin',
+    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: 'whatchadoin_journal', insightsTarget: '', editMemosIn: 'whatchadoin',
 };
 
 /** A memo as the app lists it: metadata only, from Obsidian's cache (no file reads). */
@@ -57,7 +62,7 @@ create:function(o){return call('memoCreate',o);},setScopes:function(path,scopes)
 unlink:function(path){return call('memoUnlink',path);},rename:function(path,name){return call('memoRename',{path:path,name:name});},
 resolve:function(link,from){return call('memoResolve',{link:link,from:from});},open:function(path){return call('memoOpen',path);},
 graph:function(path){return call('memoGraph',path);},pick:function(scopes){return call('memoPick',scopes);},
-names:function(){return call('memoNames');},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
+names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalPath:function(t){return call('journalPath',t);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
 onChange:function(cb){return sub(mcbs,cb);},onOpen:function(cb){var u=sub(ocbs,cb);if(heldOpen){var h=heldOpen;heldOpen=null;cb(h);}return u;}}};
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
 
@@ -103,7 +108,7 @@ function customHosts(aiConfig: string | null): string[] {
 const frameOrigin = () => (window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*');
 
 const MEMO_OPS = ['memoList', 'memoRead', 'memoWrite', 'memoCreate', 'memoSetScopes', 'memoUnlink', 'memoRename',
-    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState'] as const;
+    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalPath'] as const;
 type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number];
 interface BridgeRequest { wcd: 1; id: number; op: BridgeOp; payload?: unknown }
 const OPS = new Set<BridgeOp>(['read', 'write', 'aiGet', 'aiSet', 'http', ...MEMO_OPS]);
@@ -336,8 +341,31 @@ export default class WhatchadoinPlugin extends Plugin {
         return {
             memoFolder: cleanFolder(this.settings.memoFolder, DEFAULT_SETTINGS.memoFolder),
             aiFolder: cleanFolder(this.settings.aiFolder, DEFAULT_SETTINGS.aiFolder),
+            journalFolder: cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder),
+            insightsTarget: this.settings.insightsTarget.trim(),
             editMemosIn: this.settings.editMemosIn,
         };
+    }
+
+    /** The month note's path in the journal folder (it may not exist yet). */
+    journalPath(title: unknown): string {
+        if (typeof title !== 'string' || !title.trim()) throw new Error('Journal title missing.');
+        return normalizePath(`${cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder)}/${safeNoteName(title)}.md`);
+    }
+
+    /** Appends one entry to the month note, creating the folder and note (as a life memo, shared by every routine) when missing. Returns the path. */
+    async appendJournal(req: unknown): Promise<string> {
+        const r = (req ?? {}) as { title?: unknown; entry?: unknown };
+        if (typeof r.entry !== 'string' || !r.entry.trim()) throw new Error('Journal entry is empty.');
+        const entry = r.entry;
+        const path = this.journalPath(r.title);
+        const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        const f = this.app.vault.getAbstractFileByPath(path);
+        if (f instanceof TFile) await this.app.vault.process(f, (data) => appendEntry(data, entry));
+        else if (f) throw new Error(`"${path}" is a folder, not a note.`);
+        else await this.app.vault.create(path, newJournalNote(entry));
+        return path;
     }
 
     takePendingOpen(): string | null {
@@ -427,10 +455,19 @@ export default class WhatchadoinPlugin extends Plugin {
 
     async writeState(json: string): Promise<void> {
         if (!isStateJson(json)) throw new Error('Refusing to write: payload is not a whatchadoin state (needs revision and routines).');
+        const expected = this.lastSeen; // the file as the app last read or wrote it
         this.lastSeen = json;
         const existing = this.stateFile();
         if (existing) {
-            await this.app.vault.process(existing, () => json);
+            // Last guard against stale overwrites: if another writer (MCP, another device via iCloud) changed the file
+            // since the app read it, refuse; the app then adopts the newer file and keeps its own edit as a backup.
+            await this.app.vault.process(existing, (current) => {
+                if (expected !== null && current !== expected && current !== json) {
+                    this.lastSeen = current;
+                    throw new Error('The data file changed since it was read; not overwriting it.');
+                }
+                return json;
+            });
             return;
         }
         const path = this.statePath;
@@ -648,6 +685,12 @@ class WhatchadoinView extends ItemView {
                 case 'memoConfig': result = this.plugin.memoConfig(); break;
                 case 'memoTakeOpen': result = this.plugin.takePendingOpen(); break;
                 case 'backupState': result = await this.plugin.backupState(); break;
+                case 'journalAppend': result = await this.plugin.appendJournal(req.payload); break;
+                case 'journalPath': {
+                    const p = this.plugin.journalPath(req.payload);
+                    result = this.app.vault.getAbstractFileByPath(p) instanceof TFile ? p : null;
+                    break;
+                }
             }
             reply({ ok: true, result });
         } catch (err) {
@@ -690,7 +733,7 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                     })
             );
 
-        const folderSetting = (name: string, desc: string, key: 'memoFolder' | 'aiFolder') =>
+        const folderSetting = (name: string, desc: string, key: 'memoFolder' | 'aiFolder' | 'journalFolder') =>
             new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
                 t.setPlaceholder(DEFAULT_SETTINGS[key]).setValue(this.plugin.settings[key]).then((t) => {
                     t.inputEl.addEventListener('change', async () => {
@@ -702,6 +745,20 @@ class WhatchadoinSettingTab extends PluginSettingTab {
             );
         folderSetting('Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are created here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.', 'memoFolder');
         folderSetting('AI folder', 'Where the assistant leaves captures and proposals for you to review.', 'aiFolder');
+        folderSetting('Journal folder', 'The Daily Gist journal appends every entry to one note per month here ("Journal — December 2026"). Edit those notes freely.', 'journalFolder');
+
+        new Setting(containerEl)
+            .setName('Save journal insights to')
+            .setDesc('When you ask the assistant to make sense of a month\'s journal, it saves the lessons here. Write it in your words, e.g. "my wiki/lessons folder" or "a proposal in the AI folder". Empty: it asks you each time.')
+            .addTextArea((t) =>
+                t.setPlaceholder('e.g. a proposal in the AI folder').setValue(this.plugin.settings.insightsTarget).then((t) => {
+                    t.inputEl.rows = 2;
+                    t.inputEl.addEventListener('change', async () => {
+                        this.plugin.settings.insightsTarget = t.getValue().trim();
+                        await this.plugin.saveSettings();
+                    });
+                })
+            );
 
         new Setting(containerEl)
             .setName('Edit memos in')

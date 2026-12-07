@@ -1054,6 +1054,35 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     list-style-type: lower-roman;
 }
 
+/* Habit description checklist: "- [ ]" items tick per day */
+.markdown-preview ul > li.habit-desc-task {
+    list-style: none; /* the checkbox is the bullet; numbered lists keep their numbers */
+    margin-left: -20px;
+}
+
+.habit-desc-task > label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    min-height: 24px;
+}
+
+.habit-desc-task input[type="checkbox"] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 3px 0 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.habit-desc-task[data-done] > label > span {
+    color: var(--text-secondary);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--text-secondary) 60%, transparent);
+}
+
 /* Headings */
 .markdown-preview h1 {
     font-size: 1.65rem;
@@ -1511,16 +1540,15 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     position: relative;
 }
 
-/* both carry inline border/background (LinkedMilestonesSection.tsx) */
+/* both carry inline border/background (LinkedMilestonesSection.tsx).
+   Hover never moves a target: a shifted box slides out from under the cursor at its edge and flickers. */
 .clickable-milestone-card:hover {
-    transform: translateY(-2px);
     filter: brightness(1.15);
     border-color: var(--accent) !important;
 }
 
 .clickable-milestone-item:hover {
     background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
-    transform: translateX(3px);
 }
 
 .counter-btn-row {
@@ -1545,7 +1573,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     background: color-mix(in srgb, var(--ink) 14%, transparent);
     border-color: color-mix(in srgb, var(--ink) 25%, transparent);
     color: var(--text-strong);
-    transform: translateY(-1px);
 }
 
 .counter-btn-row button.secondary:active:not(:disabled) {
@@ -1833,3 +1860,80 @@ input[type="date"]::-webkit-date-and-time-value {
 .spin { animation: wcd-spin 0.9s linear infinite; }
 @keyframes wcd-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* ---------- Calendar, 2026-12-07 redesign (his ask: one clear day view; no empty month on big screens) ---------- */
+.cal { container: cal / inline-size; }
+.cal-top { display: flex; align-items: baseline; justify-content: center; gap: 6px; min-width: 0; }
+.cal-count, .cal-ms { display: none; }
+.cal-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+.cal-day--done .cal-count { color: inherit; opacity: 0.8; }
+
+/* the selected day, under the month: habits score + that day's milestones, one tap to either panel */
+.cal-dayinfo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+}
+.cal-dayinfo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cal-dayinfo-head h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-strong); }
+.cal-dayinfo-score { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cal-dayinfo-score strong { color: var(--accent); }
+.cal-dayinfo-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cal-dayinfo-ms li, .cal-ms-item { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-strong); font-size: 13px; overflow-wrap: anywhere; }
+.cal-dayinfo-ms li i, .cal-ms-item i { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.cal-dayinfo-ms li.is-done, .cal-ms-item.is-done { color: var(--text-secondary); text-decoration: line-through; }
+.cal-dayinfo-empty { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.cal-dayinfo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cal-dayinfo-actions button { flex: 1 1 140px; min-height: var(--tap, 44px); }
+
+@container cal (min-width: 420px) {
+    .cal-count { display: inline; }
+}
+
+/* wide panes: a real month view that fills the space, each day showing its score and milestone titles */
+@container cal (min-width: 680px) {
+    .cal-grid { grid-auto-rows: minmax(72px, 1fr); gap: 6px; flex: 1 1 auto; }
+    .cal-day {
+        height: auto;
+        align-items: stretch;
+        justify-content: flex-start;
+        padding: 8px 10px;
+        gap: 6px;
+        text-align: left;
+        border: 1px solid var(--hairline, var(--panel-border));
+    }
+    .cal-day--blank { border-color: transparent; }
+    .cal-top { justify-content: space-between; }
+    .cal-marks { display: none; }
+    .cal-ms { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .cal-ms-item { font-size: 12px; line-height: 1.3; display: flex; }
+    .cal-ms-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .cal-ms-item i { display: inline-block; margin-right: 6px; vertical-align: middle; }
+    .cal-ms-more { font-size: 11px; color: var(--text-secondary); }
+    .cal-day--done .cal-ms-item, .cal-day--done .cal-ms-more { color: inherit; }
+}
+@container app (min-width: 1180px) {
+    .cal { max-width: none; height: 100%; padding: 16px 24px; }
+}
+
+/* phones, calendar tab: ONE scroll (month, then the day). The old nested accordions are gone. */
+@container app (max-width: 768px) {
+    .main-content.mobile-tab-calendar { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-open,
+    .main-content.mobile-tab-calendar > .myday-area.mobile-calendar-collapsed,
+    .main-content.mobile-tab-calendar > .right-pane,
+    .main-content.mobile-tab-calendar > .right-pane:not(.mobile-collapsed),
+    .main-content.mobile-tab-calendar > .right-pane.mobile-collapsed { flex: 0 0 auto; min-height: auto; overflow: visible; }
+    .main-content.mobile-tab-calendar > .myday-area .mid-pane-content { display: block; overflow: visible; }
+    .main-content.mobile-tab-calendar > .right-pane.mobile-collapsed > *:not(.panel-header) { display: revert; }
+    .main-content.mobile-tab-calendar > .right-pane .mobile-accordion-toggle-btn { display: none; }
+    .main-content.mobile-tab-calendar > .right-pane > .panel-header { cursor: default; }
+}
+.habit-extra-chip { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }

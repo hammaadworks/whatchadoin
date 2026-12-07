@@ -272,7 +272,7 @@ assert.deepEqual([wo.steps[0].done, wo.todayCount], [1, 1]);
 await assert.rejects(() => call('merge_counters', { name: 'X', counters: ['Workout', 'Zikr'] }), /already have items/);
 ok('7c merge_counters clubs counters into an umbrella; items count on their own and restart each day');
 
-// ---- 7d. Daily Gist: edit_habit carryOver, edit_routine gist settings, read_daily_gist, close_day ----
+// ---- 7d. Daily Gist: edit_habit carryOver, edit_routine gist settings, read_daily_gist, add_journal_entry ----
 await call('add_habit', { name: 'Journal', duration: '5m', clientId: 'hj' });
 await call('edit_habit', { habitId: 'h2', carryOver: false });
 assert.equal(r1().habits.find((x: any) => x.id === 'h2').carryOver, false, 'carryOver:false stored');
@@ -288,23 +288,40 @@ assert.deepEqual(gist.counters.map((c: any) => c.id), ['c1'], 'pinned counters o
 assert.ok(['today', 'target', 'carried', 'quickSteps'].every(k => k in gist.counters[0]));
 const carriedIds = gist.carriedOver.map((c: any) => c.habitId);
 assert.ok(carriedIds.includes('h1') && !carriedIds.includes('h2'), 'missed days carry over, carryOver:false never does');
-assert.ok(['score', 'habits', 'tasks', 'milestones', 'money', 'journal', 'tomorrow', 'closed', 'dispatch'].every(k => k in gist));
-res = await call('close_day', { did: 'tested', win: 'gist', lesson: 'small diffs' });
+assert.ok(['score', 'habits', 'tasks', 'milestones', 'money', 'journal', 'tomorrow', 'dispatch'].every(k => k in gist));
+assert.ok(!('closed' in gist), 'no close-the-day state (removed 2026-12-07)');
+res = await call('add_journal_entry', { text: 'tested the gist\nsmall diffs win' });
+await assert.rejects(() => call('add_journal_entry', { text: '  ' }), /text is required/);
 assert.equal(res.success, true);
-const journalMemo = disk().plans.byRoutine[r1().id].find((m: any) => m.id === `journal-${today.slice(0, 7)}`);
-assert.match(journalMemo.name, /^Journal — \w+ \d{4}$/, 'journal goes into the month memo');
-assert.match(journalMemo.content, /- Did: tested\n- Win: gist\n- Lesson: small diffs/);
+const journalMemo = disk().plans.lifePlans.find((m: any) => m.id === `journal-${today.slice(0, 7)}`);
+assert.match(journalMemo.name, /^Journal — \w+ \d{4}$/, 'no vault: journal goes into the month life memo');
+assert.match(journalMemo.content, new RegExp(`^> \\[!info\\] Raw log\\n> .*\\n\\n### \\w{3} \\d{1,2} \\w{3} · \\d{1,2}:\\d{2} [ap]m · ${r1().name}\\ntested the gist\\nsmall diffs win\\n$`));
 assert.equal(r1().journal, undefined, 'no routine.journal store');
-await call('close_day', { win: 'replaced' });
-assert.equal((await call('read_daily_gist', {})).journal.did, 'tested', 'a partial close_day keeps the other lines');
-assert.equal(disk().plans.byRoutine[r1().id].find((m: any) => m.id === journalMemo.id).content.match(/^### /gm).length, 1, 'same day replaces its block');
+await call('add_journal_entry', { text: 'one more' });
+assert.equal(disk().plans.lifePlans.find((m: any) => m.id === journalMemo.id).content.match(/^### /gm).length, 2, 'each entry is appended');
+assert.equal((await call('read_daily_gist', {})).journal.today.length, 2, 'read_daily_gist returns today\'s entries');
+assert.match((await call('read_journal', {})).text, /one more/, 'read_journal returns the month');
+{
+    // --vault: the entry goes to <vault>/<journalFolder>/Journal — <Month> <YYYY>.md, created as a life memo, then appended.
+    const v = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-jvault-'));
+    fs.mkdirSync(path.join(v, '.obsidian/plugins/whatchadoin'), { recursive: true });
+    fs.writeFileSync(path.join(v, '.obsidian/plugins/whatchadoin/data.json'), JSON.stringify({ journalFolder: 'raw/whatchadoin' }));
+    const argv = process.argv;
+    process.argv = [...argv, '--vault', v];
+    try {
+        await call('add_journal_entry', { text: 'in the vault' });
+        await call('add_journal_entry', { text: 'again' });
+        const note = fs.readFileSync(path.join(v, 'raw/whatchadoin', `${journalMemo.name}.md`), 'utf8');
+        assert.match(note, new RegExp(`^---\\nwhatchadoin-memo: \\[life\\]\\n---\\n> \\[!info\\] Raw log\\n> .*\\n\\n### .*\\nin the vault\\n\\n### .*\\nagain\\n$`), 'vault note: memo frontmatter, entries appended');
+        assert.equal((await call('read_daily_gist', {})).journal.note, `raw/whatchadoin/${journalMemo.name}.md`);
+        fs.writeFileSync(path.join(v, '.obsidian/plugins/whatchadoin/data.json'), JSON.stringify({ journalFolder: '../escape' }));
+        assert.match((await call('read_journal', {})).note, /^whatchadoin_journal\//, 'unsafe journal folder falls back to the default');
+    } finally { process.argv = argv; }
+}
 assert.equal(r1().dailyLogs[today].hj, true, 'saving the journal ticks the journal habit');
-assert.deepEqual([r1().closedDays[today].done, r1().closedDays[today].total], [res.score.done, res.score.total]);
-gist = await call('read_daily_gist', { date: today });
-assert.equal(gist.closed.done, res.score.done);
 await call('edit_routine', { gistCounterIds: [] });
 assert.equal(r1().gistCounterIds, undefined, 'an empty list goes back to the daily counters');
-ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, close_day');
+ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, add_journal_entry');
 
 // 10. Habits belong to day templates (one rule for list, calendar, gist); bundles stay in sync with templates
 {
@@ -368,6 +385,28 @@ assert.ok(disk().revision > 5 && typeof disk().lineage === 'string');
 (store as any).state.routines = []; // simulate a broken in-memory state
 assert.throws(() => store.save(), /non-state payload/);
 ok('8 --state > --vault > env > default; non-state payloads refused; AI keys blanked; atomic writes');
+
+// ---- 9. no stale overwrite (2026-12-07: an old copy was written over newer data three times) ----
+store.load();
+await call('add_quick_task', { name: 'mine', clientId: 'st-mine' });
+{
+    // Another writer saves a newer file whose mtime is OLDER (iCloud delivery, restore from backup): it must be reloaded, not overwritten.
+    const other = disk(); other.tasks.quick.push({ id: 'st-theirs', name: 'theirs', completed: false }); other.revision += 1; other.updatedAt = new Date(Date.now() + 1000).toISOString();
+    fs.writeFileSync(statePath, JSON.stringify(other, null, 2));
+    const past = new Date(Date.now() - 3600_000); fs.utimesSync(statePath, past, past);
+    await call('add_quick_task', { name: 'after', clientId: 'st-after' });
+    assert.deepEqual(['st-mine', 'st-theirs', 'st-after'].map(id => disk().tasks.quick.some((t: any) => t.id === id)), [true, true, true], 'older-mtime file reloaded; nothing lost');
+    // Race: the file changes between our read and our save -> refuse, keep the file, drop our stale copy.
+    store.getState().tasks.quick.push({ id: 'st-stale', name: 'stale', completed: false } as any);
+    const race = disk(); race.tasks.quick.push({ id: 'st-race', name: 'race', completed: false }); race.revision += 1; race.updatedAt = new Date(Date.now() + 2000).toISOString();
+    fs.writeFileSync(statePath, JSON.stringify(race, null, 2));
+    fs.utimesSync(statePath, past, past); // same old mtime as before: only the stamp check can catch it
+    assert.throws(() => store.save(), /changed by another app or device/);
+    assert.ok(disk().tasks.quick.some((t: any) => t.id === 'st-race') && !disk().tasks.quick.some((t: any) => t.id === 'st-stale'), 'refused write left the newer file intact');
+    await call('add_quick_task', { name: 'retry', clientId: 'st-retry' });
+    assert.ok(['st-race', 'st-retry'].every(id => disk().tasks.quick.some((t: any) => t.id === id)), 'retry works on the fresh copy');
+}
+ok('9 no stale overwrite: older-mtime files reload; a changed file refuses the save');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 assert.equal(hashOf(REAL), realBefore, 'real planner file must be untouched');

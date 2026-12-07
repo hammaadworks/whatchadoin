@@ -1,3 +1,4 @@
+import {setHabitDone} from './utils/dailyGist';
 import Toast from './components/Toast';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
 import {getContainerWidth} from './hooks/useContainerWidth';
@@ -439,16 +440,11 @@ export default function App() {
         });
     }, [activeRoutineId]);
 
-    /** Daily Gist "Log earnings": open the Coins tab and its entry form (the same one the + button opens). */
-    const openCoinsEntry = useCallback(() => {
+    /** Daily Gist journal link (web app): the month's journal is a life memo (one for every routine), in the Memo tab. */
+    const openMemosFromGist = useCallback(() => {
         setIsGistOpen(false);
-        setActiveCenterTab('coins');
-        setMobileTab('coins');
-        let tries = 0;
-        const timer = setInterval(() => {
-            window.dispatchEvent(new CustomEvent('fab:add-coins'));
-            if (document.getElementById('stream-amt-0') || ++tries >= 20) clearInterval(timer);
-        }, 150);
+        setActiveCenterTab('memo');
+        setMobileTab('memo');
     }, []);
 
     const {executeTool} = useWebMCPIntegration({
@@ -529,19 +525,9 @@ export default function App() {
     const setActiveTemplateId = (id: string) => updateActiveRoutine({activeTemplateId: id});
     const setDayMapping = (mapping: any) => updateActiveRoutine({dayMapping: mapping});
 
-    const toggleDailyGoal = (dateStr: string, goalId: string) => {
-        const currentLogs = activeRoutine.dailyLogs || {};
-        const dayLog = currentLogs[dateStr] || {};
-        const isCompleted = dayLog[goalId] || false;
-
-        updateActiveRoutine({
-            dailyLogs: {
-                ...currentLogs, [dateStr]: {
-                    ...dayLog, [goalId]: !isCompleted
-                }
-            }
-        });
-    };
+    // Same write as the Daily Gist (setHabitDone), so unticking also clears a "done late" mark.
+    const toggleDailyGoal = (dateStr: string, goalId: string) =>
+        updateActiveRoutine(setHabitDone(activeRoutine, dateStr, goalId, !activeRoutine.dailyLogs?.[dateStr]?.[goalId]));
 
 
     const exportAllData = () => {
@@ -1100,7 +1086,7 @@ export default function App() {
                     routine={activeRoutine}
                     updateRoutineWith={updateRoutineWith}
                     onClose={() => setIsGistOpen(false)}
-                    onLogEarnings={openCoinsEntry}
+                    onOpenMemos={openMemosFromGist}
                 />
             </React.Suspense>)}
 

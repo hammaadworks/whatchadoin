@@ -4,10 +4,18 @@ import {ChevronDown, ExternalLink, PanelBottom, PanelRight, Send, Settings, X} f
 import AIConfigEditor from './AIConfigEditor';
 import {AI_CONFIG_EVENT, activeProfile as getActiveProfile, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig} from '../services/aiConfigStore';
 import {AI_TOOL_DEFINITIONS as TOOLS} from '../features/ai/toolDefinitions';
+import {getVaultMemos} from '../services/vaultMemos';
 
 export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
     const [appState, setAppState] = useState<any>(null);
     const appStateRef = useRef<any>(null);
+    /** Section 38: where the journal lives and where the user wants its insights saved (plugin settings). */
+    const journalRef = useRef<{folder: string; saveInsightsTo: string} | null>(null);
+    useEffect(() => {
+        void getVaultMemos()?.config().then(c => {
+            journalRef.current = {folder: c.journalFolder || '', saveInsightsTo: c.insightsTarget || ''};
+        }, () => {});
+    }, []);
     const [messages, setMessages] = useState<any[]>([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -115,7 +123,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
 
     const processLLMLoop = async (currentMsgs: any[]) => {
         const activeProfile = getActiveProfile(config);
-        const currentAppState = appStateRef.current || appState;
+        const currentAppState = {...(appStateRef.current || appState), journal: journalRef.current || {saveInsightsTo: ''}};
         const response = await sendToProvider(currentMsgs, currentAppState, TOOLS, activeProfile);
 
         if (response.type === 'tool_call') {

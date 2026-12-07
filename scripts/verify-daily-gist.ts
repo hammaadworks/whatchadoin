@@ -18,7 +18,7 @@ const mem = new Map<string, string>();
 (globalThis as any).CustomEvent = class { constructor(public type: string, public init?: any) {} };
 
 const gistMod = await import('../src/utils/dailyGist.ts');
-const { buildDailyGist, setHabitDone, saveJournal, closeDay, toggleGistHabit, milestoneKey, toggleMilestoneDone } = gistMod;
+const { buildDailyGist, setHabitDone, toggleGistHabit, milestoneKey, toggleMilestoneDone } = gistMod;
 const { sanitizeRoutine } = await import('../src/utils.ts');
 const { normalizeRemotePayload, granularUnionMerge } = await import('../src/sync.ts');
 const { storageManager } = await import('../src/services/storageManager.ts');
@@ -55,10 +55,11 @@ const routine: any = {
 
 // ---- 1. today's habits: schedule order, weekly days from templates/names, score ----
 let g = buildDailyGist({ routine }, DATE);
-assert.deepEqual(g.habits.map(h => h.id), ['tahajjud', 'read', 'money', 'journal'], 'scheduled by start time, unscheduled after; Mon-only, Mon+Thu and Mon/Wed habits hidden on Saturday');
+assert.deepEqual(g.habits.map(h => h.id), ['journal', 'tahajjud', 'read', 'money'], 'unscheduled first (sometime today), then by start time; Mon-only, Mon+Thu and Mon/Wed habits hidden on Saturday');
 assert.deepEqual(gistMod.habitDays(routine.habits[3], routine), [1, 4], 'day words in the name');
 assert.deepEqual(gistMod.habitDays(routine.habits[5], routine), [1], 'weekday whose template schedules it');
 assert.deepEqual(g.score, { done: 1, total: 4 });
+assert.deepEqual(g.habits.map(h => [h.startTime, h.endTime]), [[null, null], [280, 290], [g.habits[2]!.startTime, g.habits[2]!.startTime! + 10], [g.habits[3]!.startTime, g.habits[3]!.startTime! + 10]], 'end = first block start + its duration');
 ok('1 today: schedule order, weekly days (template, then name), score');
 
 // ---- 2. tomorrow (Sunday): first block + day-specific habits ----
@@ -92,48 +93,80 @@ assert.equal(onTime.dailyLogs[DATE].money, true);
 assert.equal(onTime.lateDone[DATE], undefined, 'an on-time tick is not late');
 ok('4 done late: lateDone[date][habit] + dailyLogs true; undo clears both');
 
-// ---- 5. journal: one memo per month, ticks the journal habit; close day; milestones ----
-let saved = saveJournal(routine, [], DATE, { did: 'built gist', win: 'shipped', lesson: '' }, at);
-const j = { ...routine, ...saved.routine };
-assert.equal(j.dailyLogs[DATE].journal, true, 'saving ticks the journal habit');
-assert.deepEqual(saved.memos.map(m => [m.id, m.name, m.isLife]), [['journal-2026-12', 'Journal — December 2026', false]], 'creates the month memo');
-assert.equal(saved.memos[0]!.content, '### Sat 5 Dec\n- Did: built gist\n- Win: shipped\n- Lesson:\n', 'block format');
-let memos = saveJournal(routine, saved.memos, '2026-12-03', { did: 'earlier', win: '', lesson: 'two\nlines' }, at).memos;
-memos = saveJournal(routine, memos, '2026-12-07', { did: 'later', win: '', lesson: '' }, at).memos;
-assert.deepEqual(memos[0]!.content.match(/^### .*/gm), ['### Thu 3 Dec', '### Sat 5 Dec', '### Mon 7 Dec'], 'appended, days in date order');
-memos = saveJournal(routine, memos, DATE, { did: 'redone', win: '', lesson: '' }, at).memos;
+// ---- 5. journal (section 38): entries append to one note per month, tick the journal habit; close day; milestones ----
+const J = await import('../src/utils/journal.ts');
+const nine = new Date(2026, 11, 5, 21, 14);
+const e1 = J.journalEntry(DATE, 'built gist  \nshipped', nine);
+assert.equal(e1, '### Sat 5 Dec · 9:14 pm\nbuilt gist\nshipped', 'heading with time, text kept, trailing spaces trimmed');
+assert.equal(J.journalHeading('2027-01-01', new Date(2027, 0, 1, 0, 5)), '### Fri 1 Jan · 12:05 am');
+assert.equal(J.journalEntry(DATE, 'x', nine, 'Trains'), '### Sat 5 Dec · 9:14 pm · Trains\nx', 'heading names the routine (one note for all routines)');
+let memos = gistMod.appendJournalMemo([], DATE, e1, at);
+assert.deepEqual(memos.map(m => [m.id, m.name, m.isLife]), [['journal-2026-12', 'Journal — December 2026', true]], 'creates the month memo as a life memo');
+const e2 = J.journalEntry(DATE, 'second thought', new Date(2026, 11, 5, 22, 0));
+memos = gistMod.appendJournalMemo(memos, DATE, e2, at);
 assert.equal(memos.length, 1);
-assert.equal(memos[0]!.content.match(/^### Sat 5 Dec/gm)!.length, 1, 'same date replaces its block');
-assert.deepEqual(buildDailyGist({ routine, memos }, DATE).journal, { did: 'redone', win: '', lesson: '' }, 'gist prefills from the memo');
-assert.deepEqual(gistMod.readJournal(memos, routine, '2026-12-03'), { did: 'earlier', win: '', lesson: 'two\nlines' }, 'multi-line field reads back');
-memos = saveJournal(routine, memos, '2027-01-01', { did: 'new year', win: '', lesson: '' }, at).memos;
+assert.equal(memos[0]!.content, `${J.JOURNAL_INTRO}\n\n${e1}\n\n${e2}\n`, 'new month memo starts with the raw-log note; a second entry is appended, nothing replaced');
+memos = gistMod.appendJournalMemo(memos, '2027-01-01', J.journalEntry('2027-01-01', 'new year', nine), at);
 assert.deepEqual(memos.map(m => m.name), ['Journal — December 2026', 'Journal — January 2027'], 'month rollover creates a new memo');
-const userMemo = { id: 'u', name: 'Journal — December 2026', content: 'My notes\n', folderId: null };
-assert.equal(saveJournal(routine, [userMemo], DATE, { did: 'x', win: '', lesson: '' }, at).memos[0]!.content, 'My notes\n\n### Sat 5 Dec\n- Did: x\n- Win:\n- Lesson:\n', 'found by title; text above the days kept');
-const legacy = { ...routine, journal: { '2026-12-02': { did: 'old', win: 'w', lesson: '', savedAt: at } } };
-assert.deepEqual(buildDailyGist({ routine: legacy }, '2026-12-02').journal, { did: 'old', win: 'w', lesson: '' }, 'legacy entry still reads');
-saved = saveJournal(legacy, [], DATE, { did: 'now', win: '', lesson: '' }, at);
-assert.ok('journal' in saved.routine && saved.routine.journal === undefined, 'routine.journal is dropped');
-assert.deepEqual(saved.memos[0]!.content.match(/^### .*/gm), ['### Wed 2 Dec', '### Sat 5 Dec'], 'legacy entries migrate into the memo');
-assert.equal(gistMod.migrateJournal(routine, []), null, 'nothing to migrate');
-assert.equal(saveJournal({ ...routine, journalHabitId: undefined }, [], DATE, { did: 'x', win: '', lesson: '' }).routine.dailyLogs, undefined, 'no journal habit set: nothing ticked');
-const closed = { ...j, ...closeDay(j, DATE, { done: 2, total: 5 }, at) };
-assert.deepEqual(buildDailyGist({ routine: closed }, DATE).closed, { at, done: 2, total: 5 });
+const userMemo = { id: 'u', name: 'Journal — December 2026', content: 'My notes\n\n\n', folderId: null };
+assert.equal(gistMod.appendJournalMemo([userMemo], DATE, e2, at)[0]!.content, `My notes\n\n${e2}\n`, 'found by title; user text kept, one blank line between');
+assert.equal(J.newJournalNote(e1), `---\nwhatchadoin-memo: [life]\n---\n${J.JOURNAL_INTRO}\n\n${e1}\n`, 'vault note: life memo (every routine) + raw-log note');
+assert.match(J.JOURNAL_INTRO, /^> \[!info\] Raw log\n> .*keeps growing/);
+const miss = J.missedEntry(DATE, nine, [{ name: 'DSA x3 (Mon)', start: 19 * 60 + 10, status: 'skipped', reason: 'tired' }, { name: 'Boxing 30m', start: 17 * 60 + 10, status: 'late', reason: 'phone' }]);
+assert.equal(miss, '### Sat 5 Dec · 9:14 pm · What got in the way\n- DSA x3 (Mon) (7:10 pm): skipped, tired\n- Boxing 30m (5:10 pm): late, phone');
+const withMiss = J.appendEntry(memos[0]!.content, miss);
+assert.deepEqual([...J.missedNotedOn(withMiss, DATE)], ['DSA x3 (Mon)', 'Boxing 30m'], 'noted habits read back, names with brackets kept');
+assert.equal(J.missedNotedOn(withMiss, '2026-12-06').size, 0, 'other days not counted');
+const trainsMiss = J.appendEntry(withMiss, J.missedEntry(DATE, nine, [{ name: 'Hifz', start: 360, status: 'late', reason: 'slept' }], 'Trains'));
+assert.deepEqual([...J.missedNotedOn(trainsMiss, DATE, 'Trains')], ['Hifz'], 'per routine: only that routine\'s notes count');
+assert.deepEqual(J.entriesOn(memos[0]!.content, DATE), [e1, e2], 'entries of a day read back');
+assert.deepEqual(J.entriesOn(memos[0]!.content, '2026-12-06'), []);
+const j = { ...routine, ...gistMod.tickJournalHabit(routine, DATE) };
+assert.equal(j.dailyLogs[DATE].journal, true, 'adding an entry ticks the journal habit');
+assert.deepEqual(gistMod.tickJournalHabit({ ...routine, journalHabitId: undefined }, DATE), {}, 'no journal habit set: nothing ticked');
+assert.equal(buildDailyGist({ routine }, DATE).journalNote, 'Journal — December 2026');
 const ms = { '2026-12-01': '**@Goal** - **Old one**\n\n**[x] Done already**', [DATE]: '**Today**', '2026-12-10': '**Soon**', '2027-01-01': '**Far**' };
 let mg = buildDailyGist({ routine, milestones: ms }, DATE).milestones;
 assert.deepEqual([mg.due.map(m => m.title), mg.upcoming.map(m => m.title)], [['Old one', 'Today'], ['Soon']]);
 const doneMap = toggleMilestoneDone({}, milestoneKey('2026-12-01', '**@Goal** - **Old one**'), at);
 mg = buildDailyGist({ routine, milestones: ms, milestonesDone: doneMap }, DATE).milestones;
 assert.deepEqual(mg.due.map(m => m.title), ['Today'], 'marked done via milestonesDone; the string is untouched');
-ok('5 journal: monthly memo append/replace/order/rollover/prefill/migrate, ticks journalHabitId; close day; milestones');
+{
+    // One tick rule (setHabitsDone): untick clears the late mark and that day's step progress; other habits untouched.
+    const r0: any = { ...routine, dailyLogs: { [DATE]: { read: true } }, lateDone: { [DATE]: { read: at, tahajjud: at } }, habitProgress: { [DATE]: { read: { current: 15, target: 15 }, money: { current: 5, target: 10 } } } };
+    const r1: any = { ...r0, ...gistMod.setHabitsDone(r0, DATE, ['read'], false) };
+    assert.equal(r1.dailyLogs[DATE].read, false);
+    assert.deepEqual(Object.keys(r1.lateDone[DATE]), ['tahajjud'], 'untick clears only that habit\'s late mark');
+    assert.deepEqual(Object.keys(r1.habitProgress[DATE]), ['money'], 'untick resets that habit\'s step progress');
+    const r2: any = { ...r1, ...gistMod.setHabitsDone(r1, DATE, ['read', 'money'], true, { late: true, at }) };
+    assert.deepEqual([r2.dailyLogs[DATE].read, r2.dailyLogs[DATE].money, r2.lateDone[DATE].money], [true, true, at], 'batch tick, late stamped');
+    assert.deepEqual(gistMod.dropDayKey({ [DATE]: { a: 1 } }, DATE, 'a'), {}, 'empty day dropped');
+}
+{
+    const L = await import('../src/utils/lookup.ts');
+    const hs = [{ id: 'q', name: 'Quran reading' }, { id: 'r', name: 'Read' }];
+    assert.equal(L.findByNameOrId(hs, null, 'read')!.id, 'r', 'exact name beats an earlier substring match');
+    assert.equal(L.findByNameOrId(hs, null, 'quran')!.id, 'q', 'substring still works');
+    assert.equal(L.indexByNameOrId(hs, 'q', 'read'), 0, 'id wins');
+    const t = L.renameHabitBlocks([{ blocks: [{ name: 'Gym', routineGoalId: 'g' }, { name: 'gym' }, { name: 'Other' }] }], { id: 'g', name: 'Workout' }, 'Gym');
+    assert.deepEqual(t[0]!.blocks.map((b: any) => b.name), ['Workout', 'Workout', 'Other'], 'blocks follow a rename by id or old name');
+}
+{
+    // D74: a habit added mid-routine starts the day it was added (never "missed" before it existed).
+    const late: any = { ...routine, start: '2026-12-01', habits: [{ id: 'nh', name: 'New habit', type: 'daily', startDate: DATE }] };
+    assert.equal(gistMod.dueOn(late.habits[0], late, '2026-12-02'), false, 'not due before its startDate');
+    assert.equal(gistMod.dueOn(late.habits[0], late, DATE), true, 'due from its startDate');
+    assert.deepEqual(buildDailyGist({ routine: late }, new Date(new Date(DATE + 'T12:00:00').getTime() + 86400000).toISOString().slice(0, 10)).carriedOver.map((c: any) => c.dates), [[DATE]], 'only days since it started carry over');
+}
+ok('5 journal: entries append per month (memo + vault note format), ticks journalHabitId; milestones');
 
 // ---- 6. new fields survive validation and sync ----
-const withGist = { ...closed, lateDone: late.lateDone, gistCounterIds: ['c1'], habits: routine.habits, timeLogs: {} };
+const withGist = { ...j, lateDone: late.lateDone, gistCounterIds: ['c1'], habits: routine.habits, timeLogs: {} };
 assert.deepEqual(sanitizeRoutine(withGist), withGist, 'sanitizeRoutine keeps every gist field');
 const state = { ...createDefaultState(), activeRoutineId: 'r', routines: [withGist], milestonesDone: doneMap };
 const reloaded: any = normalizeRemotePayload(JSON.stringify(state));
-assert.deepEqual([reloaded.milestonesDone, reloaded.routines[0].lateDone, reloaded.routines[0].closedDays, reloaded.routines[0].habits[1].carryOver],
-    [doneMap, withGist.lateDone, withGist.closedDays, false]);
+assert.deepEqual([reloaded.milestonesDone, reloaded.routines[0].lateDone, reloaded.routines[0].habits[1].carryOver],
+    [doneMap, withGist.lateDone, false]);
 storageManager.setState(state as any, false);
 assert.deepEqual((storageManager.getState() as any).milestonesDone, doneMap, 'storageManager validation keeps milestonesDone');
 assert.equal((storageManager.getState().routines[0] as any).gistCounterIds[0], 'c1');
@@ -144,7 +177,6 @@ const merged: any = granularUnionMerge(state as any, remote);
 const mr = merged.routines[0];
 assert.deepEqual(Object.keys(mr.lateDone).sort(), ['2026-12-01', '2026-12-03'], 'late marks union');
 assert.deepEqual(Object.keys(merged.milestonesDone).sort(), [Object.keys(doneMap)[0], 'x#1'].sort(), 'milestonesDone unions');
-assert.deepEqual(mr.closedDays, withGist.closedDays);
 ok('6 new fields survive sanitizeRoutine, normalizeRemotePayload, storageManager and granularUnionMerge');
 
 console.log(`\nverify-daily-gist: ${n} checks passed`);

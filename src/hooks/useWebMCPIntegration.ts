@@ -13,6 +13,7 @@ import {
     updateCounterTarget,
     getTargetForDate
 } from '../utils/counterStore';
+import {parseTags} from '../utils/habitTags';
 import {parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgress, findStepIndex, rebaseSteps} from '../utils/counterSteps';
 import {
     loadDispatchData,
@@ -85,7 +86,9 @@ export function formatDate(date: Date): string {
 import { AI_TOOL_DEFINITIONS, STRICT_PROMPT } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
-import { buildDailyGist, closeDay, readJournal, saveJournal } from '../utils/dailyGist';
+import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
+import { buildDailyGist, carriesOver, dropDayKey, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
+import { addJournalEntry, readJournalMonth } from '../services/journalStore';
 
 const getToolDescription = (name: string) => AI_TOOL_DEFINITIONS.find(t => t.function.name === name)?.function.description || name;
 
@@ -573,8 +576,10 @@ export function useWebMCPIntegration({
 
         const newHabit = {
             id: crypto.randomUUID(),
+            startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : getTodayDateStr(),
             name: habitName,
             desc: inputs.desc || '',
+            ...(parseTags(inputs.tags).length ? { tags: parseTags(inputs.tags) } : {}),
             duration: durationMins,
             time: timeStr,
             type: inputs.type || 'daily',
@@ -655,6 +660,12 @@ export function useWebMCPIntegration({
         if (!inputs.name || inputs.startTime === undefined || !inputs.duration) {
             throw new Error("Invalid parameters: name, startTime, and duration are required");
         }
+        // A block is always a scheduled habit (D-blocks-need-habits): no free-floating blocks.
+        const habitsList: any[] = Array.isArray(activeRoutine?.habits)
+            ? activeRoutine.habits
+            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const matchingHabit = habitsList.find((h: any) => h.name?.trim().toLowerCase() === inputs.name?.trim().toLowerCase());
+        if (!matchingHabit) throw new Error(`No habit named '${inputs.name}'. Create the habit first (add_habit), then schedule it.`);
 
         let templates: any[] = [...(Array.isArray(activeRoutine?.templates) ? activeRoutine.templates : [])];
         let dayMapping: Record<string, string> = { ...(activeRoutine?.dayMapping || {}) };
@@ -720,27 +731,19 @@ export function useWebMCPIntegration({
         }
 
         let blockColor = inputs.color || null;
-        if (!blockColor && activeRoutine?.habits) {
-            const habitsList: any[] = Array.isArray(activeRoutine.habits)
-                ? activeRoutine.habits
-                : [...(activeRoutine.habits.daily || []), ...(activeRoutine.habits.weekly || [])];
-            const matchingHabit = habitsList.find((h: any) =>
-                h.name?.trim().toLowerCase() === inputs.name?.trim().toLowerCase()
-            );
-            if (matchingHabit) {
-                if (matchingHabit.color) {
-                    blockColor = matchingHabit.color;
-                } else if (matchingHabit.routineGoalId || (matchingHabit.routineGoalIds && matchingHabit.routineGoalIds.length > 0)) {
-                    const rId = matchingHabit.routineGoalId || matchingHabit.routineGoalIds[0];
-                    const rg = (activeRoutine?.routineGoals || []).find((g: any) => g.id === rId);
-                    if (rg?.color) blockColor = rg.color;
-                } else if (matchingHabit.lifeGoalIds && matchingHabit.lifeGoalIds.length > 0) {
-                    const lg = (lifeGoals || []).find((g: any) => g.id === matchingHabit.lifeGoalIds[0]);
-                    if (lg?.color) blockColor = lg.color;
-                } else if (matchingHabit.moneyGoalIds && matchingHabit.moneyGoalIds.length > 0) {
-                    const mg = (moneyGoals || []).find((g: any) => g.id === matchingHabit.moneyGoalIds[0]);
-                    if (mg?.color) blockColor = mg.color;
-                }
+        if (!blockColor) {
+            if (matchingHabit.color) {
+                blockColor = matchingHabit.color;
+            } else if (matchingHabit.routineGoalId || (matchingHabit.routineGoalIds && matchingHabit.routineGoalIds.length > 0)) {
+                const rId = matchingHabit.routineGoalId || matchingHabit.routineGoalIds[0];
+                const rg = (activeRoutine?.routineGoals || []).find((g: any) => g.id === rId);
+                if (rg?.color) blockColor = rg.color;
+            } else if (matchingHabit.lifeGoalIds && matchingHabit.lifeGoalIds.length > 0) {
+                const lg = (lifeGoals || []).find((g: any) => g.id === matchingHabit.lifeGoalIds[0]);
+                if (lg?.color) blockColor = lg.color;
+            } else if (matchingHabit.moneyGoalIds && matchingHabit.moneyGoalIds.length > 0) {
+                const mg = (moneyGoals || []).find((g: any) => g.id === matchingHabit.moneyGoalIds[0]);
+                if (mg?.color) blockColor = mg.color;
             }
         }
         if (!blockColor) {
@@ -749,10 +752,11 @@ export function useWebMCPIntegration({
 
         const newBlock = {
             id: crypto.randomUUID(),
-            name: inputs.name,
+            name: matchingHabit.name,
             startTime: startMinutes,
             duration: durationMinutes,
-            color: blockColor
+            color: blockColor,
+            routineGoalId: matchingHabit.id
         };
 
         const updatedTarget = {
@@ -1018,10 +1022,7 @@ export function useWebMCPIntegration({
         if (!targetTemplate) {
             const query = inputs.blockName.toLowerCase().trim();
             for (const t of templates) {
-                const hasBlock = (Array.isArray(t.blocks) ? t.blocks : []).some((b: any) =>
-                    b.id === inputs.blockName ||
-                    (b.name && b.name.toLowerCase().includes(query))
-                );
+                const hasBlock = !!findByNameOrId(Array.isArray(t.blocks) ? t.blocks : [], inputs.blockName, query);
                 if (hasBlock) {
                     targetTemplate = t;
                     break;
@@ -1049,10 +1050,7 @@ export function useWebMCPIntegration({
         }
 
         const query = inputs.blockName.toLowerCase().trim();
-        const blockIndex = (Array.isArray(targetTemplate.blocks) ? targetTemplate.blocks : []).findIndex((b: any) =>
-            b.id === inputs.blockName ||
-            (b.name && b.name.toLowerCase().includes(query))
-        );
+        const blockIndex = indexByNameOrId(Array.isArray(targetTemplate.blocks) ? targetTemplate.blocks : [], inputs.blockName, query);
 
         if (blockIndex === -1) {
             throw new Error(`Block '${inputs.blockName}' not found in template '${targetTemplate.name}'.`);
@@ -1308,7 +1306,7 @@ export function useWebMCPIntegration({
         }
         if (taskIndex === -1 && inputs.name) {
             const query = inputs.name.toLowerCase().trim();
-            taskIndex = tasks.findIndex((t: any) => t.name && t.name.toLowerCase().includes(query));
+            taskIndex = indexByNameOrId(tasks, null, query);
         }
 
         if (taskIndex === -1) {
@@ -1357,7 +1355,7 @@ export function useWebMCPIntegration({
         }
         if (taskIndex === -1 && inputs.name) {
             const query = inputs.name.toLowerCase().trim();
-            taskIndex = tasks.findIndex((t: any) => t.name && t.name.toLowerCase().includes(query));
+            taskIndex = indexByNameOrId(tasks, null, query);
         }
 
         if (taskIndex === -1) {
@@ -1412,7 +1410,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'routine') {
             const rGoals = Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : [];
-            const rIdx = rGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const rIdx = indexByNameOrId(rGoals, goalId, query);
             if (rIdx !== -1) {
                 const target = rGoals[rIdx];
                 const newCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !target.completed;
@@ -1436,7 +1434,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'life') {
             const lGoals = Array.isArray(lifeGoals) ? lifeGoals : [];
-            const lIdx = lGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const lIdx = indexByNameOrId(lGoals, goalId, query);
             if (lIdx !== -1) {
                 const target = lGoals[lIdx];
                 const newCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !target.completed;
@@ -1460,7 +1458,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'money') {
             const mGoals = Array.isArray(moneyGoals) ? moneyGoals : [];
-            const mIdx = mGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const mIdx = indexByNameOrId(mGoals, goalId, query);
             if (mIdx !== -1) {
                 const target = mGoals[mIdx];
                 const newCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !target.completed;
@@ -1501,7 +1499,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'routine') {
             const rGoals = Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : [];
-            const match = rGoals.find((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const match = findByNameOrId(rGoals, goalId, query);
             if (match) {
                 const updatedList = rGoals.filter((g: any) => g.id !== match.id);
                 updateActiveRoutine({ routineGoals: updatedList });
@@ -1511,7 +1509,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'life') {
             const lGoals = Array.isArray(lifeGoals) ? lifeGoals : [];
-            const match = lGoals.find((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const match = findByNameOrId(lGoals, goalId, query);
             if (match) {
                 const updatedList = lGoals.filter((g: any) => g.id !== match.id);
                 if (setLifeGoals) setLifeGoals(updatedList);
@@ -1521,7 +1519,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'money') {
             const mGoals = Array.isArray(moneyGoals) ? moneyGoals : [];
-            const match = mGoals.find((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const match = findByNameOrId(mGoals, goalId, query);
             if (match) {
                 const updatedList = mGoals.filter((g: any) => g.id !== match.id);
                 if (setMoneyGoals) setMoneyGoals(updatedList);
@@ -1556,7 +1554,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'routine') {
             const rGoals = Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : [];
-            const idx = rGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(rGoals, goalId, query);
             if (idx !== -1) {
                 const updated = [...rGoals];
                 updated[idx] = applyEdits(updated[idx]);
@@ -1567,7 +1565,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'life') {
             const lGoals = Array.isArray(lifeGoals) ? lifeGoals : [];
-            const idx = lGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(lGoals, goalId, query);
             if (idx !== -1) {
                 const updated = [...lGoals];
                 updated[idx] = applyEdits(updated[idx]);
@@ -1578,7 +1576,7 @@ export function useWebMCPIntegration({
 
         if (searchType === 'any' || searchType === 'money') {
             const mGoals = Array.isArray(moneyGoals) ? moneyGoals : [];
-            const idx = mGoals.findIndex((g: any) => g.id === goalId || (query && g.name && g.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(mGoals, goalId, query);
             if (idx !== -1) {
                 const updated = [...mGoals];
                 updated[idx] = applyEdits(updated[idx]);
@@ -1605,16 +1603,18 @@ export function useWebMCPIntegration({
         const currentHabits = activeRoutine?.habits || [];
 
         if (Array.isArray(currentHabits)) {
-            const match = currentHabits.find((h: any) => h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query)));
+            const match = findByNameOrId(currentHabits, habitId, query);
             if (!match) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
             const updated = currentHabits.filter((h: any) => h.id !== match.id);
             updateActiveRoutine({ habits: updated });
             return { success: true, message: `Habit '${match.name}' deleted.` };
         } else {
-            const daily = (currentHabits.daily || []).filter((h: any) => !(h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query))));
-            const weekly = (currentHabits.weekly || []).filter((h: any) => !(h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query))));
+            const match = findByNameOrId([...(currentHabits.daily || []), ...(currentHabits.weekly || [])], habitId, query);
+            if (!match) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
+            const daily = (currentHabits.daily || []).filter((h: any) => h.id !== match.id);
+            const weekly = (currentHabits.weekly || []).filter((h: any) => h.id !== match.id);
             updateActiveRoutine({ habits: { daily, weekly } });
-            return { success: true, message: `Habit deleted.` };
+            return { success: true, message: `Habit '${match.name}' deleted.` };
         }
     }, [activeRoutine, updateActiveRoutine]);
 
@@ -1644,36 +1644,26 @@ export function useWebMCPIntegration({
                 color: inputs.color !== undefined ? inputs.color : h.color,
                 type: inputs.type || h.type,
                 // default (true) is stored as absent
-                carryOver: inputs.carryOver === undefined ? h.carryOver : (inputs.carryOver === false || inputs.carryOver === 'false' ? false : undefined)
+                carryOver: inputs.carryOver === undefined ? h.carryOver : (inputs.carryOver === false || inputs.carryOver === 'false' ? false : undefined),
+                tags: inputs.tags === undefined ? h.tags : (parseTags(inputs.tags).length ? parseTags(inputs.tags) : undefined)
             };
         };
 
         if (Array.isArray(currentHabits)) {
-            const idx = currentHabits.findIndex((h: any) => h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(currentHabits, habitId, query);
             if (idx === -1) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
             const updated = [...currentHabits];
+            const oldName = updated[idx].name;
             updated[idx] = applyEdits(updated[idx]);
-            updateActiveRoutine({ habits: updated });
+            updateActiveRoutine({ habits: updated, templates: renameHabitBlocks(activeRoutine?.templates, updated[idx], oldName) });
             return { success: true, message: `Habit '${updated[idx].name}' updated.` };
         } else {
-            let found = false;
-            const daily = (currentHabits.daily || []).map((h: any) => {
-                if (h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query))) {
-                    found = true;
-                    return applyEdits(h);
-                }
-                return h;
-            });
-            const weekly = (currentHabits.weekly || []).map((h: any) => {
-                if (h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query))) {
-                    found = true;
-                    return applyEdits(h);
-                }
-                return h;
-            });
-            if (!found) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
-            updateActiveRoutine({ habits: { daily, weekly } });
-            return { success: true, message: `Habit updated.` };
+            const match = findByNameOrId([...(currentHabits.daily || []), ...(currentHabits.weekly || [])], habitId, query);
+            if (!match) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
+            const edited = applyEdits(match);
+            const swap = (list: any[]) => list.map((h: any) => (h.id === match.id ? edited : h));
+            updateActiveRoutine({ habits: { daily: swap(currentHabits.daily || []), weekly: swap(currentHabits.weekly || []) }, templates: renameHabitBlocks(activeRoutine?.templates, edited, match.name) });
+            return { success: true, message: `Habit '${edited.name}' updated.` };
         }
     }, [activeRoutine, updateActiveRoutine]);
 
@@ -1693,23 +1683,12 @@ export function useWebMCPIntegration({
             ? activeRoutine.habits
             : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
 
-        const habit = currentHabits.find((h: any) => h.id === habitId || (query && h.name && h.name.toLowerCase().includes(query)));
+        const habit = findByNameOrId(currentHabits, habitId, query);
         if (!habit) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
 
         const dateStr = inputs.date || getTodayDateStr();
-        const currentLogs = activeRoutine?.dailyLogs || {};
-        const dayLog = currentLogs[dateStr] || {};
-        const isCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !(dayLog[habit.id] || false);
-
-        updateActiveRoutine({
-            dailyLogs: {
-                ...currentLogs,
-                [dateStr]: {
-                    ...dayLog,
-                    [habit.id]: isCompleted
-                }
-            }
-        });
+        const isCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !activeRoutine?.dailyLogs?.[dateStr]?.[habit.id];
+        updateActiveRoutine(setHabitDone(activeRoutine, dateStr, habit.id, isCompleted));
 
         return {
             success: true,
@@ -1734,7 +1713,7 @@ export function useWebMCPIntegration({
         const templateId = inputs.templateId;
         const currentTemplates = Array.isArray(activeRoutine?.templates) ? activeRoutine.templates : [];
 
-        const target = currentTemplates.find((t: any) => t.id === templateId || (query && t.name && t.name.toLowerCase().includes(query)));
+        const target = findByNameOrId(currentTemplates, templateId, query);
         if (!target) throw new Error(`Template '${templateId || inputs.name}' not found.`);
 
         if (currentTemplates.length <= 1) {
@@ -1832,7 +1811,7 @@ export function useWebMCPIntegration({
             throw new Error("Cannot delete the only routine.");
         }
 
-        const match = currentRoutines.find((r: any) => r.id === routineId || (query && r.name && r.name.toLowerCase().includes(query)));
+        const match = findByNameOrId(currentRoutines, routineId, query);
         if (!match) throw new Error(`Routine '${routineId || inputs.name}' not found.`);
 
         const updated = currentRoutines.filter((r: any) => r.id !== match.id);
@@ -1864,7 +1843,7 @@ export function useWebMCPIntegration({
             try {
                 notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
             } catch {}
-            const idx = notes.findIndex((n: any) => n.id === memoId || (query && n.name && n.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(notes, memoId, query);
             if (idx !== -1) {
                 const target = notes[idx];
                 const updatedTarget = {
@@ -1915,7 +1894,7 @@ export function useWebMCPIntegration({
             try {
                 notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
             } catch {}
-            const idx = notes.findIndex((n: any) => n.id === memoId || (query && n.name && n.name.toLowerCase().includes(query)));
+            const idx = indexByNameOrId(notes, memoId, query);
             if (idx !== -1) {
                 const deletedName = notes[idx].name;
                 notes.splice(idx, 1);
@@ -1960,7 +1939,7 @@ export function useWebMCPIntegration({
         const query = (inputs.text || '').toLowerCase().trim();
         const quoteId = inputs.quoteId;
 
-        const idx = quotes.findIndex((q: any) => q.id === quoteId || (query && q.text && q.text.toLowerCase().includes(query)));
+        const idx = indexByNameOrId(quotes, quoteId, query, 'text');
         if (idx === -1) throw new Error(`Quote not found.`);
 
         const deleted = quotes[idx];
@@ -2086,7 +2065,7 @@ export function useWebMCPIntegration({
         const query = (inputs.name || '').toLowerCase().trim();
         const counterId = inputs.counterId;
 
-        const target = counters.find(c => c.id === counterId || (query && c.name.toLowerCase().includes(query)));
+        const target = findByNameOrId(counters, counterId, query);
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
         let itemIndex: number | undefined;
         if (inputs.item !== undefined && inputs.item !== '') {
@@ -2125,7 +2104,7 @@ export function useWebMCPIntegration({
         const query = (inputs.name || '').toLowerCase().trim();
         const counterId = inputs.counterId;
 
-        const target = counters.find(c => c.id === counterId || (query && c.name.toLowerCase().includes(query)));
+        const target = findByNameOrId(counters, counterId, query);
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
 
         if (inputs.clearBacklog) {
@@ -2236,7 +2215,7 @@ export function useWebMCPIntegration({
         const query = (inputs.name || '').toLowerCase().trim();
         const counterId = inputs.counterId;
 
-        const target = counters.find(c => c.id === counterId || (query && c.name.toLowerCase().includes(query)));
+        const target = findByNameOrId(counters, counterId, query);
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
 
         const updated = counters.filter(c => c.id !== target.id);
@@ -2331,7 +2310,9 @@ export function useWebMCPIntegration({
         if (inputs.name) {
             const query = inputs.name.toLowerCase().trim();
             const blocks = existing.split('\n\n');
-            const remaining = blocks.filter(b => !b.toLowerCase().includes(query));
+            // Delete ONE milestone (the first that matches), never every block that contains the words.
+            const hit = blocks.findIndex(b => b.toLowerCase().includes(query));
+            const remaining = hit === -1 ? blocks : blocks.filter((_, i) => i !== hit);
             if (remaining.length === blocks.length) {
                 throw new Error(`Milestone '${inputs.name}' not found on ${inputs.date}.`);
             }
@@ -2483,23 +2464,16 @@ export function useWebMCPIntegration({
     const handleToggleHabitBundle = useCallback(async (inputs: any) => {
         const bundles = Array.isArray(activeRoutine?.habitBundles) ? activeRoutine.habitBundles : [];
         const query = (inputs.name || '').toLowerCase().trim();
-        const bundle = bundles.find((b: any) => b.id === inputs.bundleId || (query && b.name.toLowerCase().includes(query)));
+        const bundle = findByNameOrId(bundles, inputs.bundleId, query);
         if (!bundle || !Array.isArray(bundle.items) || bundle.items.length === 0) {
             throw new Error(`Habit bundle '${inputs.bundleId || inputs.name}' not found.`);
         }
 
         const dateStr = inputs.date || getTodayDateStr();
-        const currentLogs = { ...(activeRoutine?.dailyLogs || {}) };
-        const dayLog = { ...(currentLogs[dateStr] || {}) };
-
-        const isCurrentlyDone = bundle.items.every((item: any) => Boolean(dayLog[item.habitId]));
+        const ids = bundle.items.map((item: any) => item.habitId);
+        const isCurrentlyDone = ids.every((id: string) => Boolean(activeRoutine?.dailyLogs?.[dateStr]?.[id]));
         const targetDone = inputs.completed !== undefined ? Boolean(inputs.completed) : !isCurrentlyDone;
-
-        bundle.items.forEach((item: any) => {
-            dayLog[item.habitId] = targetDone;
-        });
-        currentLogs[dateStr] = dayLog;
-        updateActiveRoutine({ dailyLogs: currentLogs });
+        updateActiveRoutine(setHabitsDone(activeRoutine, dateStr, ids, targetDone));
 
         return {
             success: true,
@@ -2657,6 +2631,8 @@ export function useWebMCPIntegration({
             const dayLog = dailyLogs[d] || {};
             const dayProg = habitProgress[d] || {};
             for (const h of filteredHabits) {
+                // Same rule as the Daily Gist: only days the habit was due; past days only for habits that carry over.
+                if (!dueOn(h, targetRoutine, d) || (d < todayStr && !carriesOver(h))) continue;
                 const isComplete = dayLog[h.id] === true;
                 if (!isComplete) {
                     const durMin = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
@@ -2891,7 +2867,8 @@ export function useWebMCPIntegration({
         updateActiveRoutine({
             dailyLogs: currentLogs,
             habitProgress: currentProg,
-            timeLogs: currentTimeLogs
+            timeLogs: currentTimeLogs,
+            ...(isComplete ? {} : { lateDone: dropDayKey(activeRoutine?.lateDone, dateStr, habit.id) })
         });
 
         // Also update matching counters if any (e.g. reps / questions)
@@ -2946,7 +2923,7 @@ export function useWebMCPIntegration({
         if (!activeRoutine) throw new Error('No active routine found.');
         const st = storageManager.getState();
         const counters = loadCounters();
-        const gist = buildDailyGist({ routine: activeRoutine, memos: st.plans.byRoutine[activeRoutine.id] || [], tasks: st.tasks.quick, milestones: st.milestones, milestonesDone: st.milestonesDone, coins: st.coins, counters }, date);
+        const gist = buildDailyGist({ routine: activeRoutine, tasks: st.tasks.quick, milestones: st.milestones, milestonesDone: st.milestonesDone, coins: st.coins, counters }, date);
         const dispatch = loadDispatchData();
         const slots = (dispatch.personas || []).flatMap(p => (p.platforms || []).flatMap(pl =>
             getResolvedPlatformSlots(dispatch, date, pl).map(sl => ({ id: sl.id, title: sl.title, platform: pl.label || pl.id, completed: sl.completed }))));
@@ -2969,33 +2946,22 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: true, untrustedContentHint: true, consequentialHint: false}
     });
 
-    const handleCloseDay = useCallback(async (inputs: any = {}) => {
+    const handleAddJournalEntry = useCallback(async (inputs: any = {}) => {
         const date = inputs.date || getTodayDateStr();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
         if (!activeRoutine) throw new Error('No active routine found.');
-        const hasJournal = ['did', 'win', 'lesson'].some(k => typeof inputs[k] === 'string' && inputs[k].trim());
-        let routine = activeRoutine;
-        let journalFields = {};
-        if (hasJournal) {
-            const memos = storageManager.getMemos(activeRoutine.id).routineMemos;
-            const prev = readJournal(memos, activeRoutine, date);
-            const pick = (k: 'did' | 'win' | 'lesson') => (typeof inputs[k] === 'string' ? inputs[k] : prev?.[k] || '');
-            const saved = saveJournal(routine, memos, date, { did: pick('did'), win: pick('win'), lesson: pick('lesson') });
-            storageManager.updateMemos(activeRoutine.id, saved.memos);
-            journalFields = saved.routine;
-            routine = { ...routine, ...saved.routine };
-        }
-        const { score } = buildDailyGist({ routine, counters: loadCounters() }, date);
-        const updates = { ...closeDay(routine, date, score), ...journalFields };
-        updateActiveRoutine(updates);
-        return { success: true, date, score, journalSaved: hasJournal, message: `Closed ${date}: ${score.done} / ${score.total} habits.${hasJournal ? ' Journal saved.' : ''}` };
+        const text = typeof inputs.text === 'string' ? inputs.text : '';
+        if (!text.trim()) throw new Error('text is required.');
+        await addJournalEntry(activeRoutine, date, text);
+        updateActiveRoutine(tickJournalHabit(activeRoutine, date));
+        return { success: true, date, message: 'Journal entry added.' };
     }, [activeRoutine, updateActiveRoutine]);
 
     useWebMCP({
-        name: 'close_day',
-        description: getToolDescription('close_day'),
-        inputSchema: getToolSchema('close_day'),
-        execute: handleCloseDay,
+        name: 'add_journal_entry',
+        description: getToolDescription('add_journal_entry'),
+        inputSchema: getToolSchema('add_journal_entry'),
+        execute: handleAddJournalEntry,
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
@@ -3097,6 +3063,11 @@ export function useWebMCPIntegration({
                 return await handleCreateMemo(args);
             case 'read_memos':
                 return await handleReadMemos();
+            case 'read_journal': {
+                if (!activeRoutine) throw new Error('No active routine found.');
+                const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : getTodayDateStr().slice(0, 7);
+                return await readJournalMonth(month);
+            }
             case 'edit_memo':
             case 'update_memo':
                 return await handleEditMemo(args);
@@ -3178,8 +3149,8 @@ export function useWebMCPIntegration({
                 return await handleLogPartialProgress(args);
             case 'read_daily_gist':
                 return await handleReadDailyGist(args);
-            case 'close_day':
-                return await handleCloseDay(args);
+            case 'add_journal_entry':
+                return await handleAddJournalEntry(args);
             default:
                 throw new Error(`Unknown tool: ${tool}`);
         }
@@ -3246,7 +3217,7 @@ export function useWebMCPIntegration({
         handleAutoFillHabit,
         handleLogPartialProgress,
         handleReadDailyGist,
-        handleCloseDay
+        handleAddJournalEntry
     ]);
 
     return {
@@ -3313,6 +3284,6 @@ export function useWebMCPIntegration({
         handleAutoFillHabit,
         handleLogPartialProgress,
         handleReadDailyGist,
-        handleCloseDay
+        handleAddJournalEntry
     };
 }

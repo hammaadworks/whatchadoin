@@ -303,31 +303,6 @@ button.gist-action:disabled {
     line-height: 1.4;
 }
 
-.gist-close {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    padding-top: var(--s-2);
-}
-
-.gist-closed {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    color: var(--accent);
-    font-size: var(--fs-sm);
-}
-
-.gist-closed svg {
-    flex-shrink: 0;
-}
-
-button.gist-close-btn {
-    width: 100%;
-    min-height: var(--tap);
-    font-size: var(--fs-md);
-}
-
 /* habit edit form: Daily Gist carry-over toggle */
 .habit-carry-toggle {
     display: flex;
@@ -361,13 +336,13 @@ button.gist-close-btn {
 
 /* today's habits, grouped by time of day; two columns when the sheet is wide */
 .gist-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-1);
     margin-top: var(--s-2);
 }
+.gist-group[open] > .gist-group-head { margin-bottom: var(--s-1); }
 
 .gist-group-head {
+    cursor: pointer;
+    list-style: none;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -384,3 +359,71 @@ button.gist-close-btn {
         column-gap: var(--s-5);
     }
 }
+
+/* journal: what got in the way (section 39) — quiet one-liner until opened */
+.gist-missed {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding-bottom: var(--s-2);
+    border-bottom: 1px solid var(--hairline);
+}
+
+.gist-missed-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+}
+
+/* @ tagging in the journal (MentionTextarea) */
+.mention-wrap { position: relative; }
+.mention-wrap textarea { width: 100%; }
+.mention-menu {
+    position: absolute;
+    z-index: 20;
+    width: min(220px, 100%);
+    max-height: 15rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: var(--s-1);
+    list-style: none;
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.mention-menu li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.mention-menu li.is-active { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.mention-name { font-size: var(--fs-sm); color: var(--text-strong); overflow-wrap: anywhere; }
+.mention-type { font-size: var(--fs-xs); color: var(--accent); }
+
+/* folding sections (his ask 2026-12-07): the summary is the section head; one tap folds it */
+.gist-fold { display: block; }
+.gist-fold > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 2.75rem;
+    cursor: pointer;
+    list-style: none;
+    border-radius: 6px;
+}
+.gist-fold > summary::-webkit-details-marker,
+.gist-group-head::-webkit-details-marker { display: none; }
+.gist-fold > summary h3 { flex: 1; min-width: 0; }
+.gist-fold > summary:focus-visible,
+.gist-group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gist-fold-chev { flex-shrink: 0; color: var(--text-2); transition: transform 0.15s ease; }
+.gist-fold:not([open]) .gist-fold-chev { transform: rotate(-90deg); }
+.gist-fold-body { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-2); }
+.gist-fold-actions { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .gist-fold-chev { transition: none; } }

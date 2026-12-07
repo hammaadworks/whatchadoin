@@ -1,3 +1,4 @@
+import { habitsOf } from './utils/dailyGist';
 import { storageManager } from './services/storageManager';
 import {
     type WhatchadoinState,
@@ -420,18 +421,25 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         });
 
         // Habits union by id
-        const habitIds = new Set((locR.habits as any[] || []).map((h: any) => h.id));
-        const remHabits = (remR.habits as any[] || []).filter((h: any) => !habitIds.has(h.id));
-        const mergedHabits = [...(locR.habits as any[] || []), ...remHabits];
+        // habitsOf: routines may hold habits as an array or as {daily, weekly}; the merge writes one array.
+        const locHabits = habitsOf(locR) as any[];
+        const habitIds = new Set(locHabits.map((h: any) => h.id));
+        const remHabits = (habitsOf(remR) as any[]).filter((h: any) => !habitIds.has(h.id));
+        const mergedHabits = [...locHabits, ...remHabits];
 
-        // Daily Gist maps: closedDays union by date (local wins per date); late marks union per date and habit
+        // Daily Gist maps: late marks union per date and habit
         const mergedLateDone: Record<string, Record<string, string>> = { ...(remR.lateDone || {}) };
         Object.entries(locR.lateDone || {}).forEach(([dateStr, day]) => {
             mergedLateDone[dateStr] = { ...(mergedLateDone[dateStr] || {}), ...day };
         });
+        // Description checklist ticks: union by date, local wins per habit
+        const mergedDescChecks: Record<string, Record<string, Array<string | number>>> = { ...(remR.descChecks || {}) };
+        Object.entries(locR.descChecks || {}).forEach(([dateStr, day]) => {
+            mergedDescChecks[dateStr] = { ...(mergedDescChecks[dateStr] || {}), ...day };
+        });
         const gistMaps = {
-            ...(remR.closedDays || locR.closedDays ? { closedDays: { ...(remR.closedDays || {}), ...(locR.closedDays || {}) } } : {}),
-            ...(remR.lateDone || locR.lateDone ? { lateDone: mergedLateDone } : {})
+            ...(remR.lateDone || locR.lateDone ? { lateDone: mergedLateDone } : {}),
+            ...(remR.descChecks || locR.descChecks ? { descChecks: mergedDescChecks } : {})
         };
 
         mergedRoutines.push({
@@ -857,7 +865,9 @@ export const saveSyncConfig = async (
     const pullResult = await pullFromGist(cleanToken, cleanId, cleanFilename);
 
     if (pullResult.error) {
-        updateSyncState({ status: 'error', lastError: pullResult.error, errorType: pullResult.errorType });
+        // Nothing was saved: a device that was not connected stays "disconnected" (the form shows the error).
+        if (!gistToken || !gistId) updateSyncState({ status: 'unconfigured', lastError: null, errorType: null });
+        else updateSyncState({ status: 'error', lastError: pullResult.error, errorType: pullResult.errorType });
         logSync('error', `Save & Sync failed during verification: ${pullResult.error}`);
         return { success: false, error: pullResult.error, errorType: pullResult.errorType };
     }

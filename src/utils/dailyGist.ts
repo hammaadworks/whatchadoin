@@ -3,18 +3,11 @@
  * Pure: no browser or storage imports, so the app, WebMCP and the MCP server all build the same gist.
  * Dates are local 'YYYY-MM-DD' strings; callers pass today from their own local-date helper.
  */
-import type { ClosedDay, Habit, QuickTask, Routine } from '../types/routine';
+import type { Habit, QuickTask, Routine } from '../types/routine';
 import type { NoteItem } from '../types/schema';
 import { getEffectiveHabitBlocks } from '../utils.ts';
+import { appendEntry, JOURNAL_INTRO, journalMemoId, journalTitle } from './journal.ts';
 
-export type { ClosedDay };
-
-/** One day's journal: three lines, stored as a block in that month's routine memo (design log section 34). */
-export interface JournalEntry {
-    did: string;
-    win: string;
-    lesson: string;
-}
 
 export interface GistHabit {
     id: string;
@@ -22,6 +15,8 @@ export interface GistHabit {
     weekly: boolean;
     /** Minutes from midnight of the habit's first block in the day's template, null when unscheduled. */
     startTime: number | null;
+    /** Minutes from midnight when that first block ends, null when unscheduled. */
+    endTime: number | null;
     done: boolean;
     /** Weekly habits: the date this week it was ticked (may be another day). */
     doneOn: string | null;
@@ -57,12 +52,10 @@ export interface DailyGist {
     milestones: { due: GistMilestone[]; upcoming: GistMilestone[] };
     money: { monthEarned: number; monthTarget: number };
     counterIds: string[];
-    journal: JournalEntry | null;
-    /** Title of the memo the day's journal lives in ("Journal — December 2026"). */
-    journalMemo: string;
+    /** The month note the journal appends to ("Journal — December 2026"), section 38. */
+    journalNote: string;
     journalHabitId: string | null;
     tomorrow: { date: string; firstBlock: { name: string; startTime: number } | null; special: string[] };
-    closed: ClosedDay | null;
 }
 
 export interface GistSource {
@@ -72,8 +65,6 @@ export interface GistSource {
     milestonesDone?: Record<string, string>;
     coins?: { entries?: Array<{ year?: number; month?: number; amount?: unknown }>; targets?: Record<string, number> };
     counters?: Array<{ id: string; cadence?: string }>;
-    /** The routine's memos (state.plans.byRoutine[routine.id]); the journal is read from them. */
-    memos?: NoteItem[];
 }
 
 type DayLogs = Record<string, Record<string, boolean>>;
@@ -178,6 +169,8 @@ export function habitDays(h: Habit, routine: Routine): number[] {
 
 /** The one rule for "is this habit planned on this date?" (see habitOnTemplate). */
 export const dueOn = (h: Habit, routine: Routine, date: string) => {
+    const from = createdOn(h);
+    if (from && date < from) return false; // a habit added mid-routine starts the day it was added (D74)
     const days = habitDays(h, routine);
     return days.length === 0 || days.includes(weekdayOf(date));
 };
@@ -190,8 +183,9 @@ function weekDates(date: string): string[] {
     return Array.from({ length: 7 }, (_, i) => addDaysStr(sunday, i));
 }
 
-/** A habit made in the app has id 'rg-<epoch ms>'; it cannot be missed before it existed. */
-function createdOn(h: Habit): string | null {
+/** The habit's first day: its startDate, else the date in an app id ("rg-<ms>"), else null (= the routine's start). */
+export function createdOn(h: Habit): string | null {
+    if (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) return h.startDate;
     const m = /^rg-(\d{13})$/.exec(h.id);
     return m ? ymd(new Date(Number(m[1]))) : null;
 }
@@ -280,20 +274,19 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
     const week = weekDates(date);
 
     const blocks = getEffectiveHabitBlocks(templateFor(routine, date)?.blocks || []);
-    const startOf = (h: Habit): number | null => {
-        const times = blocks.filter(b => blockIsHabit(b, h)).map(b => b.startTime);
-        return times.length ? Math.min(...times) : null;
-    };
+    const firstBlock = (h: Habit) => blocks.filter(b => blockIsHabit(b, h)).sort((a, b) => a.startTime - b.startTime)[0];
 
     const habits: GistHabit[] = all
+        // unscheduled habits first ("sometime today"), then chronological; ties keep the bank order
         .filter(h => dueOn(h, routine, date))
         .map(h => {
             const weekly = isWeeklyHabit(h);
             const doneOn = weekly ? (week.find(d => isDone(logs, d, h.id)) ?? null) : (isDone(logs, date, h.id) ? date : null);
-            return { id: h.id, name: h.name, weekly, startTime: startOf(h), done: !!doneOn, doneOn, days: habitDays(h, routine) };
+            const b = firstBlock(h);
+            return { id: h.id, name: h.name, weekly, startTime: b ? b.startTime : null, endTime: b ? b.startTime + (Number(b.duration) || 0) : null, done: !!doneOn, doneOn, days: habitDays(h, routine) };
         })
         .map((h, i) => ({ h, i }))
-        .sort((a, b) => (a.h.startTime ?? Infinity) - (b.h.startTime ?? Infinity) || a.i - b.i)
+        .sort((a, b) => (a.h.startTime ?? -1) - (b.h.startTime ?? -1) || a.i - b.i)
         .map(({ h }) => h);
 
     const tomorrow = addDaysStr(date, 1);
@@ -309,8 +302,6 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const journalHabitId = typeof routine.journalHabitId === 'string' && all.some(h => h.id === routine.journalHabitId) ? routine.journalHabitId : null;
-    const journal = readJournal(src.memos || [], routine, date);
-    const closed = (routine.closedDays || {})[date] || null;
 
     return {
         date,
@@ -323,11 +314,9 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         milestones: milestonesFor(src, date),
         money: { monthEarned, monthTarget: Number(src.coins?.targets?.[String(y)] || 0) },
         counterIds: gistCounterIds(routine, src.counters),
-        journal,
-        journalMemo: journalMemoTitle(date),
+        journalNote: journalTitle(date),
         journalHabitId,
-        tomorrow: { date: tomorrow, firstBlock: tBlocks[0] ? { name: tBlocks[0].name, startTime: tBlocks[0].startTime } : null, special },
-        closed
+        tomorrow: { date: tomorrow, firstBlock: tBlocks[0] ? { name: tBlocks[0].name, startTime: tBlocks[0].startTime } : null, special }
     };
 }
 
@@ -337,138 +326,56 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
  * Ticks or unticks a habit on a date in the same dailyLogs the Habits pane uses.
  * `late` marks a past date done late: stored in lateDone[date][habitId] (when) and counted as done in dailyLogs.
  */
-export function setHabitDone(routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string } = {}): Pick<Routine, 'dailyLogs' | 'lateDone'> {
-    const logs = { ...((routine.dailyLogs || {}) as DayLogs) };
-    logs[date] = { ...(logs[date] || {}), [habitId]: done };
-    const late = { ...(routine.lateDone || {}) };
-    if (done && opts.late) {
-        late[date] = { ...(late[date] || {}), [habitId]: opts.at || new Date().toISOString() };
-    } else if (late[date]?.[habitId]) {
-        const { [habitId]: _gone, ...rest } = late[date]!;
-        if (Object.keys(rest).length) late[date] = rest;
-        else delete late[date];
-    }
-    return { dailyLogs: logs, lateDone: late };
-}
-
-/** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears the day it was done this week. */
-export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone'> {
-    return habit.done ? setHabitDone(routine, habit.doneOn || date, habit.id, false) : setHabitDone(routine, date, habit.id, true);
-}
-
-// ---------- journal: one routine memo per month ----------
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const FIELDS = [['did', 'Did'], ['win', 'Win'], ['lesson', 'Lesson']] as const;
-const DAY_HEADING = /^### [A-Z][a-z]{2} (\d{1,2}) [A-Z][a-z]{2}\s*$/;
-
-export const journalMemoTitle = (date: string) => `Journal — ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
-/** Fixed id per month, so two devices creating the same month's memo merge into one (memos union by id). */
-const journalMemoId = (date: string) => `journal-${date.slice(0, 7)}`;
-const memoName = (n: NoteItem) => n.name ?? n.title ?? '';
-const findJournalMemo = (memos: NoteItem[], date: string) =>
-    memos.find(n => n.id === journalMemoId(date)) || memos.find(n => memoName(n) === journalMemoTitle(date));
-
-/** "### Mon 7 Dec" */
-function dayHeading(date: string): string {
-    return `### ${DAY_NAMES[weekdayOf(date)]!.slice(0, 3)} ${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]!.slice(0, 3)}`;
-}
-
-/** Splits a journal memo into the text before the first day and one block per day of the month. */
-function splitDays(content: string): { head: string; days: Map<number, string> } {
-    const days = new Map<number, string>();
-    const head: string[] = [];
-    let day: number | null = null;
-    let block: string[] = [];
-    const flush = () => { if (day !== null) days.set(day, block.join('\n').trimEnd()); };
-    for (const line of content.split('\n')) {
-        const m = DAY_HEADING.exec(line);
-        if (m) {
-            flush();
-            day = Number(m[1]);
-            block = [line];
-        } else if (day === null) head.push(line);
-        else block.push(line);
-    }
-    flush();
-    return { head: head.join('\n').trim(), days };
-}
-
-function formatDay(date: string, e: JournalEntry): string {
-    // Extra lines of a field stay inside its bullet (2-space continuation), so they read back as one field.
-    const line = (label: string, v: string) => `- ${label}: ${v.trim().split('\n').map(s => s.trimEnd()).join('\n  ')}`.trimEnd();
-    return [dayHeading(date), ...FIELDS.map(([k, label]) => line(label, e[k]))].join('\n');
-}
-
-function parseDay(block: string): JournalEntry {
-    const out: JournalEntry = { did: '', win: '', lesson: '' };
-    let key: keyof JournalEntry | null = null;
-    for (const line of block.split('\n').slice(1)) {
-        const m = /^- (Did|Win|Lesson):\s?(.*)$/.exec(line);
-        if (m) {
-            key = FIELDS.find(f => f[1] === m[1])![0];
-            out[key] = m[2]!.trim();
-        } else if (key && line.startsWith('  ')) out[key] += `\n${line.slice(2)}`;
-    }
+/** map[date] without key id (the day is dropped when it empties); the map itself is not mutated. */
+export function dropDayKey<T>(map: Record<string, Record<string, T>> | undefined, date: string, id: string): Record<string, Record<string, T>> {
+    const out = { ...(map || {}) };
+    if (!out[date] || !(id in out[date]!)) return out;
+    const { [id]: _gone, ...rest } = out[date]!;
+    if (Object.keys(rest).length) out[date] = rest; else delete out[date];
     return out;
 }
 
-/** Before section 34 the journal lived in routine.journal[date]; those entries move into the month memos. */
-type LegacyJournal = Record<string, Partial<JournalEntry>>;
-const legacyJournal = (routine: Routine): LegacyJournal =>
-    routine.journal && typeof routine.journal === 'object' ? routine.journal as LegacyJournal : {};
-
-/** The journal for a date, read back from its month memo (or an entry not yet migrated). */
-export function readJournal(memos: NoteItem[], routine: Routine, date: string): JournalEntry | null {
-    const memo = findJournalMemo(memos, date);
-    const block = memo && splitDays(memo.content || '').days.get(Number(date.slice(8, 10)));
-    if (block) return parseDay(block);
-    const old = legacyJournal(routine)[date];
-    return old ? { did: old.did || '', win: old.win || '', lesson: old.lesson || '' } : null;
-}
-
-/** Writes one day's block into its month memo (created if missing); same date again replaces it; days stay in order. */
-function upsertDay(memos: NoteItem[], date: string, entry: JournalEntry, at: string, keepExisting = false): NoteItem[] {
-    const memo = findJournalMemo(memos, date);
-    const { head, days } = splitDays(memo?.content || '');
-    const day = Number(date.slice(8, 10));
-    if (keepExisting && days.has(day)) return memos;
-    days.set(day, formatDay(date, entry));
-    const content = [head, ...[...days.keys()].sort((a, b) => a - b).map(d => days.get(d)!)].filter(Boolean).join('\n\n') + '\n';
-    if (memo) return memos.map(n => (n === memo ? { ...n, content, updatedAt: at } : n));
-    return [...memos, { id: journalMemoId(date), name: journalMemoTitle(date), content, folderId: null, createdAt: at, updatedAt: at, isLife: false }];
-}
-
-/** Moves any routine.journal entries into the month memos (a memo's own block wins). Null when there is nothing to move. */
-export function migrateJournal(routine: Routine, memos: NoteItem[], at = new Date().toISOString()): { routine: Partial<Routine>; memos: NoteItem[] } | null {
-    if (routine.journal === undefined) return null;
-    let next = memos;
-    for (const [date, e] of Object.entries(legacyJournal(routine)).sort()) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-        const entry = { did: e.did || '', win: e.win || '', lesson: e.lesson || '' };
-        if (entry.did.trim() || entry.win.trim() || entry.lesson.trim()) next = upsertDay(next, date, entry, at, true);
-    }
-    return { routine: { journal: undefined }, memos: next };
-}
-
 /**
- * Appends (or replaces) the day's three lines in that month's routine memo "Journal — <Month> <YYYY>" and ticks the
- * routine's journal habit (if one is set). Returns the routine fields and the routine's new memo list to save.
+ * THE tick rule (every screen, the in-app assistant and the MCP use it, so no copy goes stale):
+ * dailyLogs[date][id] = done; a late tick stamps lateDone, an untick clears it and resets that day's step progress.
  */
-export function saveJournal(routine: Routine, memos: NoteItem[], date: string, entry: JournalEntry, at = new Date().toISOString()): { routine: Partial<Routine>; memos: NoteItem[] } {
-    const clean = { did: entry.did.trim(), win: entry.win.trim(), lesson: entry.lesson.trim() };
-    const migrated = migrateJournal(routine, memos, at);
-    const out: Partial<Routine> = { ...migrated?.routine };
-    const next = upsertDay(migrated?.memos || memos, date, clean, at);
-    const hid = routine.journalHabitId;
-    if (typeof hid === 'string' && habitsOf(routine).some(h => h.id === hid) && (clean.did || clean.win || clean.lesson)) {
-        Object.assign(out, setHabitDone(routine, date, hid, true));
+export function setHabitsDone(routine: Routine, date: string, habitIds: string[], done: boolean, opts: { late?: boolean; at?: string } = {}): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress'> {
+    const logs = { ...((routine.dailyLogs || {}) as DayLogs) };
+    logs[date] = { ...(logs[date] || {}) };
+    let late = { ...(routine.lateDone || {}) };
+    let progress = { ...(routine.habitProgress || {}) } as NonNullable<Routine['habitProgress']>;
+    for (const id of habitIds) {
+        logs[date]![id] = done;
+        if (done && opts.late) late[date] = { ...(late[date] || {}), [id]: opts.at || new Date().toISOString() };
+        else late = dropDayKey(late, date, id);
+        if (!done) progress = dropDayKey(progress, date, id);
     }
-    return { routine: out, memos: next };
+    return { dailyLogs: logs, lateDone: late, habitProgress: progress };
 }
 
-export function closeDay(routine: Routine, date: string, score: { done: number; total: number }, at = new Date().toISOString()): Pick<Routine, 'closedDays'> {
-    return { closedDays: { ...(routine.closedDays || {}), [date]: { at, done: score.done, total: score.total } } };
+export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string } = {}) =>
+    setHabitsDone(routine, date, [habitId], done, opts);
+
+/** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears the day it was done this week. */
+export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress'> {
+    return habit.done ? setHabitDone(routine, habit.doneOn || date, habit.id, false) : setHabitDone(routine, date, habit.id, true);
+}
+
+// ---------- journal (section 38): entries append to one note per month; see utils/journal.ts ----------
+
+/** JSON life memos (web app, MCP without a vault): appends the entry to the month memo, creating it. */
+export function appendJournalMemo(memos: NoteItem[], date: string, entry: string, at = new Date().toISOString()): NoteItem[] {
+    const id = journalMemoId(date);
+    const title = journalTitle(date);
+    const memo = memos.find(n => n.id === id) || memos.find(n => (n.name ?? n.title) === title);
+    if (memo) return memos.map(n => (n === memo ? { ...n, content: appendEntry(n.content || '', entry), updatedAt: at } : n));
+    return [...memos, { id, name: title, content: `${JOURNAL_INTRO}\n\n${entry}\n`, folderId: null, createdAt: at, updatedAt: at, isLife: true }];
+}
+
+/** Saving a journal entry ticks the routine's journal habit, if one is set. */
+export function tickJournalHabit(routine: Routine, date: string): Partial<Routine> {
+    const hid = routine.journalHabitId;
+    return typeof hid === 'string' && habitsOf(routine).some(h => h.id === hid) ? setHabitDone(routine, date, hid, true) : {};
 }
 
 export function toggleMilestoneDone(map: Record<string, string> | undefined, key: string, at = new Date().toISOString()): Record<string, string> {

@@ -1694,6 +1694,8 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                 onMouseUp={e => (e.currentTarget.style.transform = 'scale(1)')}
                                 onTouchStart={e => (e.currentTarget.style.transform = 'scale(0.96)')}
                                 onTouchEnd={e => (e.currentTarget.style.transform = 'scale(1)')}
+                                onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
+                                onTouchCancel={e => (e.currentTarget.style.transform = 'scale(1)')}
                             >
                                 <span style={{ fontSize: '48px', fontWeight: '900', lineHeight: 1 }} aria-live="polite">
                                     {item ? itemDid : showStep ? focusProg!.done : stats.todayCount}

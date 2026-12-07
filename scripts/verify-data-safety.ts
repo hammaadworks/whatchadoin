@@ -105,6 +105,17 @@ assert(storageManager.getState().lineage === 'NEW', 'did not adopt file lineage'
 assert(backupHas('stale-only'), 'stale copy was not backed up');
 ok('file untouched, app adopted file, stale copy backed up');
 
+console.log('Test 2b: same revision, different save (two writers both reached rev N) -> the file is adopted, not overwritten');
+seedFile(200, 'NEW');
+await storageManager.syncFromLocalDiskIfNewer(); await settle();          // app in step with rev 200
+const other = disk(); other.tasks.quick = [task('from-other-writer')]; other.updatedAt = new Date(Date.now() + 5000).toISOString();
+diskText = JSON.stringify(other);                                         // another writer saved its own rev 200
+const before2b = diskText;
+await storageManager.syncFromLocalDiskIfNewer(); await settle();
+assert.strictEqual(diskText, before2b, 'same-revision file was overwritten');
+assert(JSON.stringify(storageManager.getState().tasks.quick).includes('from-other-writer'), 'app missed a same-revision change');
+ok('same revision with a different updatedAt is adopted');
+
 console.log('Test 2b: old file without lineage loads and gets one on first write; unsynced offline edits push when file unchanged');
 seedFile(50);
 assert(!disk().lineage);

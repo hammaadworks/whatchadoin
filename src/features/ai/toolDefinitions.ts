@@ -124,6 +124,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
+                    startDate: { type: "string", description: "First day the habit counts (YYYY-MM-DD). Default today, so a habit added mid-routine is never \"missed\" before it existed." },
                     days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
                     templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     name: { type: "string", description: "The name of the habit" },
@@ -135,7 +136,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     linkedRoutineGoalId: { type: "string", description: "Optional ID of a Routine Goal to link to" },
                     linkedLifeGoalId: { type: "string", description: "Optional ID of a Life Goal to link to" },
                     linkedMoneyGoalId: { type: "string", description: "Optional ID of a Money Goal to link to" },
-                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default false)" }
+                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default false)" },
+                    tags: { type: "array", items: { type: "string" }, description: "Optional lowercase tags for search, e.g. [\"asr\"] (the salah slot it sits in)." }
                 },
                 required: ["name"]
             }
@@ -499,7 +501,8 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     desc: { type: "string", description: "New description" },
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
-                    carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." }
+                    carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
+                    tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." }
                 }
             }
         }
@@ -963,7 +966,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_daily_gist",
-            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, today's content dispatch slots, money this month vs target, habits carried over from earlier days (until done), the day's journal (read from the routine memo 'Journal — <Month> <YYYY>'), tomorrow's first block and special habits, and whether the day is closed.",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, today's content dispatch slots, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title), and tomorrow's first block and special habits.",
             parameters: {
                 type: "object",
                 properties: {
@@ -975,16 +978,28 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "close_day",
-            description: "Closes a day in the Daily Gist: records the time and the habit score for that date on the active routine. Optionally saves the 3-line journal first: appended to (or replacing that day's block in) the routine memo 'Journal — <Month> <YYYY>', created if missing; this ticks the routine's journal habit, if one is set. Lines not given keep their saved text. Closing again updates it.",
+            name: "read_journal",
+            description: "Reads a month's journal note (every entry the user added from the Daily Gist, under time headings) so you can make sense of it: pull out lessons, wins, tasks and patterns. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
             parameters: {
                 type: "object",
                 properties: {
-                    date: { type: "string", description: "Date (YYYY-MM-DD, defaults to today)" },
-                    did: { type: "string", description: "Journal: what I did" },
-                    win: { type: "string", description: "Journal: one win" },
-                    lesson: { type: "string", description: "Journal: one lesson" }
+                    month: { type: "string", description: "Month (YYYY-MM, defaults to this month)" }
                 }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "add_journal_entry",
+            description: "Adds a journal entry (any length) for a date: appended under a heading with the day, time and routine name to the month's journal note 'Journal — <Month> <YYYY>', one note shared by every routine (in the Obsidian plugin: the note in the user's journal folder; in the web app: a life memo), created if missing. Ticks the routine's journal habit, if one is set. Each call adds a new entry; nothing is rewritten.",
+            parameters: {
+                type: "object",
+                properties: {
+                    text: { type: "string", description: "Journal entry text" },
+                    date: { type: "string", description: "Date (YYYY-MM-DD, defaults to today)" }
+                },
+                required: ["text"]
             }
         }
     },

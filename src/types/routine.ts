@@ -62,6 +62,10 @@ export interface Habit {
     type?: 'daily' | 'weekly' | string;
     /** D49: a missed day carries over to the Daily Gist until done. False for time-bound habits (default true). */
     carryOver?: boolean;
+    /** D74: first day this habit counts (YYYY-MM-DD), set when it is created; days before it are never "missed". Absent = the routine's start. */
+    startDate?: string;
+    /** D59: lowercase labels (e.g. "asr") for search; see utils/habitTags.ts. */
+    tags?: string[];
     [key: string]: unknown;
 }
 
@@ -118,17 +122,14 @@ export interface Routine {
     gistCounterIds?: string[];
     /** Daily Gist: the habit that saving the journal ticks (e.g. 'td-night-journal'); absent = none. */
     journalHabitId?: string;
-    closedDays?: Record<string, ClosedDay>;
     /** date -> habitId -> ISO time it was marked done late (the habit is also true in dailyLogs). */
     lateDone?: Record<string, Record<string, string>>;
+    /** date -> habitId -> the description's "- [ ]" steps ticked that day, by their text (older entries: index); resets daily. */
+    descChecks?: Record<string, Record<string, Array<string | number>>>;
     [key: string]: unknown;
 }
 
-export interface ClosedDay {
-    at: string;
-    done: number;
-    total: number;
-}
+
 
 export interface QuickTask {
     id: string;
