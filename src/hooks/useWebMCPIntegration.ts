@@ -31,8 +31,9 @@ import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
 import { timelogTools } from '../tools/timelog';
+import { journalMonths, journalReadResult } from '../tools/journal';
 import { startsPublic } from '../utils/publicItems';
-import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
+import { findByNameOrId, indexByNameOrId } from '../utils/lookup';
 import { createMemo as createMemoTool, deleteMemo as deleteMemoTool, editMemo as editMemoTool, readMemos as readMemosTool } from '../services/memoTools';
 import { buildDailyGist, carriesOver, dropDayKey, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
 import { addJournalEntry, readJournalMonth } from '../services/journalStore';
@@ -163,7 +164,7 @@ export function useWebMCPIntegration({
                         duration: durMin,
                         endTimeFormatted: formatMinutesToTime(startMin + durMin),
                         color: b.color,
-                        routineGoalId: b.routineGoalId,
+                        habitId: b.habitId,
                         isPublic: Boolean(b.isPublic)
                     };
                 })
@@ -256,7 +257,7 @@ export function useWebMCPIntegration({
                     duration: durMin,
                     endTimeFormatted: formatMinutesToTime(startMin + durMin),
                     color: b.color,
-                    routineGoalId: b.routineGoalId
+                    habitId: b.habitId
                 };
             }).sort((a: any, b: any) => a.startTime - b.startTime);
 
@@ -615,34 +616,8 @@ export function useWebMCPIntegration({
             overlapWarning = ` (Note: Overlaps with ${names}.)`;
         }
 
-        let blockColor = inputs.color || null;
-        if (!blockColor) {
-            if (matchingHabit.color) {
-                blockColor = matchingHabit.color;
-            } else if (matchingHabit.routineGoalId || (matchingHabit.routineGoalIds && matchingHabit.routineGoalIds.length > 0)) {
-                const rId = matchingHabit.routineGoalId || matchingHabit.routineGoalIds[0];
-                const rg = (activeRoutine?.routineGoals || []).find((g: any) => g.id === rId);
-                if (rg?.color) blockColor = rg.color;
-            } else if (matchingHabit.lifeGoalIds && matchingHabit.lifeGoalIds.length > 0) {
-                const lg = (lifeGoals || []).find((g: any) => g.id === matchingHabit.lifeGoalIds[0]);
-                if (lg?.color) blockColor = lg.color;
-            } else if (matchingHabit.moneyGoalIds && matchingHabit.moneyGoalIds.length > 0) {
-                const mg = (moneyGoals || []).find((g: any) => g.id === matchingHabit.moneyGoalIds[0]);
-                if (mg?.color) blockColor = mg.color;
-            }
-        }
-        if (!blockColor) {
-            blockColor = '#3498db';
-        }
-
-        const newBlock = {
-            id: crypto.randomUUID(),
-            name: matchingHabit.name,
-            startTime: startMinutes,
-            duration: durationMinutes,
-            color: blockColor,
-            routineGoalId: matchingHabit.id
-        };
+        // name, colour and Public switch come from the habit (utils/templateBlocks)
+        const newBlock = {id: crypto.randomUUID(), habitId: matchingHabit.id, name: matchingHabit.name, startTime: startMinutes, duration: durationMinutes};
 
         const updatedTarget = {
             ...targetTemplate,
@@ -774,7 +749,7 @@ export function useWebMCPIntegration({
                     ? parseDuration(matchedHabit.duration)
                     : (matchedHabit?.time ? parseDuration(matchedHabit.time) : 30)));
         const finalColor = extractedBlock?.color || matchedHabit?.color || '#3498db';
-        const finalGoalId = extractedBlock?.routineGoalId || matchedHabit?.routineGoalId || matchedHabit?.linkedRoutineGoalId;
+        const finalHabitId = extractedBlock?.habitId || matchedHabit?.id;
 
         // 4. Identify & Uncouple Target Template
         let targetTemplate: any = null;
@@ -848,7 +823,7 @@ export function useWebMCPIntegration({
             startTime: targetStartMinutes,
             duration: finalDuration,
             color: finalColor,
-            ...(finalGoalId ? { routineGoalId: finalGoalId } : {})
+            ...(finalHabitId ? { habitId: finalHabitId } : {})
         };
 
         const updatedTarget = {
@@ -1506,16 +1481,15 @@ export function useWebMCPIntegration({
             const idx = indexByNameOrId(currentHabits, habitId, query);
             if (idx === -1) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
             const updated = [...currentHabits];
-            const oldName = updated[idx].name;
             updated[idx] = applyEdits(updated[idx]);
-            updateActiveRoutine({ habits: updated, templates: renameHabitBlocks(activeRoutine?.templates, updated[idx], oldName) });
+            updateActiveRoutine({ habits: updated }); // blocks show the new name and colour by themselves
             return { success: true, message: `Habit '${updated[idx].name}' updated.` };
         } else {
             const match = findByNameOrId([...(currentHabits.daily || []), ...(currentHabits.weekly || [])], habitId, query);
             if (!match) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
             const edited = applyEdits(match);
             const swap = (list: any[]) => list.map((h: any) => (h.id === match.id ? edited : h));
-            updateActiveRoutine({ habits: { daily: swap(currentHabits.daily || []), weekly: swap(currentHabits.weekly || []) }, templates: renameHabitBlocks(activeRoutine?.templates, edited, match.name) });
+            updateActiveRoutine({ habits: { daily: swap(currentHabits.daily || []), weekly: swap(currentHabits.weekly || []) } });
             return { success: true, message: `Habit '${edited.name}' updated.` };
         }
     }, [activeRoutine, updateActiveRoutine]);
@@ -2166,6 +2140,22 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
+    useWebMCP({
+        name: 'start_timer',
+        description: getToolDescription('start_timer'),
+        inputSchema: getToolSchema('start_timer'),
+        execute: (inputs: any) => runTimelogTool('start_timer', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    useWebMCP({
+        name: 'stop_timer',
+        description: getToolDescription('stop_timer'),
+        inputSchema: getToolSchema('stop_timer'),
+        execute: (inputs: any) => runTimelogTool('stop_timer', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
     // 46. Read Habit Bundles
     const handleReadHabitBundles = useCallback(async () => {
         const bundles = Array.isArray(activeRoutine?.habitBundles) ? activeRoutine.habitBundles : [];
@@ -2637,9 +2627,10 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
+    // the same months and answer as the MCP (src/tools/journal.ts); only reading a month note is app work
     const handleReadJournal = useCallback(async (args: any = {}) => {
-        const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : todayYmd().slice(0, 7);
-        return await readJournalMonth(month);
+        const months = await Promise.all(journalMonths(args || {}).map(async month => ({month, ...(await readJournalMonth(month))})));
+        return journalReadResult(storageManager.getState(), months);
     }, []);
 
     useWebMCP({

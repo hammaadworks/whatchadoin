@@ -29,7 +29,9 @@ import BaseModal from './BaseModal';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
-import {formatDay, todayYmd} from '../utils/localDate';
+import {addDays, formatDay, sundayOf, todayYmd} from '../utils/localDate';
+import {useTimeLogs} from '../hooks/useTimeLogs';
+import {linkedMinutes} from '../utils/timeLog';
 import {
     loadCounters,
     saveCounters,
@@ -45,7 +47,15 @@ interface CountersPaneProps {
     isPublicView?: boolean;
 }
 
-export default function CountersPane({ isPublicView: _isPublicView }: CountersPaneProps) {
+export default function CountersPane({ isPublicView }: CountersPaneProps) {
+    const timeLogs = useTimeLogs();
+    /** Minutes of Timelog ranges linked to this counter in the shown period (shown beside the count, never added to it). */
+    const timedMinutes = (c: CounterItem, date: string) => {
+        const list = isPublicView ? timeLogs.filter(e => e.isPublic) : timeLogs;
+        if (c.cadence === 'total') return linkedMinutes(list, c.id, '0000-00-00', '9999-99-99');
+        const from = c.cadence === 'weekly' ? sundayOf(date) : date;
+        return linkedMinutes(list, c.id, from, c.cadence === 'weekly' ? addDays(from, 6) : date);
+    };
     const [selectedDate, setSelectedDate] = useState<string>(todayYmd);
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
 
@@ -671,6 +681,11 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                     {stats.isMet && hasTarget && <CheckCircle2 size={13} aria-label="Target met" />}
                                                     <strong>{stats.todayCount}</strong>
                                                     {hasTarget ? ` / ${stats.todayTarget}` : ''} {unit}
+                                                    {timedMinutes(counter, selectedDate) > 0 && (
+                                                        <span className="counter-linked" title="Time ranges linked in the Timelog (not added to the count)">
+                                                            {' '}· {timedMinutes(counter, selectedDate)} min timed
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </span>
                                             {hasSteps && (

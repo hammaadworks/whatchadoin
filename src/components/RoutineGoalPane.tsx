@@ -11,7 +11,7 @@ import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
 import {moveItemRelativeTo} from '../hooks/useDragReorder';
 import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
-import type {Habit, RoutineGoal, Template, TemplateBlock} from '../types/routine';
+import type {Habit, RoutineGoal} from '../types/routine';
 import type {LifeGoal} from '../types/goals';
 import GoalInfoModal from './GoalInfoModal';
 
@@ -21,8 +21,6 @@ interface RoutineGoalPaneProps {
     setRoutineGoals: React.Dispatch<React.SetStateAction<RoutineGoal[]>>;
     habits?: Habit[];
     setHabits?: React.Dispatch<React.SetStateAction<Habit[]>>;
-    templates?: Template[];
-    setTemplates?: React.Dispatch<React.SetStateAction<Template[]>>;
     activeTemplateId?: string;
     onRoutineGoalBadgeClick?: (id: string) => void;
     headerTabs?: React.ReactNode;
@@ -41,8 +39,6 @@ export default function RoutineGoalPane({
                                             setRoutineGoals,
                                             habits,
                                             setHabits,
-                                            templates,
-                                            setTemplates,
                                             onRoutineGoalBadgeClick,
                                             headerTabs,
                                             setLifeGoals,
@@ -99,21 +95,7 @@ export default function RoutineGoalPane({
         e.preventDefault();
         const originalGoal = editingRoutineGoalId ? routineGoals.find(g => g.id === editingRoutineGoalId) : undefined;
 
-        if (editingRoutineGoalId && (routineGoalForm.category || 'routine') === 'routine') {
-            if (templates && setTemplates && habits) {
-                const linkedRoutineGoalIds = habits.filter((g: Habit) => (g.routineGoalIds as string[] | undefined)?.includes(editingRoutineGoalId) || g.routineGoalId === editingRoutineGoalId).map(g => g.id);
-                const updatedTemplates = templates.map((t: Template) => ({
-                    ...t, blocks: t.blocks.map((b: TemplateBlock) => {
-                        if (b.routineGoalId && linkedRoutineGoalIds.includes(b.routineGoalId)) {
-                            return {...b, isPublic: !!routineGoalForm.isPublic, color: routineGoalForm.color || ""};
-                        }
-                        return b;
-                    })
-                }));
-                setTemplates(updatedTemplates);
-            }
-        }
-
+        // blocks follow their habit, which follows this goal's colour (utils/templateBlocks): nothing to copy here
         moveOrSaveGoal({
             goalId: editingRoutineGoalId,
             sourceCategory: 'routine',
@@ -161,7 +143,7 @@ export default function RoutineGoalPane({
     const deleteRoutineGoal = (id: string, name: string) => {
         confirmThen({
             title: 'Delete Routine Goal',
-            message: `Are you sure you want to delete the routine goal: "${name}"? Routine goals and calendar blocks linked to it will be unlinked (turned white).`,
+            message: `Are you sure you want to delete the routine goal: "${name}"? Habits linked to it will be unlinked.`,
             isDanger: true,
             onConfirm: () => {
                 setRoutineGoals(routineGoals.filter((g: RoutineGoal) => g.id !== id));
@@ -173,20 +155,6 @@ export default function RoutineGoalPane({
                         const newRIds = existingIds.filter(rid => rid !== id);
                         return {...g, routineGoalIds: newRIds, routineGoalId: undefined};
                     }));
-                }
-
-                // 2. Unlink (turn white) calendar blocks linked to those habits
-                if (templates && setTemplates && habits) {
-                    const linkedRoutineGoalIds = habits.filter((g: Habit) => ((g.routineGoalIds as string[] | undefined)?.includes(id)) || g.routineGoalId === id).map(g => g.id);
-                    const updatedTemplates = templates.map((t: Template) => ({
-                        ...t, blocks: t.blocks.map((b: TemplateBlock) => {
-                            if (b.routineGoalId && linkedRoutineGoalIds.includes(b.routineGoalId)) {
-                                return {...b, color: 'var(--text-strong)'};
-                            }
-                            return b;
-                        })
-                    }));
-                    setTemplates(updatedTemplates);
                 }
             }
         });

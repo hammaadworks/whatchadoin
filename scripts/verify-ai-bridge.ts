@@ -158,6 +158,7 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     const { timelogTools } = await import('../src/tools/timelog.ts');
     assert.ok(mcp.includes('Object.entries(timelogTools)'), 'MCP registers the shared timelog tools');
     const shared = Object.keys(timelogTools);
+    assert.deepEqual(shared.filter(n => !defs.includes(n)), [], 'every shared tool is in the contract (AI can call it)');
     assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`) && !shared.includes(n)), [], 'every shared tool has an MCP handler');
     assert.deepEqual(regs.filter(m => !m[2]!.includes(`getToolDescription('${m[1]}')`) || !m[3]!.includes(`getToolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');
     ok(`tool contract: ${defs.length} tools identical across MCP, browser (WebMCP) and the in-app assistant`);

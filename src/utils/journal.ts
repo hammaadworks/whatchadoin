@@ -5,6 +5,8 @@
  * nothing here rewrites what is already in it.
  */
 import { safeNoteName } from '../services/memoScope.ts';
+import { mentionTag, normName } from './lookup.ts';
+import { parseClock } from './timeLog.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -92,5 +94,86 @@ export function entriesOn(content: string, date: string): string[] {
         } else if (cur) cur.push(line);
     }
     if (cur) out.push(cur.join('\n').trim());
+    return out;
+}
+
+// ---------- reading the journal for AI (audit Phase 3.3): parsed entries across months ----------
+
+/** Something an entry can @-mention, by current name. */
+export interface Mentionable { id: string; name: string; kind: 'habit' | 'goal' }
+export interface ParsedEntry {
+    date: string;            // YYYY-MM-DD
+    time: string;            // HH:MM, 24 h
+    routine: string;
+    text: string;            // as written (free text; empty for a "what got in the way" entry)
+    mentions: Array<{ name: string; id?: string; kind?: Mentionable['kind'] }>;
+    missed: Array<{ habit: string; id?: string; time: string; status: string; reason: string }>;
+}
+
+const HEADING = /^### \w{3} (\d{1,2}) (\w{3}) · (\d{1,2}:\d{2} [ap]m)(?: · (.*))?$/;
+const MISSED_LINE = /^- (.+) \((\d{1,2}:\d{2} [ap]m)\): (late|skipped), (.*)$/;
+
+/**
+ * @mentions in `text`, resolved by the current name (longest name first, so "@Boxing-30m" never stops at "@Boxing").
+ * A tag that matches nothing stays a name with no id: a rename since then is reported honestly, never guessed.
+ */
+function mentionsIn(text: string, known: Mentionable[]): ParsedEntry['mentions'] {
+    const found: Array<{ at: number; m: ParsedEntry['mentions'][number] }> = [];
+    let rest = text;
+    for (const k of [...known].sort((a, b) => b.name.length - a.name.length)) {
+        const tag = mentionTag(k.name).toLowerCase();
+        let at = rest.toLowerCase().indexOf(tag);
+        while (at !== -1) {
+            const after = rest[at + tag.length] ?? ' ';
+            if (!/[\w-]/.test(after)) {
+                found.push({ at, m: { name: k.name, id: k.id, kind: k.kind } });
+                rest = rest.slice(0, at) + ' '.repeat(tag.length) + rest.slice(at + tag.length);
+            }
+            at = rest.toLowerCase().indexOf(tag, at + 1);
+        }
+    }
+    for (const u of rest.matchAll(/(?<![\w@])@([\w][\w+()'-]*[\w)])/g)) found.push({ at: u.index!, m: { name: u[1]! } });
+    return found.sort((a, b) => a.at - b.at).map((f) => f.m);
+}
+
+/** A month note (`month` = YYYY-MM) as entries an AI can reason over: when, which routine, what, who/what was mentioned, why things slipped. */
+export function parseJournal(content: string, month: string, known: Mentionable[]): ParsedEntry[] {
+    const byName = (n: string) => known.find((k) => k.kind === 'habit' && normName(k.name) === normName(n));
+    const out: ParsedEntry[] = [];
+    let cur: { head: RegExpExecArray; lines: string[] } | null = null;
+    const flush = () => {
+        if (!cur) return;
+        const [, day, mon, clock, tail = ''] = cur.head;
+        const missedEntry = tail === MISSED_TITLE || tail.endsWith(` · ${MISSED_TITLE}`);
+        const routine = (missedEntry ? tail.slice(0, -MISSED_TITLE.length).replace(/ · $/, '') : tail).trim();
+        const m = MONTHS.findIndex((x) => x.startsWith(mon!));
+        const date = `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}-${day!.padStart(2, '0')}`;
+        const missed: ParsedEntry['missed'] = [];
+        const free: string[] = [];
+        for (const line of cur.lines) {
+            const x = missedEntry ? MISSED_LINE.exec(line) : null;
+            if (x) { const h = byName(x[1]!); missed.push({ habit: x[1]!, ...(h ? { id: h.id } : {}), time: parseClock(x[2]) ?? x[2]!, status: x[3]!, reason: x[4]! }); }
+            else free.push(line);
+        }
+        const text = free.join('\n').trim();
+        out.push({ date, time: parseClock(clock) ?? clock!, routine, text, mentions: mentionsIn(text, known), missed });
+    };
+    for (const line of content.split('\n')) {
+        const head = HEADING.exec(line);
+        if (head) { flush(); cur = { head, lines: [] }; } else if (line.startsWith('### ')) { flush(); cur = null; } else if (cur) cur.lines.push(line);
+    }
+    flush();
+    return out;
+}
+
+/** Every month from `from` to `to` (YYYY-MM), at most 24, so one read cannot pull years of notes by accident. */
+export function monthsBetween(from: string, to: string): string[] {
+    if (!/^\d{4}-\d{2}$/.test(from) || !/^\d{4}-\d{2}$/.test(to)) throw new Error('from and to must be YYYY-MM.');
+    if (from > to) throw new Error(`from (${from}) is after to (${to}); from must be before to.`);
+    const out: string[] = [];
+    for (let [y, m] = from.split('-').map(Number) as [number, number]; `${y}-${String(m).padStart(2, '0')}` <= to; m === 12 ? (y++, m = 1) : m++) {
+        out.push(`${y}-${String(m).padStart(2, '0')}`);
+        if (out.length > 24) throw new Error('A journal read covers at most 24 months; ask for a shorter range.');
+    }
     return out;
 }

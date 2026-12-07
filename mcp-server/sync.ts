@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { storedState } from '../src/utils/templateBlocks.ts';
 import crypto from 'node:crypto';
 import { store, STATE_FILE_PATH, SYNC_CONFIG_PATH, normalizeLoadedState, stripApiKeys } from './store.ts';
 
@@ -121,7 +122,7 @@ export async function pushToGist(force = false): Promise<boolean> {
     if (isSyncing) return false;
 
     // Never push AI keys: strip them on a copy so the in-memory state is untouched.
-    const stateStr = JSON.stringify(stripApiKeys(structuredClone(store.getState())), null, 2);
+    const stateStr = JSON.stringify(stripApiKeys(structuredClone(storedState(store.getState()))), null, 2); // slim at rest, like the file
     const currentHash = computeStateHash(stateStr);
 
     // Idempotency: Skip push if state is identical to last sync

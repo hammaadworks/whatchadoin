@@ -9,6 +9,7 @@ import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
 import {loadDispatchData, calculateDailyMetrics} from '../utils/dispatchStore';
 import {todayYmd} from '../utils/localDate';
+import {TimerPill} from './timelog/HabitTimer';
 
 interface Routine {
     id?: string;
@@ -237,6 +238,7 @@ export default function Header({
                         <span className="sync-chip-text">{syncChip.label}</span>
                     </span>
                 )}
+                <TimerPill isPublicView={isPublicView}/>
             </div>
 
             <div className="header-center-wrapper">

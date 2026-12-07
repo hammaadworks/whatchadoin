@@ -6,6 +6,7 @@ import {confirmThen} from './askConfirm';
 import {isMilestonePublic, isPublicItem, setMilestonePublic, STARTS_PUBLIC, visibleIn} from '../utils/publicItems';
 import {useMilestonesPublic} from '../hooks/useMilestonesPublic';
 import {useTimeLogs} from '../hooks/useTimeLogs';
+import {summarizeTime} from '../utils/timeLog';
 import {PublicSwitch} from './PublicSwitch';
 import {storageManager} from '../services/storageManager';
 import {ymdLocal, todayYmd} from '../utils/localDate';
@@ -46,7 +47,8 @@ import {
     syncBundleBlocks,
     getBundleTotalDuration,
     isBundleCompleted,
-    getBundleVisibility
+    getBundleVisibility,
+    formatDuration
 } from '../utils';
 import type { HabitBundle, Routine } from '../types/routine';
 import { habitOnTemplate, setHabitsDone } from '../utils/dailyGist';
@@ -701,31 +703,7 @@ export default function HabitsPane({
     const effectiveDate = (isCalendarTab && !selectedTargetDate) ? todayYmd() : selectedTargetDate;
     const timelogDate = isCalendarTab ? (selectedTargetDate || todayYmd()) : todayYmd();
     const timeLogs = useTimeLogs();
-    // shortcut: the old Timelog tab reads entries in its old field names until the Timelog UI rebuild (audit Phase 3.1)
-    const dayTimeLogs: any[] = useMemo(() => timeLogs.filter(e => e.date === timelogDate).map(e => {
-        const tag = allGoals.find((g: any) => g.id === (e.habitId || e.goalId));
-        return {id: e.id, startTime: e.start, endTime: e.end, desc: e.note || '', tagGoalId: tag?.id,
-            tagName: tag?.name, tagColor: tag ? (tag.color || 'var(--accent)') : undefined, tagType: tag?.type};
-    }).sort((a, b) => a.startTime.localeCompare(b.startTime)), [timeLogs, timelogDate, allGoals]);
-
-    const calcDurationMinutes = (start: string, end: string) => {
-        if (!start || !end) return 0;
-        const [h1 = 0, m1 = 0] = start.split(':').map(Number);
-        const [h2 = 0, m2 = 0] = end.split(':').map(Number);
-        if (isNaN(h1) || isNaN(m1) || isNaN(h2) || isNaN(m2)) return 0;
-        let diff = (h2 * 60 + m2) - (h1 * 60 + m1);
-        if (diff < 0) diff += 24 * 60;
-        return diff;
-    };
-
-    const formatDuration = (mins: number) => {
-        if (mins <= 0) return '0m';
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        if (h > 0 && m > 0) return `${h}h ${m}m`;
-        if (h > 0) return `${h}h`;
-        return `${m}m`;
-    };
+    const dayTime = useMemo(() => summarizeTime(timeLogs, {from: timelogDate, to: timelogDate, publicOnly: !!isPublicView}), [timeLogs, timelogDate, isPublicView]);
 
     const currentTemplateId = useMemo(() => {
         if (effectiveDate) {
@@ -869,22 +847,10 @@ export default function HabitsPane({
             setHabits((habits || []).map(g => g.id === editingHabitId ? {...g, ...goalData} : g));
 
             if (oldGoal && templates && setTemplates) {
-                const oldTaskLower = (oldGoal.name || '').toLowerCase().trim();
-                const newColors = getGoalColor(goalData, routineGoals, lifeGoals, moneyGoals);
-
-                const updatedTemplates = templates.map(t => ({
-                    ...t, blocks: t.blocks.map((b: any) => {
-                        if (String(b.routineGoalId) === String(editingHabitId) || b.name.toLowerCase().trim() === oldTaskLower) {
-                            return {
-                                ...b,
-                                name: goalData.name,
-                                duration: timeString ? parseDuration(timeString) : b.duration,
-                                routineGoalId: String(editingHabitId),
-                                color: newColors[0] || 'var(--text-strong)'
-                            };
-                        }
-                        return b;
-                    })
+                // blocks take name and colour from the habit (utils/templateBlocks); only a new length is copied to them
+                const newMins = timeString ? parseDuration(timeString) : 0;
+                const updatedTemplates = !newMins ? templates : templates.map(t => ({
+                    ...t, blocks: t.blocks.map((b: any) => (b.habitId === editingHabitId ? {...b, duration: newMins} : b))
                 }));
                 // bundles hold copies of their habits: rename/resize them there too, then refresh their blocks
                 const bundles: HabitBundle[] = activeRoutine?.habitBundles || [];
@@ -917,7 +883,7 @@ export default function HabitsPane({
         e.dataTransfer.setData('desc', goal.desc || '');
         e.dataTransfer.setData('time', goal.time || (typeof goal.duration === 'number' && goal.duration > 0 ? `${goal.duration}m` : '1:15'));
         e.dataTransfer.setData('color', hexes[0] || 'var(--text-strong)');
-        e.dataTransfer.setData('routineGoalId', goal.id);
+        e.dataTransfer.setData('habitId', goal.id);
         e.dataTransfer.setData('isPublic', (isPublicItem(goal)) ? 'true' : 'false');
     };
 
@@ -1002,11 +968,7 @@ export default function HabitsPane({
 
         return templates.some(t => {
             const eff = getEffectiveHabitBlocks(t.blocks || []);
-            const explicitlyReferenced = eff.some((b: any) => String(b.routineGoalId) === String(goal.id));
-            if (explicitlyReferenced) return true;
-            const txt = (goal.name || '').toLowerCase().trim();
-            if (!txt) return false;
-            return eff.some((b: any) => b.name.toLowerCase().trim() === txt);
+            return eff.some((b: any) => b.habitId === goal.id);
         });
     };
 
@@ -1039,7 +1001,7 @@ export default function HabitsPane({
                                     duration: offset
                                 };
                             }
-                            return b.routineGoalId === id ? null : b;
+                            return b.habitId === id ? null : b;
                         }).filter(Boolean)
                     }));
                     setTemplates(updatedTemplates);
@@ -1066,8 +1028,8 @@ export default function HabitsPane({
     const goalCounts: Record<string, number> = {};
     if (currentTemplate) {
         getEffectiveHabitBlocks(currentTemplate.blocks || []).forEach((b: any) => {
-            if (b.routineGoalId) {
-                goalCounts[b.routineGoalId] = (goalCounts[b.routineGoalId] || 0) + 1;
+            if (b.habitId) {
+                goalCounts[b.habitId] = (goalCounts[b.habitId] || 0) + 1;
             }
         });
     }
@@ -1105,14 +1067,12 @@ export default function HabitsPane({
     }
 
     // Chronological by default (his rule 2026-12-06): habits with no block today come first ("sometime in the day"),
-    // then by their first block's start time in this template; ties keep the bank order. A block stands for a habit
-    // when linked by id or carrying its name (same rule as the Daily Gist).
+    // then by their first block's start time in this template; ties keep the bank order.
     const habitOrderKey: Record<string, number> = {};
     const templateBlocks = getEffectiveHabitBlocks(currentTemplate?.blocks || []);
     displayedRoutineGoals.forEach((g: any) => {
-        const nm = (g.name || '').trim().toLowerCase();
         const times = templateBlocks
-            .filter((b: any) => String(b.routineGoalId) === String(g.id) || (b.name || '').trim().toLowerCase() === nm)
+            .filter((b: any) => b.habitId === g.id)
             .map((b: any) => b.startTime);
         habitOrderKey[g.id] = times.length ? Math.min(...times) : -1;
     });
@@ -1389,11 +1349,10 @@ export default function HabitsPane({
 )}
 {calendarSubTab === 'timelog' && (
     <TimelogView
-        isCalendarTab={isCalendarTab || false}
         timelogDate={timelogDate}
-        dayTimeLogs={dayTimeLogs}
+        dayLabel={isCalendarTab ? formatHeaderDate(timelogDate) : `Today, ${formatHeaderDate(timelogDate)}`}
         allGoals={allGoals}
-        formatHeaderDate={formatHeaderDate}
+        isPublicView={!!isPublicView}
     />
 )}
 
@@ -1406,10 +1365,9 @@ export default function HabitsPane({
             }}>
                 {(() => {
                     if (calendarSubTab === 'timelog') {
-                        const totalMins = dayTimeLogs.reduce((acc, log) => acc + calcDurationMinutes(log.startTime, log.endTime), 0);
                         return (<>
                             <Clock size={14} color="var(--accent)"/>
-                            <span>Total Logged : {formatDuration(totalMins)} ({dayTimeLogs.length} {dayTimeLogs.length === 1 ? 'entry' : 'entries'})</span>
+                            <span>Logged: {formatDuration(dayTime.totalMinutes)} ({dayTime.entries.length} {dayTime.entries.length === 1 ? 'entry' : 'entries'})</span>
                         </>);
                     }
                     if (calendarSubTab === 'milestones') {
@@ -1439,9 +1397,7 @@ export default function HabitsPane({
                                 const t = safeTemplates.find(temp => temp.id === tId);
                                 if (t && t.blocks) {
                                     t.blocks.forEach((b: any) => {
-                                        const matchId = b.routineGoalId && String(b.routineGoalId) === String(h.id);
-                                        const matchName = b.name && h.name && b.name.trim().toLowerCase() === h.name.trim().toLowerCase();
-                                        if (matchId || matchName) {
+                                        if (b.habitId === h.id) {
                                             habitMins += (b.duration || 0);
                                         }
                                     });
@@ -2673,7 +2629,7 @@ export default function HabitsPane({
             let scheduledMins = 0;
             if (currentTemplate) {
                 currentTemplate.blocks?.forEach((b: any) => {
-                    if (String(b.routineGoalId) === String(habit.id)) scheduledMins += b.duration;
+                    if (String(b.habitId) === String(habit.id)) scheduledMins += b.duration;
                 });
             }
             const count = goalCounts[habit.id] || 0;

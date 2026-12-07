@@ -85,7 +85,6 @@ export const isWeeklyHabit = (h: Habit) => h.type === 'weekly' || h.cadence === 
 /** D49: missed habits carry over until done. Weekly habits and time-bound ones (carryOver: false) never do. */
 export const carriesOver = (h: Habit) => h.carryOver !== false && !isWeeklyHabit(h);
 
-const normName = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** The template planned for a weekday (0 = Sunday); the mapping may use day names, short or lowercase names, or 0-6 keys. */
 function templateForDay(routine: Routine, dow: number) {
@@ -98,8 +97,8 @@ function templateForDay(routine: Routine, dow: number) {
 
 export const templateFor = (routine: Routine, date: string) => templateForDay(routine, weekdayOf(date));
 
-/** A template block stands for a habit when it is linked by id or carries the habit's name. */
-const blockIsHabit = (b: { routineGoalId?: string; name: string }, h: Habit) => String(b.routineGoalId) === h.id || normName(b.name) === normName(h.name);
+/** A template block stands for the habit it is linked to (utils/templateBlocks). */
+const blockIsHabit = (b: { habitId?: string }, h: Habit) => b.habitId === h.id;
 
 /** No weekday: a habit whose chosen templates are not used on any day. */
 const NEVER = [-1];

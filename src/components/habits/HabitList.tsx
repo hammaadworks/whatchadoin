@@ -12,6 +12,9 @@ import HabitExperienceModal from './HabitExperienceModal';
 import { moveItemRelativeTo } from '../../hooks/useDragReorder';
 import { getGoalColor, getCardBgStyle, parseDuration, getEffectiveHabitBlocks } from '@/utils.ts';
 import { formatTime } from '@/features/timeline/timeUtils';
+import { todayYmd } from '../../utils/localDate';
+import { HowLongRow, offerHowLong } from '../timelog/HowLong';
+import { PlannedVsActual, TimerButton } from '../timelog/HabitTimer';
 
 interface HabitListProps {
     openAddHabit: () => void;
@@ -140,8 +143,8 @@ export default function HabitList({
         const eff = getEffectiveHabitBlocks(currentTemplate.blocks || []);
         const map: Record<string, any[]> = {};
         eff.forEach((b: any) => {
-            if (!b.routineGoalId) return;
-            const gId = String(b.routineGoalId);
+            if (!b.habitId) return;
+            const gId = String(b.habitId);
             if (!map[gId]) map[gId] = [];
             map[gId].push(b);
         });
@@ -196,14 +199,14 @@ export default function HabitList({
 
     const handleMasterToggle = (goal: any, blocks: any[]) => {
         if (!effectiveDate) return;
+        const nowLog = (dailyLogs as any)?.[effectiveDate] || {};
+        const wasComplete = nowLog[goal.id] === true || (blocks.length > 1 && blocks.every((b: any, idx: number) => !!nowLog[getInstanceKey(b, idx)]));
+        if (!wasComplete) offerHowLong(goal.id, goal.name, effectiveDate, 'habits');
 
         if (blocks.length <= 1) {
             toggleDailyGoal(effectiveDate, goal.id);
             return;
         }
-
-        const nowLog = (dailyLogs as any)?.[effectiveDate] || {};
-        const wasComplete = nowLog[goal.id] === true || blocks.every((b: any, idx: number) => !!nowLog[getInstanceKey(b, idx)]);
         if (updateActiveRoutine) {
             updateActiveRoutine({
                 dailyLogs: (prevLogs: any) => {
@@ -483,10 +486,9 @@ export default function HabitList({
 
                             <div style={{
                                 display: 'flex',
-                                flexWrap: 'nowrap',
-                                gap: '6px',
-                                alignItems: 'center',
-                                overflow: 'hidden'
+                                flexWrap: 'wrap',
+                                gap: '4px 6px',
+                                alignItems: 'center'
                             }}>
                                 {parseDuration(goal.time ?? goal.duration) > 0 && (
                                     <div style={{
@@ -500,6 +502,7 @@ export default function HabitList({
                                         <Clock size={10}/> {(() => { const m = parseDuration(goal.time ?? goal.duration); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; })()}
                                     </div>
                                 )}
+                                {!isPublicView && <PlannedVsActual habitId={goal.id} plannedShown/>}
 
                                 {effectiveDate && (
                                     <div
@@ -663,6 +666,7 @@ export default function HabitList({
                         flexShrink: 0,
                         alignItems: 'center'
                     }}>
+                        {effectiveDate === todayYmd() && !isCompletedForView && <TimerButton habitId={goal.id} name={goal.name}/>}
                         {effectiveDate && (
                             <button
                                 type="button"
@@ -741,12 +745,14 @@ export default function HabitList({
                             </button>
                         )}
 
-                        <button className="icon-btn desktop-only-btn" onClick={(e) => {
-                            e.stopPropagation();
-                            duplicateHabit(goal);
-                        }} style={{padding: '5px', cursor: 'pointer'}} title="Duplicate habit">
-                            <Copy size={13}/>
-                        </button>
+                        {!effectiveDate && ( // a library action; the tick view keeps room for the timer
+                            <button className="icon-btn desktop-only-btn" onClick={(e) => {
+                                e.stopPropagation();
+                                duplicateHabit(goal);
+                            }} style={{padding: '5px', cursor: 'pointer'}} title="Duplicate habit">
+                                <Copy size={13}/>
+                            </button>
+                        )}
                         <button className="icon-btn"
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -757,6 +763,7 @@ export default function HabitList({
                         </button>
                     </div>
                 </div>
+                <HowLongRow habitId={goal.id} from="habits"/>
 
                 {/* Accordion Drawer Content */}
                 {isExpanded && isMultiInstance && (

@@ -4,7 +4,7 @@
  * time entries; counts are counters. A habit-linked entry's minutes are reported with that habit, never added on top
  * of its progress. Pure and node-safe: the app, the in-app assistant and the MCP all call these.
  */
-import { sundayOf, todayYmd } from './localDate.ts';
+import { sundayOf, todayYmd, ymdLocal } from './localDate.ts';
 
 export interface TimeEntry {
     id: string;
@@ -177,15 +177,35 @@ export function summarizeTime(list: TimeEntry[], q: TimeQuery = {}) {
     };
 }
 
-/** The Timelog tab's CSV export (one row per entry; minutes and amount derived). */
-export function timeEntriesCsv(list: TimeEntry[]): string {
+/** The Timelog tab's CSV export (one row per entry; minutes and amount derived). `nameOf` names a linked habit or goal. */
+export function timeEntriesCsv(list: TimeEntry[], nameOf: (id: string) => string | undefined = () => undefined): string {
     const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = list.map((e) => {
         const m = minutesOf(e);
         const amt = e.billable && e.rate ? Math.round((m / 60) * e.rate * 100) / 100 : '';
-        return [e.date, e.start, e.end, m, e.client, e.project, e.billable ? 'yes' : 'no', e.rate ?? '', amt, e.note].map(cell).join(',');
+        const linked = e.habitId || e.goalId;
+        return [e.date, e.start, e.end, m, linked ? nameOf(linked) : '', e.client, e.project, e.billable ? 'yes' : 'no', e.rate ?? '', amt, e.note].map(cell).join(',');
     });
-    return ['date,start,end,minutes,client,project,billable,rate,amount,note', ...rows].join('\n');
+    return ['date,start,end,minutes,habit,client,project,billable,rate,amount,note', ...rows].join('\n');
+}
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** The range of `minutes` that ends at `end` (local time), started the day before when it crosses midnight. */
+export function rangeEndingAt(end: Date, minutes: number): Pick<TimeEntry, 'date' | 'start' | 'end' | 'overnight'> {
+    const start = new Date(end.getTime() - minutes * 60_000);
+    const date = ymdLocal(start);
+    return { date, start: hhmm(start), end: hhmm(end), ...(date !== ymdLocal(end) ? { overnight: true } : {}) };
+}
+
+/** The "How long?" chips after a tick: the planned length first, then common lengths, three in all. */
+export function howLongChoices(plannedMinutes: number): number[] {
+    return [...new Set([...(plannedMinutes > 0 ? [plannedMinutes] : []), 30, 45, 60])].slice(0, 3);
+}
+
+/** Minutes of the ranges linked to a minutes counter between two dates (shown on the counter, never added to its count). */
+export function linkedMinutes(list: TimeEntry[], counterId: string, from: string, to: string): number {
+    return list.filter((e) => e.counterId === counterId && e.date >= from && e.date <= to).reduce((t, e) => t + minutesOf(e), 0);
 }
 
 /** Old files kept `routine.timeLogs[date] = [{id, startTime, endTime, desc, tagGoalId}]` per routine; one shared list now. */

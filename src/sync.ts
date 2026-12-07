@@ -1,4 +1,5 @@
 import { habitsOf } from './utils/dailyGist';
+import { storedState } from './utils/templateBlocks';
 import { storageManager } from './services/storageManager';
 import {
     type WhatchadoinState,
@@ -458,13 +459,14 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         },
         contentDispatch: local.contentDispatch || remote.contentDispatch,
         // union by id, local wins (as tasks and coins)
-        timeLogs: [...local.timeLogs, ...remote.timeLogs.filter(r => !local.timeLogs.some(l => l.id === r.id))]
+        timeLogs: [...local.timeLogs, ...remote.timeLogs.filter(r => !local.timeLogs.some(l => l.id === r.id))],
+        // the running timer is this device's: keep it, never revive one stopped here
+        ...(local.timer ? { timer: local.timer } : {})
     };
 };
 
 export const exportLocalData = (): string => {
-    const state = storageManager.getState();
-    return JSON.stringify(canonicalizeJson(state));
+    return JSON.stringify(canonicalizeJson(storedState(storageManager.getState()))); // slim at rest, like the file
 };
 
 export const importLocalData = (jsonStr: string): boolean => {

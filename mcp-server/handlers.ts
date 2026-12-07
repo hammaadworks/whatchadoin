@@ -9,9 +9,10 @@ import { parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgr
 import fs from 'node:fs';
 import path from 'node:path';
 import { isReservedRoutineName } from '../src/services/memoScope.ts';
-import { findByNameOrId, normName, renameHabitBlocks } from '../src/utils/lookup.ts';
+import { findByNameOrId, normName } from '../src/utils/lookup.ts';
 import { getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
 import { timelogTools } from '../src/tools/timelog.ts';
+import { journalMonths, journalReadResult } from '../src/tools/journal.ts';
 import { startsPublic } from '../src/utils/publicItems.ts';
 import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
 import { appendEntry, entriesOn, journalEntry, journalMemoId, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal.ts';
@@ -169,7 +170,7 @@ handlers['read_state'] = async () => {
             blocks: (t.blocks || []).map((b: any) => {
                 const s = typeof b.startTime === 'number' ? b.startTime : parseTimeStringToMinutes(b.startTime);
                 const d = minutesOf(b.duration);
-                return { id: b.id, name: b.name, startTime: s, timeFormatted: formatMinutesToTime(s), duration: d, endTimeFormatted: formatMinutesToTime(s + d), color: b.color, routineGoalId: b.routineGoalId, isPublic: Boolean(b.isPublic) };
+                return { id: b.id, name: b.name, startTime: s, timeFormatted: formatMinutesToTime(s), duration: d, endTimeFormatted: formatMinutesToTime(s + d), color: b.color, habitId: b.habitId, isPublic: Boolean(b.isPublic) };
             })
         })),
         dayMapping: normalizeDayMapping(active?.dayMapping as any),
@@ -571,7 +572,6 @@ handlers['edit_habit'] = async (inputs: any) => {
     const active = requireActive();
     const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
     if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name}' not found.`);
-    const oldName = normName(habit.name);
 
     if (inputs.newName) habit.name = inputs.newName;
     if (inputs.desc !== undefined) habit.desc = inputs.desc;
@@ -604,9 +604,8 @@ handlers['edit_habit'] = async (inputs: any) => {
         habit.lifeGoalIds = links.lifeGoalIds;
         habit.moneyGoalIds = links.moneyGoalIds;
     }
-    // Like the app's habit form: the habit's scheduled blocks follow its new name and colour (block lengths stay as planned).
-    const templates = renameHabitBlocks(active.templates, habit, oldName);
-    store.updateActiveRoutine({ habits: active.habits, templates });
+    // its scheduled blocks show the new name and colour by themselves (utils/templateBlocks)
+    store.updateActiveRoutine({ habits: active.habits });
     return { success: true, habit, message: `Updated habit '${habit.name}'.` };
 };
 
@@ -773,9 +772,8 @@ handlers['schedule_myday_block'] = async (inputs: any) => {
         name: habit.name,
         startTime: startMinutes,
         duration: durationMinutes,
-        color: inputs.color || inheritedBlockColor(active, name) || '#3498db',
-        // linked like the app's drag-to-schedule, so the habit list counts this block as the habit's
-        routineGoalId: habit.id
+        // name, colour and Public switch come from the habit (utils/templateBlocks); change them on the habit
+        habitId: habit.id
     };
     const note = overlapNote(targetTemplate.blocks || [], startMinutes, durationMinutes);
     const updatedTarget = { ...targetTemplate, blocks: [...(targetTemplate.blocks || []), newBlock] };
@@ -854,7 +852,7 @@ handlers['move_block'] = async (inputs: any) => {
     }
     target = templates.find(t => t.id === target.id) || target;
 
-    const goalId = extracted?.routineGoalId || habit?.routineGoalId || habit?.routineGoalIds?.[0];
+    const habitId = extracted?.habitId || habit?.id;
     const moved = {
         ...(extracted || {}),
         id: extracted?.id || crypto.randomUUID(),
@@ -862,7 +860,7 @@ handlers['move_block'] = async (inputs: any) => {
         startTime: start,
         duration,
         color: extracted?.color || inheritedBlockColor(active, habit?.name || '') || '#3498db',
-        ...(goalId ? { routineGoalId: goalId } : {})
+        ...(habitId ? { habitId } : {})
     };
     const note = overlapNote(target.blocks || [], start, duration, moved.id);
     const updatedTarget = { ...target, blocks: [...(target.blocks || []), moved] };
@@ -1827,9 +1825,8 @@ function readJournalNote(date: string): string {
     return (store.getState().plans.lifePlans as any[]).find(m => m.id === journalMemoId(date))?.content || '';
 }
 handlers['read_journal'] = async (inputs: any = {}) => {
-    const month = inputs.month || todayYmd().slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM.');
-    return { note: journalWhere(`${month}-01`), text: readJournalNote(`${month}-01`) };
+    const months = journalMonths(inputs, todayYmd()).map(month => ({ month, note: journalWhere(`${month}-01`), text: readJournalNote(`${month}-01`) }));
+    return journalReadResult(store.getState(), months);
 };
 
 function addJournal(active: any, date: string, text: string): void {

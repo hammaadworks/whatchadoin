@@ -1,4 +1,5 @@
 import TabBar from './components/TabBar';
+import {storedState} from './utils/templateBlocks';
 import {dispatchAppEvent} from './utils/events';
 import {askConfirm, confirmThen} from './components/askConfirm';
 import {isPublicItem} from './utils/publicItems';
@@ -539,8 +540,7 @@ export default function App() {
 
 
     const exportAllData = () => {
-        const currentState = storageManager.getState();
-        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentState, null, 2));
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(storedState(storageManager.getState()), null, 2));
         const downloadAnchorNode = document.createElement('a');
         downloadAnchorNode.setAttribute("href", dataStr);
         downloadAnchorNode.setAttribute("download", `whatchadoin_os_full_backup_${Date.now()}.json`);
@@ -725,7 +725,6 @@ export default function App() {
                                                      routineGoals={routineGoals}
                                                      setRoutineGoals={setRoutineGoals as any}
                                                      habits={habits} setHabits={setHabits as any}
-                                                     templates={templates} setTemplates={setTemplates as any}
                                                      activeTemplateId={activeTemplateId}
                                                      onRoutineGoalBadgeClick={(id) => setHabitFilterRoutineGoalId(id)}
                                                      lifeGoals={lifeGoals}

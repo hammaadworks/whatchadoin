@@ -14,7 +14,8 @@ export interface TemplateBlock {
     startTime: number; // minutes from midnight (0-1439)
     duration: number; // in minutes
     color?: string;
-    routineGoalId?: string;
+    /** the habit this block schedules; name, colour and Public switch come from it (stored slim, filled on load) */
+    habitId?: string;
     isPublic?: boolean;
     isBundle?: boolean;
     bundleId?: string;

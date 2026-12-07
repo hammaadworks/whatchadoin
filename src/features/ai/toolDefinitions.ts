@@ -176,7 +176,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "schedule_myday_block",
-            description: "Schedules a habit or custom block onto a specific day of the week or template in the active routine. Automatically inherits habit color or linked goal color if habit is in Habits bank.",
+            description: "Schedules a habit or custom block onto a specific day of the week or template in the active routine. A habit's block shows the habit's name, colour and Public switch (one source: the habit).",
             parameters: {
                 type: "object",
                 properties: {
@@ -185,7 +185,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     duration: { type: "string", description: "Duration in minutes or string (e.g. 60, '45m', '1h')" },
                     day: { type: "string", description: "Optional day of the week (e.g. 'Monday', 'Wednesday') to schedule on" },
                     templateId: { type: "string", description: "Optional template ID to schedule on" },
-                    color: { type: "string", description: "Optional hex color code (e.g. #3498db). If omitted, resolves color from matching Habit or linked Goal." }
+                    color: { type: "string", description: "Hex colour (e.g. #3498db) for a custom block only. A habit's block always shows the habit's colour: change it with edit_habit." }
                 },
                 required: ["name", "startTime", "duration"]
             }
@@ -885,6 +885,28 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
+            name: "start_timer",
+            description: "Starts the timer (▶) on a habit in the active routine, e.g. 'start Boxing'. One timer at a time: refuses while another habit's timer runs. The start is saved, so it survives a reload.",
+            parameters: {
+                type: "object",
+                properties: {
+                    habit: { type: "string", description: "Habit name or id" }
+                },
+                required: ["habit"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "stop_timer",
+            description: "Stops the running habit timer (■): ticks the habit on the day it started and saves a time entry linked to it. Under a minute, or over a day, nothing is saved.",
+            parameters: { type: "object", properties: {} }
+        }
+    },
+    {
+        type: "function",
+        function: {
             name: "read_habit_bundles",
             description: "Reads all habit bundles configured in the active routine.",
             parameters: {
@@ -1018,11 +1040,13 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_journal",
-            description: "Reads a month's journal note (every entry the user added from the Daily Gist, under time headings) so you can make sense of it: pull out lessons, wins, tasks and patterns. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
+            description: "Reads the journal (one note per month; entries the user wrote from the Daily Gist) as parsed entries {date, time, routine, text, mentions[{name, id, kind}], missed[{habit, id, time, status, reason}]}, across months with from/to (up to 24). Use it for patterns over time, e.g. 'why do I skip Boxing?': look at missed reasons and mentions by habit id. A mention with no id names something renamed or deleted since. One month also returns the raw note text. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
             parameters: {
                 type: "object",
                 properties: {
-                    month: { type: "string", description: "Month (YYYY-MM, defaults to this month)" }
+                    month: { type: "string", description: "One month (YYYY-MM, defaults to this month)" },
+                    from: { type: "string", description: "First month of a range (YYYY-MM)" },
+                    to: { type: "string", description: "Last month of a range (YYYY-MM, defaults to this month)" }
                 }
             }
         }

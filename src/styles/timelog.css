@@ -1,0 +1,108 @@
+/* Timelog (audit Phase 3.1): "How long?" row, habit timer + header pill, planned vs actual, the Timelog tab. */
+
+/* "How long?" after a tick: one quiet row under the habit, never a modal */
+.howlong {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-2) 0 var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+    animation: howlongIn var(--dur-med) var(--ease-out);
+}
+.howlong-q { font-weight: 600; color: var(--text); }
+.howlong-custom { display: flex; align-items: center; gap: var(--s-2); }
+.howlong-custom input { width: 5.5rem; min-height: 32px; font-size: var(--fs-md); padding: 0 var(--s-2); }
+button.howlong-chip {
+    min-height: 32px; min-width: 44px; padding: 0 var(--s-3); border-radius: 999px;
+    background: transparent; color: var(--text); border: 1px solid var(--hairline-strong);
+    font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums;
+}
+button.howlong-chip:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+button.howlong-chip.is-planned { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+button.howlong-skip { min-height: 32px; min-width: 32px; padding: 0; background: transparent; color: var(--text-3); border: none; }
+button.howlong-skip:hover { color: var(--text); background: var(--surface-2); }
+/* a done card is faded; keep it readable while it asks */
+.item-card.scratched:has(> .howlong) { opacity: 1; filter: none; }
+@keyframes howlongIn { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ▶/■ on a habit */
+button.timer-btn {
+    flex-shrink: 0; width: 24px; height: 24px; padding: 0; border-radius: 999px;
+    background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.now-card-main button.timer-btn { width: 32px; height: 32px; }
+button.timer-btn:hover { background: var(--accent-soft); }
+button.timer-btn.is-running { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.now-card-main button.timer-btn { align-self: center; margin-left: auto; }
+
+/* header pill "● Boxing 12:34 ■" */
+.timer-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 2px 0 10px; min-width: 0;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    font-size: var(--fs-xs); font-weight: 600;
+}
+.timer-pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: chipPulse 1.4s ease-in-out infinite; }
+.timer-pill-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.timer-pill-clock { font-variant-numeric: tabular-nums; }
+button.timer-pill-stop { width: 24px; height: 24px; padding: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+@container app (max-width: 600px) {
+    .timer-pill { gap: 4px; padding-left: 8px; }
+    .timer-pill-name, .timer-pill-dot { display: none; }
+}
+
+/* planned vs actual: quiet text, tinted only when off by more than 20% */
+.time-insight { font-size: 11px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time-insight.is-off { color: var(--due); font-weight: 600; }
+
+/* Timelog tab */
+.timelog { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.timelog-head { display: flex; align-items: center; gap: var(--s-2); }
+.timelog-day { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-strong); }
+button.timelog-btn { min-height: 36px; padding: 0 var(--s-3); font-size: var(--fs-sm); gap: 6px; }
+.timelog-form {
+    display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3);
+    border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface);
+}
+.timelog-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.timelog-field input { min-height: var(--tap); width: 100%; font-size: var(--fs-md); }
+.timelog-range { display: flex; gap: var(--s-2); }
+.timelog-hint { margin: calc(-1 * var(--s-2)) 0 0; font-size: var(--fs-xs); color: var(--text-2); }
+.timelog-billing summary {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 32px; cursor: pointer; list-style: none;
+    font-size: var(--fs-sm); font-weight: 600; color: var(--text-2);
+}
+.timelog-billing summary::-webkit-details-marker { display: none; }
+.timelog-billing summary svg { transition: transform var(--dur-fast) var(--ease-out); }
+.timelog-billing[open] summary svg { transform: rotate(90deg); }
+.timelog-billing-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); padding-top: var(--s-2); }
+.timelog-billing-body .timelog-field { flex: 1 1 10rem; }
+.timelog-check { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); font-size: var(--fs-sm); color: var(--text); }
+.timelog-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
+.timelog-actions button { min-width: 88px; }
+.timelog-empty { margin: 0; padding: var(--s-5) var(--s-2); text-align: center; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); }
+.timelog-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+.timelog-row {
+    display: grid; grid-template-columns: minmax(0, 6.5rem) 1fr auto; align-items: center; gap: var(--s-1) var(--s-3);
+    min-height: var(--row-h); padding: var(--s-1) 0; border-bottom: 1px solid var(--hairline);
+}
+.timelog-when { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.timelog-when time { white-space: nowrap; }
+.timelog-when strong { font-size: var(--fs-sm); color: var(--text-strong); }
+.timelog-what-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s-2); min-width: 0; }
+.timelog-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 0.05em; }
+.timelog-name { font-size: var(--fs-sm); font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.timelog-note { font-size: var(--fs-xs); color: var(--text-2); overflow-wrap: anywhere; }
+.timelog-tag { padding: 1px 8px; border-radius: 999px; font-size: 11px; color: var(--text-2); background: var(--surface-2); }
+.timelog-tag.is-billable { color: var(--money); background: color-mix(in srgb, var(--money) 12%, transparent); font-variant-numeric: tabular-nums; }
+.timelog-row-actions { display: flex; }
+.timelog-row-actions .icon-btn:first-child:hover { color: var(--text-strong); }
+
+/* minutes counter: linked time ranges, shown beside the count, never added to it */
+.counter-linked { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+    .howlong, .timer-pill-dot { animation: none; }
+}

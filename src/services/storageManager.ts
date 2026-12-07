@@ -7,7 +7,7 @@ import {
     type NoteItem,
     type FolderItem,
     type QuoteItem,
-    type AIConfig,
+    type SettingsState,
     createDefaultState,
     STORAGE_KEYS,
     SYNC_TIMINGS,
@@ -17,6 +17,7 @@ import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
 import { sanitizeRoutine } from '../utils';
 import { loadState } from '../utils/loadState';
+import { fillRoutine, storedState } from '../utils/templateBlocks';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
 import { toast } from '../utils/toast';
 
@@ -49,9 +50,9 @@ const CONFLICT_BACKUP_KEY = 'whatchadoin_conflict_backup';
 const newLineage = (): string =>
     (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? crypto.randomUUID() : `l-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-/** Content equality ignoring the bookkeeping fields. */
-const sameContent = (a: WhatchadoinState, b: WhatchadoinState): boolean =>
-    JSON.stringify({ ...a, updatedAt: '', revision: 0, lineage: '' }) === JSON.stringify({ ...b, updatedAt: '', revision: 0, lineage: '' });
+/** Content equality ignoring the bookkeeping fields; both sides in the stored (slim) form, so a filled state and its file match. */
+const contentKey = (s: WhatchadoinState) => JSON.stringify({ ...storedState(loadState(s)), updatedAt: '', revision: 0, lineage: '' });
+const sameContent = (a: WhatchadoinState, b: WhatchadoinState): boolean => contentKey(a) === contentKey(b);
 
 class StorageManager {
     private state: WhatchadoinState | null = null;
@@ -99,10 +100,10 @@ class StorageManager {
                 this.state = this.ensureValidState(parsed);
             } catch (e) {
                 console.error('[StorageManager] Failed to parse whatchadoin_state:', e);
-                this.state = this.migrateLegacyStorage();
+                this.state = this.ensureValidState(this.migrateLegacyStorage());
             }
         } else {
-            this.state = this.migrateLegacyStorage();
+            this.state = this.ensureValidState(this.migrateLegacyStorage());
         }
 
         this.isInitialized = true;
@@ -150,7 +151,8 @@ class StorageManager {
         }
     }
 
-    private async writeDisk(state: WhatchadoinState): Promise<void> {
+    private async writeDisk(full: WhatchadoinState): Promise<void> {
+        const state = storedState(full); // slim at rest (utils/templateBlocks)
         const host = this.getHost();
         if (host) {
             await host.write(JSON.stringify(state, null, 2));
@@ -322,7 +324,7 @@ class StorageManager {
         } catch {}
 
         // Save packed state
-        localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(storedState(loadState(state))));
 
         // Purge legacy individual keys immediately (preserving metadata keys)
         const keysToRemove: string[] = [];
@@ -494,7 +496,9 @@ class StorageManager {
         const current = this.getState();
         // Deep snapshot before updater runs to prevent in-place mutation comparison bug
         const prevJson = JSON.stringify({ ...current, updatedAt: '', revision: 0 });
-        const nextState = updater(current);
+        const updated = updater(current);
+        // blocks show their habit's current name, colour and Public switch after every edit (utils/templateBlocks)
+        const nextState = { ...updated, routines: updated.routines.map(r => fillRoutine(r, updated.goals)) };
         const nextJson = JSON.stringify({ ...nextState, updatedAt: '', revision: 0 });
 
         // Bail out if data didn't actually change (ignore updatedAt and revision for comparison)
@@ -510,7 +514,7 @@ class StorageManager {
 
         if (typeof localStorage !== 'undefined') {
             try {
-                localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(nextState));
+                localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(storedState(nextState)));
                 localStorage.setItem(STORAGE_KEYS.HAS_UNPUSHED, 'true');
                 localStorage.setItem(STORAGE_KEYS.LAST_MODIFIED_AT, nextState.updatedAt);
             } catch (e) {
@@ -533,7 +537,7 @@ class StorageManager {
 
         if (typeof localStorage !== 'undefined') {
             try {
-                localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(validated));
+                localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(storedState(validated)));
                 if (markUnpushed) {
                     localStorage.setItem(STORAGE_KEYS.HAS_UNPUSHED, 'true');
                     localStorage.setItem(STORAGE_KEYS.LAST_MODIFIED_AT, validated.updatedAt);
@@ -844,11 +848,11 @@ class StorageManager {
         });
     }
 
-    public getSettings(): { currency: string; aiConfig: AIConfig } {
+    public getSettings(): SettingsState {
         return this.getState().settings;
     }
 
-    public updateSettings(updates: Partial<{ currency: string; aiConfig: AIConfig }>): void {
+    public updateSettings(updates: Partial<SettingsState>): void {
         const safe = updates.aiConfig ? { ...updates, aiConfig: stripSecrets(updates.aiConfig) } : updates;
         this.updateState(prev => ({
             ...prev,

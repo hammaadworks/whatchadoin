@@ -213,11 +213,7 @@ export default function HabitWeeklyPieView({
                 if (!ws.template || !ws.template.blocks) return;
 
                 const effBlocks = getEffectiveHabitBlocks(ws.template.blocks);
-                const matchingBlocks = effBlocks.filter((b: any) => {
-                    const matchId = b.routineGoalId && String(b.routineGoalId) === String(habit.id);
-                    const matchName = b.name && habit.name && b.name.trim().toLowerCase() === habit.name.trim().toLowerCase();
-                    return matchId || matchName;
-                });
+                const matchingBlocks = effBlocks.filter((b: any) => b.habitId === habit.id);
 
                 if (matchingBlocks.length > 0) {
                     const dayDuration = matchingBlocks.reduce((acc: number, b: any) => acc + (b.duration || 0), 0);

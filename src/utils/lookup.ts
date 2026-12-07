@@ -22,15 +22,5 @@ export function indexByNameOrId<T extends Record<string, any>>(items: T[] | null
     return hit ? (items as T[]).indexOf(hit) : -1;
 }
 
-/** A renamed habit's schedule blocks follow its new name and colour (matched by habit id, or by the old name for name-only blocks). */
-export function renameHabitBlocks<B extends { name?: string; routineGoalId?: unknown; color?: string }, T extends { blocks?: B[] }>(
-    templates: T[] | undefined, habit: { id: string; name: string; color?: string }, oldName: string
-): T[] {
-    const old = normName(oldName);
-    return (templates || []).map(t => ({
-        ...t,
-        blocks: (t.blocks || []).map(b => String(b.routineGoalId) === habit.id || normName(b.name) === old
-            ? { ...b, name: habit.name, routineGoalId: habit.id, ...(habit.color ? { color: habit.color } : {}) }
-            : b)
-    }));
-}
+/** How a goal or habit is @-tagged in text (milestones, journal): "@Name-With-Hyphens". */
+export const mentionTag = (name: string) => `@${name.trim().replace(/\s+/g, '-')}`;

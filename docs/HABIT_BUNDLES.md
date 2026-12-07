@@ -88,7 +88,7 @@ export interface TemplateBlock {
     startTime: number;       // minutes from midnight (0-1439)
     duration: number;        // sum of subBlocks (strictly locked)
     color?: string;
-    routineGoalId?: string;
+    habitId?: string;
     // Bundle fields:
     isBundle?: boolean;
     bundleId?: string;
@@ -148,7 +148,7 @@ export function getEffectiveHabitBlocks(blocks: TemplateBlock[]) {
         name: string;
         startTime: number;
         duration: number;
-        routineGoalId?: string;
+        habitId?: string;
         color?: string;
         bundleName?: string;
         isPublic?: boolean;
@@ -162,7 +162,7 @@ export function getEffectiveHabitBlocks(blocks: TemplateBlock[]) {
                     name: sub.name,
                     startTime: b.startTime + (sub.startTimeOffset || 0),
                     duration: sub.duration,
-                    routineGoalId: sub.habitId,
+                    habitId: sub.habitId,
                     color: sub.color || b.color,
                     bundleName: b.name,
                     isPublic: sub.isPublic
@@ -182,7 +182,7 @@ export function getEffectiveHabitBlocks(blocks: TemplateBlock[]) {
 | System | Integration Point | Result |
 | :--- | :--- | :--- |
 | **Weekly Pie Chart** | Uses `getEffectiveHabitBlocks` | Boxing gets +5m, FPV gets +5m, IMJD gets +20m. Slices and weekly totals are exact. |
-| **Habit List Tracking** | Matches `routineGoalId === habit.id` | Scheduled minutes and block counts reflect the 5m bundle block accurately. |
+| **Habit List Tracking** | Matches `habitId === habit.id` | Scheduled minutes and block counts reflect the 5m bundle block accurately. |
 | **Goal Linking** | Inherited from `habitId` | Sub-habits contribute to their parent Routine, Life, and Money goals. |
 | **Daily Completion** | `dailyLogs[date][habit.id]` | Marking all sub-habits completes the bundle; marking bundle completes all sub-habits. |
 | **Public View Masking** | Evaluates habit visibilities | Private sub-habits are hidden while public sub-habits remain visible in public view. |

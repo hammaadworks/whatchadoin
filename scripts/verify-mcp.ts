@@ -67,7 +67,7 @@ const disk = () => JSON.parse(fs.readFileSync(statePath, 'utf-8'));
     assert.equal(loaded.plans.lifePlans[0].name, 'Life memo');
     assert.equal(loaded.goals.life[0].name, 'Hajj', "a 'memos' file is read as nested, never as the flat legacy schema");
 }
-const r1 = () => disk().routines[0];
+const r1 = () => normalizeLoadedState(disk()).routines[0] as any; // as the app sees it (blocks filled from habits)
 const call = (name: string, args: any = {}) => handlers[name]!(args);
 let n = 0;
 const ok = (label: string) => { n++; console.log(`   ok  ${label}`); };
@@ -87,6 +87,7 @@ ok('1 toggle_habit_bundle completes/inverts every items[].habitId');
 res = await call('add_habit', { name: 'Run', duration: '30m', linkedRoutineGoalId: 'rg1', linkedLifeGoalId: 'lg1' });
 let h = r1().habits.find((x: any) => x.name === 'Run');
 assert.deepEqual([h.routineGoalId, h.routineGoalIds, h.lifeGoalIds, h.moneyGoalIds], ['rg1', ['rg1'], ['lg1'], []]);
+assert.equal(disk().routines[0].habits.find((x: any) => x.name === 'Run').moneyGoalIds, undefined, 'empty links are not written to the file (the loader restores [])');
 assert.equal(h.color, '#ff0000', 'colour inherited from the linked routine goal');
 assert.equal(h.duration, 30);
 await call('add_habit', { name: 'Walk', lifeGoalIds: ['lg1'], routineGoalIds: ['rg1'] });
@@ -306,6 +307,16 @@ await call('add_journal_entry', { text: 'one more' });
 assert.equal(disk().plans.lifePlans.find((m: any) => m.id === journalMemo.id).content.match(/^### /gm).length, 2, 'each entry is appended');
 assert.equal((await call('read_daily_gist', {})).journal.today.length, 2, 'read_daily_gist returns today\'s entries');
 assert.match((await call('read_journal', {})).text, /one more/, 'read_journal returns the month');
+{
+    const month = today.slice(0, 7);
+    const prev = addDays(`${month}-01`, -1).slice(0, 7);
+    const j = await call('read_journal', { from: prev, to: month });
+    assert.deepEqual(j.notes.map((n: any) => n.month), [prev, month], 'a range reads every month in it');
+    assert.deepEqual(j.entries.map((e: any) => e.text), ['tested the gist\nsmall diffs win', 'one more'], 'parsed entries across the range (an empty month adds none)');
+    assert.equal(j.entries[0].date, today);
+    assert.equal(j.text, undefined, 'raw text only for a one-month read');
+    await assert.rejects(() => call('read_journal', { from: month, to: prev }), /before/);
+}
 {
     // --vault: the entry goes to <vault>/<journalFolder>/Journal — <Month> <YYYY>.md, created as a life memo, then appended.
     const v = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-jvault-'));

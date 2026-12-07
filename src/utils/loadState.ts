@@ -8,6 +8,7 @@ import { sanitizeRoutine } from '../utils.ts';
 import { ymdLocal } from './localDate.ts';
 import { milestoneIdentity, type PublicMilestones } from './publicItems.ts';
 import { migrateRoutineTimeLogs } from './timeLog.ts';
+import { fillRoutine } from './templateBlocks.ts';
 
 export const createDefaultState = (): WhatchadoinState => ({
     version: 1,
@@ -53,7 +54,9 @@ const objOf = (...vs: unknown[]): Raw => vs.find(isObj) ?? {};
 export function loadState(input: unknown): WhatchadoinState {
     if (!isObj(input)) return createDefaultState();
     const raw = Object.keys(input).some((k) => k.startsWith('whatchadoin_')) ? fromLegacyDict(input) : input;
-    const routines: Routine[] = listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines;
+    const goals = { life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) };
+    const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)
+        .map((r: Routine) => fillRoutine(r, goals));
     const settings = objOf(raw.settings);
     return {
         version: raw.version || 1,
@@ -63,7 +66,7 @@ export function loadState(input: unknown): WhatchadoinState {
         activeRoutineId: routines.some((r) => r.id === raw.activeRoutineId) ? raw.activeRoutineId : routines[0]!.id,
         routines,
         plans: memosFrom(raw),
-        goals: { life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) },
+        goals,
         tasks: { quick: listOf(raw.tasks?.quick, raw.quickTasks) },
         counters: listOf(raw.counters),
         milestones: objOf(raw.milestones),
@@ -75,7 +78,8 @@ export function loadState(input: unknown): WhatchadoinState {
         // settings keys this loader does not name yet are kept, so a newer build's setting survives an older reader
         settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig) },
         contentDispatch: raw.contentDispatch !== undefined ? raw.contentDispatch : null,
-        timeLogs: timeLogsFrom(raw, routines)
+        timeLogs: timeLogsFrom(raw, routines),
+        ...(isObj(raw.timer) && typeof raw.timer.habitId === 'string' && !Number.isNaN(Date.parse(raw.timer.start)) ? { timer: { habitId: raw.timer.habitId, start: raw.timer.start } } : {})
     };
 }
 

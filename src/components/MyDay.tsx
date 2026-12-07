@@ -1,4 +1,5 @@
 import {confirmThen} from './askConfirm';
+import {TimerButton} from './timelog/HabitTimer';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import * as React from 'react';
@@ -506,7 +507,7 @@ export interface Block {
     actualStartTime?: number;
     actualDuration?: number;
     color?: string;
-    routineGoalId?: string;
+    habitId?: string;
     isWrapFirst?: boolean;
     isWrapSecond?: boolean;
     colIndex?: number;
@@ -611,7 +612,7 @@ export default function MyDay({
     const nowNext = (() => {
         if (!activeTemplate || dayMapping?.[todayName] !== activeTemplateId) return null;
         const blocks = [...(activeTemplate.blocks || [])]
-            .filter((b: any) => (b.duration || 0) > 0)
+            .filter((b: any) => (b.duration || 0) > 0 && visibleIn(isPublicView)(b))
             .sort((a: any, b: any) => (a.startTime ?? 0) - (b.startTime ?? 0));
         const current = blocks.find((b: any) => (b.startTime ?? 0) <= currentTimeMins && currentTimeMins < (b.startTime ?? 0) + b.duration);
         const next = blocks.find((b: any) => (b.startTime ?? 0) > currentTimeMins);
@@ -828,24 +829,10 @@ export default function MyDay({
             if (t.id === activeTemplateId) {
                 let newBlocks = [...t.blocks];
                 if (source === 'sidebar') {
-                    const task = e.dataTransfer.getData('task');
-                    const timeStr = e.dataTransfer.getData('time');
-                    const color = e.dataTransfer.getData('color');
-                    const routineGoalId = e.dataTransfer.getData('routineGoalId');
-                    const duration = parseDuration(timeStr);
-
-                    const linkedHabit = habits?.find((h: any) => h.id === routineGoalId);
-                    const isPublicBlock = (e.dataTransfer.getData('isPublic') === 'true') || isPublicItem(linkedHabit);
-
-                    newBlocks.push({
-                        id: Date.now().toString(),
-                        name: task,
-                        startTime: startMinutes,
-                        duration: duration,
-                        color: color,
-                        routineGoalId: routineGoalId,
-                        isPublic: isPublicBlock
-                    });
+                    const habitId = e.dataTransfer.getData('habitId');
+                    const duration = parseDuration(e.dataTransfer.getData('time'));
+                    // name, colour and Public switch come from the habit (filled by the loader, utils/templateBlocks)
+                    newBlocks.push({id: Date.now().toString(), habitId, name: e.dataTransfer.getData('task'), startTime: startMinutes, duration});
                 } else if (source === 'bundle') {
                     const rawPayload = e.dataTransfer.getData('bundlePayload');
                     if (rawPayload) {
@@ -960,6 +947,8 @@ export default function MyDay({
                 <div className="now-card-main">
                     <span className="now-card-label">{nowNext.current ? 'Now' : 'Free now'}</span>
                     <span className="now-card-title">{nowNext.current ? cleanBlockName(nowNext.current.name) : (nowNext.next ? 'Nothing scheduled' : 'Day complete')}</span>
+                    {nowNext.current?.habitId && !todayLog[nowNext.current.habitId] &&
+                        <TimerButton habitId={nowNext.current.habitId} name={cleanBlockName(nowNext.current.name)}/>}
                 </div>
                 <div className="now-card-sub">
                     {nowNext.current && <span>until {formatTime(nowNext.current.startTime + nowNext.current.duration)}</span>}
@@ -1096,7 +1085,7 @@ export default function MyDay({
                             const hasPublicSubs = subBlocks.some(isPublicItem);
                             isMasked = !hasPublicSubs && subBlocks.length > 0;
                         } else {
-                            const linkedHabit = habits?.find((h: any) => h.id === block.routineGoalId);
+                            const linkedHabit = habits?.find((h: any) => h.id === block.habitId);
                             const isBlockPublic = isPublicItem(block) || isPublicItem(linkedHabit);
                             isMasked = !isBlockPublic;
                         }
@@ -1120,7 +1109,7 @@ export default function MyDay({
 
                     // Solid blocks in the habit's own colour, ink picked for contrast (no tint, no "now" glow; past blocks grey a little, see data-past).
                     const ink = readableInk(block.color);
-                    const isDone = isTodayTemplate && !isBundleBlock && (todayLog[String(block.routineGoalId)] === true || !!todayLog[`instance_${block.originalId || block.id}`]);
+                    const isDone = isTodayTemplate && !isBundleBlock && (todayLog[String(block.habitId)] === true || !!todayLog[`instance_${block.originalId || block.id}`]);
                     // Once the clock passes a block's end it greys a little (his ask 2026-12-07); colour still reads.
                     const isPast = isTodayTemplate && block.startTime + block.duration <= currentTimeMins;
                     const blockTop = scale.y(block.startTime);
@@ -1598,7 +1587,7 @@ export default function MyDay({
                                 e.dataTransfer.setData('task', habit.name);
                                 e.dataTransfer.setData('time', habit.time || '30m');
                                 e.dataTransfer.setData('color', habitColor);
-                                e.dataTransfer.setData('routineGoalId', habit.id);
+                                e.dataTransfer.setData('habitId', habit.id);
                                 e.dataTransfer.setData('isPublic', (isPublicItem(habit)) ? 'true' : 'false');
                                 setTimeout(() => setShowMobileGoals(false), 0);
                             }}
@@ -1613,15 +1602,7 @@ export default function MyDay({
                                         let newBlocks = [...t.blocks];
                                         const startMinutes = calculateNextStartTime(newBlocks);
 
-                                        newBlocks.push({
-                                            id: Date.now().toString(),
-                                            name: habit.name,
-                                            startTime: startMinutes,
-                                            duration: duration,
-                                            color: habitColor,
-                                            routineGoalId: habit.routineGoalId || habit.id,
-                                            isPublic: isPublicItem(habit)
-                                        });
+                                        newBlocks.push({id: Date.now().toString(), habitId: habit.id, name: habit.name, startTime: startMinutes, duration});
                                         return {...t, blocks: newBlocks};
                                     }
                                     return t;

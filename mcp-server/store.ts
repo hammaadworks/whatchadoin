@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateProblem } from '../src/utils/stateShape.ts';
 import { createDefaultState, loadState } from '../src/utils/loadState.ts';
+import { storedState } from '../src/utils/templateBlocks.ts';
 import { cleanVaultFolder, DEFAULT_JOURNAL_FOLDER } from '../src/utils/journal.ts';
 import type {
     WhatchadoinState,
@@ -233,7 +234,10 @@ class Store {
             stripApiKeys(this.state);
 
             // Write atomically to avoid partial file writes
-            writeAtomic(STATE_FILE_PATH, JSON.stringify(this.state, null, 2));
+            // slim at rest, full in memory (utils/templateBlocks): blocks show a renamed habit's new name at once
+            const stored = storedState(this.state);
+            writeAtomic(STATE_FILE_PATH, JSON.stringify(stored, null, 2));
+            this.state = normalizeLoadedState(stored);
             const stat = fs.statSync(STATE_FILE_PATH);
             this.lastMtime = stat.mtimeMs;
             this.baseStamp = stampOf(this.state);
@@ -259,8 +263,8 @@ class Store {
             fs.mkdirSync(dir, { recursive: true });
             fs.copyFileSync(STATE_FILE_PATH, path.join(dir, `routine_before-gist-pull_${new Date().toISOString().replace(/[:.]/g, '-')}.json`));
         }
-        writeAtomic(STATE_FILE_PATH, JSON.stringify(next, null, 2));
-        this.state = next;
+        writeAtomic(STATE_FILE_PATH, JSON.stringify(storedState(next), null, 2));
+        this.state = normalizeLoadedState(storedState(next));
         this.lastMtime = fs.statSync(STATE_FILE_PATH).mtimeMs;
         this.baseStamp = stampOf(next);
     }

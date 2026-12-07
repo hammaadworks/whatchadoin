@@ -113,7 +113,12 @@ export interface CoinsState {
 export interface SettingsState {
     currency: string;
     aiConfig: AIConfig;
+    /** After ticking a habit, offer "How long?" chips (absent = on). */
+    askHowLong?: boolean;
 }
+
+/** The one running habit timer (▶/■); its start lives in state so it survives a reload. */
+export interface RunningTimer { habitId: string; start: string }
 
 /**
  * Universal Canonical State Schema
@@ -146,6 +151,7 @@ export interface WhatchadoinState {
     contentDispatch: any | null;
     /** Time entries, shared across routines (utils/timeLog.ts); minutes are derived from start/end. */
     timeLogs: TimeEntry[];
+    timer?: RunningTimer;
 }
 
 // The default state lives with the one loader (plain-node safe; this file's enums are not).

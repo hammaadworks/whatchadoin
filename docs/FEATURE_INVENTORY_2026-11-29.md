@@ -47,7 +47,7 @@ Quick-add input, tick, delete, "Clear finished" with undo toast, private/public 
 
 ### 1.5 My Day timeline (`MyDay.tsx`, `MyDayMaker.tsx`, `features/timeline/timeUtils.ts`)
 This is a **weekly template editor**, not a dated calendar of events.
-- Templates (named day shapes) with blocks `{startTime minutes-from-midnight, duration, colour, routineGoalId (actually holds a HABIT id), isBundle, bundleId, subBlocks[]}`.
+- Templates (named day shapes) with blocks `{startTime minutes-from-midnight, duration, habitId (was routineGoalId until 2026-12-07; name/colour now come from the habit), isBundle, bundleId, subBlocks[]}`.
 - Drag habits or bundles from the Habits pane onto the timeline; 15-minute snapping; zoom 0.5x-3x; "now" line; edit start/end by typing ("11pm", "23:00"); mobile "goals" sheet.
 - `MyDayMaker`: create, rename, duplicate, delete templates; map a template to each weekday (`R.dayMapping`).
 - Ticking a block completes the habit for today (`R.dailyLogs`).
@@ -71,7 +71,7 @@ Storage: `R.templates[]`, `R.activeTemplateId`, `R.dayMapping`, `R.dailyLogs`, `
 | Habit bundles (groups with per-item duration), drag onto timeline | `BundlesSection`, `BundleModal` | `R.habitBundles[]` |
 | Weekly pie / allocation view of where template time goes | `HabitWeeklyPieView` (1754 lines, recharts) | derived from templates |
 | List/pie toggle, goal-category filter, search, sort by name, "@" mention menu to reference goals while typing | `HabitsPane` | UI only |
-| Timelog view with fuzzy tag search, edit, delete | `TimelogView` | `R.timeLogs[date][]` `{id,startTime,endTime,duration,desc,tagGoalId,tagName,color}` |
+| Timelog tab: Log time (what; from–to; Billing folded), list, edit, delete, CSV (2026-12-07) | `TimelogView` | `S.timeLogs[]` (see Data) |
 | Milestones list with search and repeating generator | `MilestonesView` | see 1.6 |
 
 ### 1.8 Counters (`CountersPane.tsx` 1807, `utils/counterStore.ts` 527)
@@ -131,13 +131,13 @@ Voice mic in the header menu (`WebMCPVoiceMic`), chat window at the URL `/ai` (`
 |---|---|---|---|---|
 | `routines[]` | `id,name,desc,start,end,habits[],templates[],activeTemplateId,dayMapping,routineGoals[],habitBundles[],dailyLogs,habitProgress,habitExperiences,timeLogs,milestones` | UI: uuid or `Date.now()` string; MCP: prefixed | `RoutineModal`; MCP `create_routine` | `RoutineModal`; MCP `edit_routine/delete_routine` |
 | `routines[].habits[]` | `id,name,desc,duration(min),time(str),color,isPublic,completed,templateId(s),routineGoalIds[],lifeGoalIds[],moneyGoalIds[]` (+ MCP adds `type`) | uuid (UI), `h-<ts>` (MCP) | `HabitsPane` | `HabitsPane`, `HabitList`; MCP `add/edit/delete_habit` |
-| `routines[].templates[]` | `id,name,blocks[]` ; block `{id,name,startTime,duration,color,routineGoalId(=habit id),isBundle,bundleId,subBlocks[],isPublic}` | uuid / `Date.now()` | `MyDay`, `MyDayMaker` | same; MCP `create/edit/delete_template`, `schedule_myday_block`, `move_block`, `delete_myday_block` |
+| `routines[].templates[]` | `id,name,blocks[]` ; block at rest `{id,habitId,startTime,duration}` (bundle: `isBundle,bundleId,subBlocks[{id,habitId,duration,startTimeOffset}]`; a block with no habit keeps `name,color`); name, colour, isPublic filled from the habit in memory (`utils/templateBlocks.ts`, 2026-12-07; was `routineGoalId` + copies) | | MyDay, MCP schedule tools | same |
 | `routines[].dayMapping` | **keys are weekday names** (`Monday`...) -> template id | n/a | `MyDayMaker` | same; MCP `map_template_to_day` |
 | `routines[].routineGoals[]` | goal fields (below) | uuid / `rg-<ts>` | `RoutineGoalPane` | same |
 | `routines[].dailyLogs` | `{date:{habitId:bool}}` | by habit id | tick in `HabitList`, `MyDay`, `CalendarPane`, `BundlesSection` | same; MCP `toggle_habit_log`, `toggle_habit_bundle` |
 | `routines[].habitProgress` | `{date:{habitId:{current,target,unit,updatedAt}}}` | | `HabitList` | MCP `log_partial_progress`, `auto_fill_habit` |
 | `routines[].habitExperiences` | `{date:{habitId:{note,mediaUrl,mediaType,rating,recordedAt}}}` | | `HabitExperienceModal` | UI only (no MCP tool) |
-| `routines[].timeLogs` | `{date:[entry]}` | `tl-<ts>-<rand>` | `TimelogView`, `HabitList` (auto), MCP `add_timelog` | MCP `delete_timelog` |
+| `timeLogs[]` (shared, top level since 2026-12-07; was `routines[].timeLogs`) | `{id,date,start,end,overnight?,note?,habitId?,goalId?,counterId?,client?,project?,billable?,rate?,isPublic?}` | `tl-<ts>-<rand>` | `TimelogView`, habit timer, "How long?" row, MCP `add_timelog` | `edit_timelog`, `delete_timelog`, `stop_timer` |
 | `routines[].habitBundles[]` | `{id,name,desc,color,items[{id,habitId,name,duration}]}` | | `BundleModal` | UI; MCP read/toggle only |
 | `goals.life[]`, `goals.money[]` | `id,name,desc,color,cost,completed,completedAt,createdAt,isPublic,type` | uuid / `lg-`, `mg-` | `LifePane`, `MoneyPane`, MCP | same |
 | `tasks.quick[]` | `id,name,completed,createdAt,completedAt,isPublic` | uuid / `task-<ts>` | `TasksPane`, MCP | same; MCP `clear_completed_tasks` |
@@ -216,7 +216,7 @@ Transport: stdio JSON-RPC (`initialize`, `ping`, `tools/list`, `tools/call`), no
 |---|---|---|
 | Read / briefing (13) | `read_state`, `read_schedule`, `read_quick_tasks`, `read_plans`, `read_quotes`, `read_coins`, `read_counters`, `read_milestones`, `read_timelogs`, `read_habit_bundles`, `read_dispatch`, `read_lagging`, `get_daily_summary` | no |
 | Routines and templates (11) | `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`, `create_template`, `edit_template`, `delete_template`, `map_template_to_day`, `schedule_myday_block`, `move_block`, `delete_myday_block` | yes |
-| Habits and logs (8) | `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `toggle_habit_bundle`, `add_timelog`, `delete_timelog`, `log_partial_progress`, `auto_fill_habit` | yes |
+| Habits and logs (8) | `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `toggle_habit_bundle`, `add_timelog`, `edit_timelog`, `delete_timelog`, `start_timer`, `stop_timer`, `log_partial_progress`, `auto_fill_habit` | yes |
 | Goals (6) | `add_life_goal`, `add_routine_goal`, `add_money_goal`, `edit_goal`, `delete_goal`, `toggle_goal` | yes |
 | Tasks (5) | `add_quick_task`, `toggle_quick_task`, `delete_quick_task`, `clear_completed_tasks` (+ read above) | yes |
 | Counters and milestones (7) | `update_counter`, `reset_counter`, `add_counter`, `delete_counter`, `set_milestone`, `delete_milestone` | yes |

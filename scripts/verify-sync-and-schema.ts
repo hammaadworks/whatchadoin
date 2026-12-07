@@ -119,5 +119,67 @@ ok('loadState: milestone Public flags migrate once from the old tag rule, then p
 ok('loadState: time logs move from routines to one shared list, nothing dropped');
 ok('loadState: unknown settings kept, flat and whatchadoin_* backups load, dangling active routine fixed, junk → default');
 
+// ---------- slim template blocks (Phase 3.2): slim at rest, full in memory, one loader ----------
+{
+    const { loadState: load } = await import('../src/utils/loadState.ts');
+    const { storedState } = await import('../src/utils/templateBlocks.ts');
+    const old = {
+        activeRoutineId: 'r', goals: { life: [], money: [] },
+        routines: [{
+            id: 'r', name: 'R', routineGoals: [{ id: 'rg1', name: 'Fitness', color: '#111111' }],
+            habits: [
+                { id: 'h1', name: 'Boxing', desc: '', color: '', routineGoalId: 'rg1', routineGoalIds: ['rg1'], lifeGoalIds: [], moneyGoalIds: [], isPublic: true },
+                { id: 'h2', name: 'Focus', desc: 'deep', color: '#00BFFF', routineGoalId: null, routineGoalIds: [], lifeGoalIds: [], moneyGoalIds: [], isPublic: false }
+            ],
+            templates: [{ id: 't', name: 'T', blocks: [
+                { id: 'b1', name: 'Boxing', color: '#111111', startTime: 600, duration: 30, routineGoalId: 'h1', isPublic: true },
+                { id: 'b2', name: 'Focus', color: '#FFCA3A', startTime: 420, duration: 240, routineGoalId: 'h2' },
+                { id: 'b3', name: 'focus', color: '#FFCA3A', startTime: 900, duration: 60, routineGoalId: 'rg1' },
+                { id: 'b4', name: 'Walk Pic', color: '#abcabc', startTime: 1000, duration: 10 }
+            ] }, { id: 't2', name: 'T2', blocks: [
+                { id: 'b5', name: 'Boxing', color: '#999999', startTime: 600, duration: 30, routineGoalId: 'h1' }
+            ] }]
+        }]
+    };
+    const st = load(old);
+    const r = st.routines[0]!;
+    const blocks = r.templates[0]!.blocks as any[];
+    assert.deepEqual(blocks.map(b => [b.id, b.habitId, b.name, b.color]), [
+        ['b1', 'h1', 'Boxing', '#111111'], ['b2', 'h2', 'Focus', '#FFCA3A'], ['b3', 'h2', 'Focus', '#FFCA3A'], ['b4', undefined, 'Walk Pic', '#abcabc']
+    ], 'old blocks point at their habit by id (or by name when they held a routine goal id); a free block keeps its own name');
+    assert.ok(blocks.every(b => !('routineGoalId' in b)), 'the misleading block field is gone');
+    const focus = (r.habits as any[]).find(h => h.id === 'h2');
+    assert.equal(focus.color, '#FFCA3A', 'a habit takes the colour its blocks showed on My Day (nothing visible changes)');
+    assert.equal((r.habits as any[]).find(h => h.id === 'h1').color, '', 'a habit whose blocks showed its goal colour keeps following the goal (a 1:1 tie keeps the habit\'s own)');
+    assert.deepEqual([blocks[0].isPublic, blocks[1].isPublic], [true, false], 'Public switch comes from the habit');
+
+    const saved = storedState(st);
+    const sb = saved.routines[0]!.templates[0]!.blocks as any[];
+    assert.deepEqual(sb[0], { id: 'b1', startTime: 600, duration: 30, habitId: 'h1' }, 'at rest a habit block is {id, habitId, startTime, duration}');
+    assert.deepEqual(sb[3], { id: 'b4', name: 'Walk Pic', color: '#abcabc', startTime: 1000, duration: 10 }, 'a free block keeps its name and colour');
+    assert.deepEqual(Object.keys((saved.routines[0]!.habits as any[])[0]).sort(), ['id', 'isPublic', 'name', 'routineGoalId', 'routineGoalIds'].sort(), 'empty habit defaults are not written');
+    assert.deepEqual(load(JSON.parse(JSON.stringify(saved))), load(st), 'a saved file loads back to the same state');
+
+    const renamed = { ...st, routines: [{ ...r, habits: (r.habits as any[]).map(h => h.id === 'h2' ? { ...h, name: 'Deep Work', color: '#222222' } : h) }] };
+    assert.deepEqual((load(renamed).routines[0]!.templates[0]!.blocks as any[]).filter(b => b.habitId === 'h2').map(b => [b.name, b.color]),
+        [['Deep Work', '#222222'], ['Deep Work', '#222222']], 'renaming or recolouring a habit changes its blocks with no copy code');
+    assert.equal(JSON.stringify(storedState(load(saved))), JSON.stringify(saved), 'stable: loading and saving again writes the same bytes');
+    // review fixes: a bundle with no colour keeps its block's colour; placeholder colours on old blocks never replace a habit's goal colour
+    const withBundle = load({ ...old, routines: [{ ...old.routines[0], habitBundles: [{ id: 'bu', name: 'Stack', items: [{ id: 'i', habitId: 'h1', name: 'Boxing', duration: 10 }] }],
+        templates: [{ id: 't', name: 'T', blocks: [{ id: 'bb', name: 'Stack', color: '#00ff00', startTime: 60, duration: 10, isBundle: true, bundleId: 'bu', subBlocks: [{ id: 's', habitId: 'h1', name: 'Boxing', duration: 10, startTimeOffset: 0 }] }] }] }] });
+    assert.equal((load(JSON.parse(JSON.stringify(storedState(withBundle)))).routines[0]!.templates[0]!.blocks[0] as any).color, '#00ff00', 'a bundle block keeps its own colour when the bundle has none');
+    const sentinel = load({ ...old, routines: [{ ...old.routines[0], templates: [{ id: 't', name: 'T', blocks: [
+        { id: 'x1', name: 'Boxing', color: 'var(--text-strong)', startTime: 1, duration: 5, routineGoalId: 'h1' },
+        { id: 'x2', name: 'Boxing', color: '#3498db', startTime: 9, duration: 5, routineGoalId: 'h1' }] }] }] });
+    assert.equal((sentinel.routines[0]!.habits as any[]).find(h => h.id === 'h1').color, '', 'placeholder block colours (var(...), the old #3498db default) never replace the goal colour');
+
+    // in the app every edit goes through storageManager.updateState: blocks follow a rename at once, not on the next reload
+    storageManager.setState(st as any, false);
+    storageManager.updateState((s: any) => ({ ...s, routines: s.routines.map((x: any) => ({ ...x, habits: x.habits.map((h: any) => h.id === 'h1' ? { ...h, name: 'Sparring' } : h) })) }));
+    assert.equal((storageManager.getState().routines[0]!.templates[0]!.blocks as any[])[0].name, 'Sparring', 'updateState fills blocks from the renamed habit');
+    assert.equal(JSON.parse(localStorage.getItem('whatchadoin_state')!).routines[0].templates[0].blocks[0].name, undefined, 'localStorage holds the slim form too');
+}
+ok('loadState: template blocks slim at rest ({id, habitId, startTime, duration}), name/colour/public from the habit, old files migrate once');
+
 console.log(`\nverify-sync-and-schema: ${passedCount()} checks passed`);
 process.exit(0);

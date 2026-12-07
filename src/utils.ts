@@ -530,7 +530,7 @@ export interface EffectiveHabitBlock {
     name: string;
     startTime: number;
     duration: number;
-    routineGoalId?: string;
+    habitId?: string;
     color?: string;
     bundleId?: string;
     bundleName?: string;
@@ -574,7 +574,7 @@ export function syncBundleBlocks(templates: Template[], bundleId: string, bundle
             }
             return (b.subBlocks || []).map((sub) => ({
                 id: `${b.id}-${sub.id}`, name: sub.name, startTime: b.startTime + (sub.startTimeOffset || 0),
-                duration: sub.duration, color: sub.color || b.color, routineGoalId: sub.habitId, isPublic: sub.isPublic ?? b.isPublic
+                duration: sub.duration, color: sub.color || b.color, habitId: sub.habitId, isPublic: sub.isPublic ?? b.isPublic
             }));
         });
         return { ...t, blocks };
@@ -591,7 +591,7 @@ export function getEffectiveHabitBlocks(blocks: TemplateBlock[]): EffectiveHabit
                     name: sub.name,
                     startTime: b.startTime + (sub.startTimeOffset || 0),
                     duration: sub.duration,
-                    routineGoalId: sub.habitId,
+                    habitId: sub.habitId,
                     color: sub.color || b.color,
                     bundleId: b.bundleId,
                     bundleName: b.name,
@@ -605,7 +605,7 @@ export function getEffectiveHabitBlocks(blocks: TemplateBlock[]): EffectiveHabit
                 name: b.name,
                 startTime: b.startTime,
                 duration: b.duration,
-                routineGoalId: b.routineGoalId,
+                habitId: b.habitId,
                 color: b.color,
                 isPublic: b.isPublic
             });

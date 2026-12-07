@@ -1,4 +1,6 @@
 import {askConfirm} from './askConfirm';
+import {useAppState} from '../hooks/useAppState';
+import {storageManager} from '../services/storageManager';
 import * as React from 'react';
 import {DatabaseBackup, Import, Settings, CheckCircle2, AlertTriangle, RefreshCw, CloudOff, Loader2, ExternalLink, Clock} from 'lucide-react';
 import BaseModal from './BaseModal';
@@ -632,6 +634,8 @@ export default function SettingsModal({
                         </div>
                     </div>
 
+                    <AskHowLongSetting/>
+
                     <div style={{borderTop: '1px solid var(--panel-border)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '16px'}}>
                         <h3 style={{marginTop: 0, marginBottom: '0px', color: 'var(--text-primary)'}}>Data Backup & Restore</h3>
                         <p style={{fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5}}>
@@ -709,4 +713,22 @@ export default function SettingsModal({
                 </div>
             )}
         </BaseModal>);
+}
+
+/** One setting for the Timelog (UX rule 5): the "How long?" row after ticking a habit. On unless turned off. */
+function AskHowLongSetting() {
+    const on = useAppState(s => s.settings.askHowLong !== false);
+    return (
+        <label style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', cursor: 'pointer'}}>
+            <span>
+                <span style={{display: 'block', fontWeight: 600, color: 'var(--text-primary)'}}>Ask how long after ticking</span>
+                <span style={{fontSize: '0.85rem', color: 'var(--text-secondary)'}}>A quiet row offers the planned time; ignoring it saves nothing.</span>
+            </span>
+            <span className="ios-switch">
+                <input type="checkbox" checked={on} onChange={e => storageManager.updateSettings({askHowLong: e.target.checked})}
+                       aria-label="Ask how long after ticking a habit"/>
+                <span className="ios-slider"></span>
+            </span>
+        </label>
+    );
 }

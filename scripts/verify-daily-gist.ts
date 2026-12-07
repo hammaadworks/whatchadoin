@@ -15,9 +15,11 @@ const { createDefaultState } = await import('../src/types/schema.ts');
 
 // 2026-12-05 is a Saturday; the routine started on Monday 2026-12-01.
 const DATE = '2026-12-05';
-const block = (id: string, name: string, startTime: number) => ({ id, name, startTime, duration: 10 });
-const day = (extra: any[] = []) => ({ blocks: [block('b1', 'Tahajjud', 280), block('b2', 'Read', 600), ...extra] });
-const routine: any = {
+const block = (id: string, habitId: string, startTime: number) => ({ id, habitId, startTime, duration: 10 });
+const day = (extra: any[] = []) => ({ blocks: [block('b1', 'tahajjud', 280), block('b2', 'read', 600), ...extra] });
+const { fillRoutine } = await import('../src/utils/templateBlocks.ts');
+// blocks as the app holds them: stored slim, filled from their habit by the loader
+const routine: any = fillRoutine({
     id: 'r', name: 'Trains', start: '2026-12-01', end: '2026-12-31',
     habits: [
         { id: 'read', name: 'Read', type: 'daily' },
@@ -30,14 +32,14 @@ const routine: any = {
     ],
     templates: [
         { id: 'sun', name: 'Sun', ...day() },
-        { id: 'mon', name: 'Mon', ...day([block('b3', 'DSA x3 (Mon)', 1140)]) },
-        { id: 'sat', name: 'Sat', ...day([block('b4', 'Money Check (Sat)', 1140)]) }
+        { id: 'mon', name: 'Mon', ...day([block('b3', 'dsa', 1140)]) },
+        { id: 'sat', name: 'Sat', ...day([block('b4', 'money', 1140)]) }
     ],
     dayMapping: { Sunday: 'sun', Monday: 'mon', Tuesday: 'sun', Wednesday: 'sun', Thursday: 'sun', Friday: 'sun', Saturday: 'sat' },
     activeTemplateId: 'sun',
     dailyLogs: { '2026-12-02': { read: true }, [DATE]: { read: true } },
     journalHabitId: 'journal'
-};
+} as any, { life: [], money: [] });
 
 // ---- 1. today's habits: schedule order, weekly days from templates/names, score ----
 let g = buildDailyGist({ routine }, DATE);
@@ -134,8 +136,6 @@ assert.deepEqual(mg.due.map(m => m.title), ['Today'], 'marked done via milestone
     assert.equal(L.findByNameOrId(hs, null, 'read')!.id, 'r', 'exact name beats an earlier substring match');
     assert.equal(L.findByNameOrId(hs, null, 'quran')!.id, 'q', 'substring still works');
     assert.equal(L.indexByNameOrId(hs, 'q', 'read'), 0, 'id wins');
-    const t = L.renameHabitBlocks([{ blocks: [{ name: 'Gym', routineGoalId: 'g' }, { name: 'gym' }, { name: 'Other' }] }], { id: 'g', name: 'Workout' }, 'Gym');
-    assert.deepEqual(t[0]!.blocks.map((b: any) => b.name), ['Workout', 'Workout', 'Other'], 'blocks follow a rename by id or old name');
 }
 {
     // D74: a habit added mid-routine starts the day it was added (never "missed" before it existed).
@@ -164,6 +164,52 @@ const mr = merged.routines[0];
 assert.deepEqual(Object.keys(mr.lateDone).sort(), ['2026-12-01', '2026-12-03'], 'late marks union');
 assert.deepEqual(Object.keys(merged.milestonesDone).sort(), [Object.keys(doneMap)[0], 'x#1'].sort(), 'milestonesDone unions');
 ok('6 new fields survive sanitizeRoutine, normalizeRemotePayload, storageManager and granularUnionMerge');
+
+// the running habit timer belongs to this device's state: a Gist pull keeps the local one and never revives a stopped one
+const timer = { habitId: 'h1', start: '2026-12-07T09:00:00.000Z' };
+assert.deepEqual((granularUnionMerge({ ...state, timer } as any, remote) as any).timer, timer, 'local running timer survives a merge');
+assert.equal((granularUnionMerge(state as any, { ...remote, timer } as any) as any).timer, undefined, 'a timer stopped here is not revived by the remote copy');
+ok('7 timer: local wins in the Gist merge');
+
+// ---------- 8. journal for AI: parsed entries across months, @mentions resolved to ids at read time ----------
+{
+    const J = await import('../src/utils/journal.ts');
+    const note = [
+        '---', 'whatchadoin-memo: [life]', '---', J.JOURNAL_INTRO, '',
+        '### Sun 6 Dec · 9:14 pm · Trains', 'Skipped @Boxing-30m again, too tired after @Focused-Work-4h.', 'Felt good about @Hajj-Mabroor. And @Someone-Else.', '',
+        '### Mon 7 Dec · 10:02 pm · Trains · What got in the way',
+        '- Boxing 30m (5:10 pm): skipped, tired', '- Maghrib Walk (6:00 pm): late, rain', ''
+    ].join('\n');
+    const known = [
+        { id: 'hb', name: 'Boxing 30m', kind: 'habit' as const }, { id: 'hf', name: 'Focused Work 4h', kind: 'habit' as const },
+        { id: 'hw', name: 'Maghrib Walk', kind: 'habit' as const }, { id: 'g1', name: 'Hajj Mabroor', kind: 'goal' as const }
+    ];
+    const entries = J.parseJournal(note, '2026-12', known);
+    assert.deepEqual(entries.map(e => [e.date, e.time, e.routine]), [['2026-12-06', '21:14', 'Trains'], ['2026-12-07', '22:02', 'Trains']]);
+    assert.equal(entries[0]!.text, 'Skipped @Boxing-30m again, too tired after @Focused-Work-4h.\nFelt good about @Hajj-Mabroor. And @Someone-Else.', 'text as written (human-readable)');
+    assert.deepEqual(entries[0]!.mentions, [
+        { name: 'Boxing 30m', id: 'hb', kind: 'habit' }, { name: 'Focused Work 4h', id: 'hf', kind: 'habit' },
+        { name: 'Hajj Mabroor', id: 'g1', kind: 'goal' }, { name: 'Someone-Else' }
+    ], 'mentions resolve to ids by current name; unknown ones stay names only (never guessed)');
+    assert.deepEqual(entries[1]!.missed, [
+        { habit: 'Boxing 30m', id: 'hb', time: '17:10', status: 'skipped', reason: 'tired' },
+        { habit: 'Maghrib Walk', id: 'hw', time: '18:00', status: 'late', reason: 'rain' }
+    ], '"what got in the way" lines become {habit, id, status, reason}');
+    assert.equal(entries[1]!.text, '', 'a missed-only entry has no free text');
+    assert.deepEqual(J.monthsBetween('2026-11', '2027-02'), ['2026-11', '2026-12', '2027-01', '2027-02']);
+    assert.throws(() => J.monthsBetween('2027-02', '2026-11'), /before/);
+    assert.throws(() => J.monthsBetween('2020-01', '2026-12'), /24 months/);
+    assert.deepEqual(J.parseJournal('', '2026-12', known), []);
+    // round trip with the writers the app and MCP use, so the parser can never drift from the note format
+    const at = new Date(2026, 11, 9, 7, 5);
+    let written = J.newJournalNote(J.journalEntry('2026-12-09', 'Prayed @Boxing-30m? no: @Maghrib-Walk  ', at, 'Trains · Dec'));
+    written = J.appendEntry(written, J.missedEntry('2026-12-09', at, [{ name: 'Boxing 30m', start: 1030, status: 'skipped', reason: 'guests, then tired' }], 'Trains · Dec'));
+    const rt = J.parseJournal(written, '2026-12', known);
+    assert.deepEqual(rt.map(e => [e.date, e.time, e.routine, e.text]), [['2026-12-09', '07:05', 'Trains   Dec', 'Prayed @Boxing-30m? no: @Maghrib-Walk'], ['2026-12-09', '07:05', 'Trains   Dec', '']]);
+    assert.deepEqual(rt[0]!.mentions.map(m => m.id), ['hb', 'hw']);
+    assert.deepEqual(rt[1]!.missed, [{ habit: 'Boxing 30m', id: 'hb', time: '17:10', status: 'skipped', reason: 'guests, then tired' }], 'a reason with commas stays whole');
+}
+ok('8 journal for AI: parseJournal (date, 24 h time, routine, text, mentions with ids, missed reasons), monthsBetween');
 
 console.log(`\nverify-daily-gist: ${passedCount()} checks passed`);
 process.exit(0);

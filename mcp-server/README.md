@@ -124,7 +124,7 @@ The app is the source of truth (`src/types/*`, `src/hooks/useWebMCPIntegration.t
 
 Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the idempotency fields and a few aliases on top.
 
-- **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`, `read_daily_gist`, `add_journal_entry`, `read_journal` (Daily Gist, design log sections 33, 38, 40)
+- **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`, `read_daily_gist`, `add_journal_entry`, `read_journal` (month or from/to range, parsed entries with mention ids; Daily Gist, design log sections 33, 38, 40, D82)
 - **Routines:** `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`
 - **Templates and schedule:** `create_template`, `edit_template`, `delete_template`, `map_template_to_day`, `schedule_myday_block`, `move_block`, `delete_myday_block`
 - **Habits:** `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `read_habit_bundles`, `toggle_habit_bundle`, `auto_fill_habit`, `log_partial_progress`
@@ -132,7 +132,7 @@ Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the
 - **Quick tasks:** `read_quick_tasks`, `add_quick_task`, `toggle_quick_task`, `delete_quick_task`, `clear_completed_tasks`
 - **Counters:** `read_counters`, `add_counter`, `update_counter`, `reset_counter`, `edit_counter`, `delete_counter`, `merge_counters` (MCP only)
 - **Calendar:** `read_milestones`, `set_milestone`, `delete_milestone`
-- **Timelogs:** `read_timelogs`, `add_timelog`, `delete_timelog`
+- **Timelogs:** `read_timelogs`, `add_timelog`, `edit_timelog`, `delete_timelog`, `start_timer`, `stop_timer` (shared code: `src/tools/timelog.ts`)
 - **Memos:** `read_memos`, `create_memo`, `edit_memo`, `delete_memo` (`isLife: true` for Life memos)
 - **Quotes:** `read_quotes`, `add_quote`, `delete_quote`
 - **Coins:** `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`

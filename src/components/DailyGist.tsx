@@ -14,6 +14,8 @@ import {parseTags} from '../utils/habitTags';
 import type {Routine} from '../types/routine';
 import type {CounterItem} from '../types/counter';
 import type {WhatchadoinState} from '../types/schema';
+import {HowLongRow, offerHowLong} from './timelog/HowLong';
+import {PlannedVsActual} from './timelog/HabitTimer';
 
 interface DailyGistProps {
     routine: Routine;
@@ -157,7 +159,10 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
     const pct = gist.score.total ? Math.round((gist.score.done / gist.score.total) * 100) : 0;
     const milestonesDue = allMilestones ? gist.milestones.due : gist.milestones.due.slice(-MILESTONE_LIMIT);
 
-    const tickHabit = (h: GistHabit) => updateRoutineWith(r => toggleGistHabit(r, today, h));
+    const tickHabit = (h: GistHabit) => {
+        if (!h.done) offerHowLong(h.id, h.name, today, 'gist');
+        updateRoutineWith(r => toggleGistHabit(r, today, h));
+    };
     const tickLate = (habitId: string, date: string, done: boolean) => updateRoutineWith(r => setHabitDone(r, date, habitId, done, {late: true}));
     const addToCounter = (id: string, delta: number) => setCounters(recordCounterDelta(counters, id, delta));
     const togglePin = (id: string) => {
@@ -221,6 +226,8 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                                 <span className="gist-name">{h.name}</span>
                                             </label>
                                             {habitMeta(h) && <span className="gist-meta">{habitMeta(h)}</span>}
+                                            <PlannedVsActual habitId={h.id}/>
+                                            <HowLongRow habitId={h.id} from="gist"/>
                                         </li>
                                     ))}
                                 </ul>
