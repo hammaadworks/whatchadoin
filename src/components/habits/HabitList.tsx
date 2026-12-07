@@ -1,4 +1,3 @@
-import {dispatchAppEvent} from '../../utils/events';
 import {confirmThen} from '../askConfirm';
 import * as React from 'react';
 import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
@@ -335,26 +334,6 @@ export default function HabitList({
 
 
         updateActiveRoutine(updates);
-
-        try {
-            const counters = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
-            let counterUpdated = false;
-            const updatedCounters = counters.map((c: any) => {
-                if (c.name && goal.name && (c.name.toLowerCase().includes(goal.name.toLowerCase()) || goal.name.toLowerCase().includes(c.name.toLowerCase()))) {
-                    counterUpdated = true;
-                    return {
-                        ...c,
-                        todayCount: Math.max(0, (c.todayCount || 0) + (stepMinutes > 0 ? 1 : -1)),
-                        backlog: Math.max(0, (c.backlog || 0) - (stepMinutes > 0 ? 1 : -1))
-                    };
-                }
-                return c;
-            });
-            if (counterUpdated) {
-                localStorage.setItem('whatchadoin_counters', JSON.stringify(updatedCounters));
-                dispatchAppEvent('whatchadoin_counters_updated');
-            }
-        } catch {}
     };
 
     const activeGoals = displayedRoutineGoals.filter(g => !getIsCompleted(g));

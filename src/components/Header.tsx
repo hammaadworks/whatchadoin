@@ -1,5 +1,6 @@
 import {dispatchAppEvent} from '../utils/events';
-import {useState, useEffect, useRef} from 'react';
+import {useState, useEffect, useMemo, useRef} from 'react';
+import {useAppState} from '../hooks/useAppState';
 import type {Dispatch, SetStateAction} from 'react';
 import {ArrowDownUp, Command, Ellipsis, Globe, ListChecks, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
@@ -7,7 +8,7 @@ import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
-import {loadDispatchData, calculateDailyMetrics} from '../utils/dispatchStore';
+import {calculateDailyMetrics, dispatchDataOf} from '../utils/dispatchModel';
 import {todayYmd} from '../utils/localDate';
 import {TimerPill} from './timelog/HabitTimer';
 
@@ -80,30 +81,9 @@ export default function Header({
         };
     }, [menuOpen]);
 
-    const [dispatchMetrics, setDispatchMetrics] = useState(() => {
-        return calculateDailyMetrics(loadDispatchData(), todayYmd());
-    });
-
-    useEffect(() => {
-        const updateMetrics = () => {
-            const next = calculateDailyMetrics(loadDispatchData(), todayYmd());
-            setDispatchMetrics(prev => {
-                if (
-                    prev.completed === next.completed &&
-                    prev.total === next.total &&
-                    prev.remaining === next.remaining &&
-                    prev.isAllComplete === next.isAllComplete
-                ) {
-                    return prev;
-                }
-                return next;
-            });
-        };
-        window.addEventListener('whatchadoin_dispatch_updated', updateMetrics);
-        return () => {
-            window.removeEventListener('whatchadoin_dispatch_updated', updateMetrics);
-        };
-    }, []);
+    // follows the store: the tab, the assistant and the MCP (file) all change it
+    const rawDispatch = useAppState(st => st.contentDispatch);
+    const dispatchMetrics = useMemo(() => calculateDailyMetrics(dispatchDataOf(rawDispatch), todayYmd()), [rawDispatch]);
 
     const getLogoTooltip = () => {
         if (syncState.status === 'error') {

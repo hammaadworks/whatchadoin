@@ -10,6 +10,7 @@ import { moveItemRelativeTo } from '../hooks/useDragReorder';
 import OrderControls from './OrderControls';
 import { formatCompactDuration } from '../utils';
 import { storageManager } from '../services/storageManager';
+import { runTool } from '../services/sharedTools';
 import type { QuickTask } from '../types/routine';
 
 
@@ -34,22 +35,11 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   const activeTasks = quickTasks.filter(t => !t.completed && (!isPublicView || isPublicItem(t)));
   const completedTasks = quickTasks.filter(t => t.completed && (!isPublicView || isPublicItem(t)));
 
-  const toggleTask = (id: string) => {
-    const now = new Date().toISOString();
-    setQuickTasks(prev => prev.map(t => {
-      if (t.id !== id) return t;
-      const isCompleting = !t.completed;
-      return {
-        ...t,
-        completed: isCompleting,
-        completedAt: isCompleting ? (t.completedAt || now) : undefined
-      };
-    }));
-  };
+  const toggleTask = (id: string) => runTool('toggle_quick_task', {taskId: id});
 
   const deleteTaskAndEdit = (task: QuickTask) => {
     setNewQuickTask(task.name || '');
-    setQuickTasks(prev => prev.filter(t => t.id !== task.id));
+    runTool('delete_quick_task', {taskId: task.id});
   };
 
   const confirmDeleteAllCompleted = () => {
@@ -124,9 +114,8 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
             onChange={(e) => setNewQuickTask(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && newQuickTask.trim()) {
-                const taskName = newQuickTask.trim();
-                setQuickTasks([{ id: crypto.randomUUID(), name: taskName, completed: false, isPublic: newTaskPublic, createdAt: new Date().toISOString() }, ...quickTasks]);
-                setNewQuickTask('');
+                // the same rule as the assistant and the MCP; typing a name twice on purpose still adds it
+                if (runTool('add_quick_task', {name: newQuickTask, isPublic: newTaskPublic, allowDuplicate: true})) setNewQuickTask('');
               }
             }}
             className="task-input"

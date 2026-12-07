@@ -1,4 +1,5 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
+import {useAppState} from '../hooks/useAppState';
 import {Check, Edit2, Plus, Settings, Shuffle, Trash2, X} from 'lucide-react';
 import BaseModal from './BaseModal';
 import { storageManager } from '../services/storageManager';
@@ -44,21 +45,16 @@ const DEFAULT_QUOTES: Quote[] = [
     }];
 
 export default function QuotesWidget() {
-    const [quotes, setQuotes] = useState<Quote[]>(() => {
-        const saved = storageManager.getQuotes();
-        if (saved && saved.length > 0) return saved as Quote[];
-        return DEFAULT_QUOTES;
-    });
+    // the store is the one copy (no local mirror written back: that pattern overwrote newer data on a fresh device)
+    const stored = useAppState(st => st.quotes) as Quote[];
+    const quotes = stored.length ? stored : DEFAULT_QUOTES;
+    const setQuotes = (next: Quote[]) => storageManager.updateQuotes(next as never);
 
     const [currentQuoteIndex, setCurrentQuoteIndex] = useState(0);
     const [showModal, setShowModal] = useState(false);
     const [newQuoteText, setNewQuoteText] = useState('');
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editText, setEditText] = useState('');
-
-    useEffect(() => {
-        storageManager.updateQuotes(quotes as any);
-    }, [quotes]);
 
     const handleShuffle = () => {
         if (quotes.length <= 1) return;
@@ -79,27 +75,6 @@ export default function QuotesWidget() {
         setCurrentQuoteIndex(newQuotes.length - 1);
     };
 
-    useEffect(() => {
-        const reloadQuotes = () => {
-            const saved = storageManager.getQuotes();
-            if (saved && saved.length > 0) {
-                setQuotes(saved as Quote[]);
-                setCurrentQuoteIndex(saved.length - 1);
-            }
-        };
-
-        const unsub = storageManager.subscribe((state) => {
-            if (state.quotes && state.quotes.length > 0) {
-                setQuotes(state.quotes as Quote[]);
-            }
-        });
-
-        window.addEventListener('whatchadoin_quotes_updated', reloadQuotes);
-        return () => {
-            unsub();
-            window.removeEventListener('whatchadoin_quotes_updated', reloadQuotes);
-        };
-    }, []);
 
     const handleDelete = (id: string) => {
         const updated = quotes.filter(q => q.id !== id);

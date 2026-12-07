@@ -1,7 +1,11 @@
 import {storageManager} from './storageManager';
 import {toast} from '../utils/toast';
+import {appMemoStore} from './memoTools';
+import {isMemoTool, memoRoutine, memoTools} from '../tools/memos';
+import {isJournalTool, journalTools} from '../tools/journal';
+import {appJournalStore} from './journalStore';
 import {isSharedTool, sharedTools, type SharedToolName} from '../tools';
-import type {ToolResult, ToolCtx} from '../tools/timelog';
+import type {ToolCtx, ToolResult} from '../tools/common';
 
 /** Runs a shared tool on the app state (the same code the MCP runs) and saves the result. Throws on a refusal. */
 export function applyTool(name: SharedToolName, inputs: Record<string, unknown> = {}, ctx?: ToolCtx): ToolResult {
@@ -19,4 +23,19 @@ export function runTool(name: SharedToolName, inputs: Record<string, unknown> = 
         toast(err instanceof Error ? err.message : String(err));
         return undefined;
     }
+}
+
+/** Every tool the app offers the assistant and the browser: the sync shared tools, and the memo and journal tools (vault or JSON). */
+export const APP_TOOL_NAMES: string[] = [...Object.keys(sharedTools), ...Object.keys(memoTools), ...Object.keys(journalTools)];
+export const isAppTool = (name: string) => isSharedTool(name) || isMemoTool(name) || isJournalTool(name);
+
+export async function executeAppTool(name: string, inputs: Record<string, unknown> = {}): Promise<ToolResult> {
+    if (isMemoTool(name)) return memoTools[name](appMemoStore(), memoRoutine(storageManager.getState(), inputs), inputs);
+    if (isJournalTool(name)) {
+        const out = await journalTools[name]({store: appJournalStore(), get: () => storageManager.getState()}, inputs);
+        if (out.state) storageManager.updateState(() => out.state!);
+        return out.result;
+    }
+    if (isSharedTool(name)) return applyTool(name, inputs);
+    throw new Error(`Unknown tool: ${name}`);
 }

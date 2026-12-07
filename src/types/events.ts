@@ -10,7 +10,6 @@ export interface AppEventMap {
     whatchadoin_quick_tasks_updated: void;
     whatchadoin_counters_updated: void;
     whatchadoin_coins_updated: void;
-    whatchadoin_quotes_updated: void;
     whatchadoin_memos_updated: void;
     whatchadoin_dispatch_updated: void;
     whatchadoin_milestones_updated: Record<string, string>;

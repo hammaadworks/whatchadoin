@@ -54,6 +54,7 @@ const fixture = {
 fs.writeFileSync(statePath, JSON.stringify(fixture, null, 2));
 
 const { handlers } = await import('../mcp-server/handlers.ts');
+const { getGoalColor } = await import('../src/utils.ts');
 const { store, STATE_FILE_PATH, resolveStatePath, vaultStateRelative, assertStatePayload, normalizeLoadedState } = await import('../mcp-server/store.ts');
 const { normalizeDayName } = await import('../src/utils/time.ts');
 assert.equal(STATE_FILE_PATH, statePath, 'store must use the temp state file');
@@ -88,7 +89,8 @@ res = await call('add_habit', { name: 'Run', duration: '30m', linkedRoutineGoalI
 let h = r1().habits.find((x: any) => x.name === 'Run');
 assert.deepEqual([h.routineGoalId, h.routineGoalIds, h.lifeGoalIds, h.moneyGoalIds], ['rg1', ['rg1'], ['lg1'], []]);
 assert.equal(disk().routines[0].habits.find((x: any) => x.name === 'Run').moneyGoalIds, undefined, 'empty links are not written to the file (the loader restores [])');
-assert.equal(h.color, '#ff0000', 'colour inherited from the linked routine goal');
+assert.equal(h.color, '', 'Auto (his pick 2026-12-07): no copied colour, it follows the goal');
+assert.equal(getGoalColor(h, r1().routineGoals, [])[0], '#ff0000', 'shown in the linked goal colour');
 assert.equal(h.duration, 30);
 await call('add_habit', { name: 'Walk', lifeGoalIds: ['lg1'], routineGoalIds: ['rg1'] });
 h = r1().habits.find((x: any) => x.name === 'Walk');
@@ -370,6 +372,37 @@ ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, add_journal_entry'
     assert.deepEqual(removed[0]!.blocks.map((b: any) => [b.name, b.startTime, !!b.isBundle]), [['Pushups', 300, false], ['Read Quran', 310, false]]);
     ok('10 habit days → templates; habitOnTemplate agrees; bad weekday refused; units kept; bundle edit/delete keeps templates true');
 }
+
+// Memos with --vault are the vault notes the plugin's Memo tab shows (his rule 2026-12-07), never JSON memos
+{
+    const v = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-mvault-'));
+    fs.mkdirSync(path.join(v, 'notes'));
+    fs.writeFileSync(path.join(v, 'notes', 'Duas.md'), '---\ntitle: x\nwhatchadoin-memo:\n  - life\n---\nNight duas');
+    fs.writeFileSync(path.join(v, 'notes', 'Plain.md'), '# not a memo');
+    const argv = process.argv;
+    process.argv = [...argv, '--vault', v];
+    try {
+        const jsonBefore = JSON.stringify(disk().plans);
+        let res = await call('read_memos');
+        assert.deepEqual(res.memos.map((m: any) => [m.id, m.content, m.isLife]), [['notes/Duas.md', 'Night duas', true]], 'lists vault memos (body only), skips plain notes');
+        res = await call('create_memo', { name: 'Q2: plan', content: 'body', isLife: false });
+        const created = fs.readFileSync(path.join(v, 'whatchadoin_memo', 'Q2 plan.md'), 'utf8');
+        assert.equal(created, `---\nwhatchadoin-memo: [${JSON.stringify(r1().name)}]\n---\nbody`, 'new memo note in the memo folder, scoped to the active routine');
+        assert.equal((await call('create_memo', { name: 'q2: PLAN' })).deduped, undefined, 'a life memo is a different place');
+        assert.equal((await call('create_memo', { name: 'Q2 plan', isLife: false })).deduped, true, 'same name, same place: one memo');
+        await call('create_memo', { name: 'Retry me', clientId: 'abc', isLife: true });
+        assert.equal((await call('create_memo', { name: 'Retry me', clientId: 'abc', isLife: true })).deduped, true, 'a retry with the same clientId adds no second note (vault ids are paths)');
+        assert.equal(fs.existsSync(path.join(v, 'whatchadoin_memo', 'Retry me 2.md')), false);
+        await call('edit_memo', { name: 'Duas', content: 'Morning duas', newName: 'Adhkar' });
+        assert.equal(fs.readFileSync(path.join(v, 'notes', 'Adhkar.md'), 'utf8'), '---\ntitle: x\nwhatchadoin-memo:\n  - life\n---\nMorning duas', 'edit keeps the frontmatter byte for byte; rename moves the file');
+        res = await call('delete_memo', { name: 'Adhkar' });
+        assert.equal(res.unlinkedOnly, true);
+        assert.equal(fs.readFileSync(path.join(v, 'notes', 'Adhkar.md'), 'utf8'), '---\ntitle: x\n---\nMorning duas', 'delete only unlinks: the note and its other keys stay');
+        await assert.rejects(call('edit_memo', { memoId: 'notes/Plain.md', content: 'x' }), /not found/, 'a plain note is never changed');
+        assert.equal(JSON.stringify(disk().plans), jsonBefore, 'no JSON memo written');
+    } finally { process.argv = argv; fs.rmSync(v, { recursive: true, force: true }); }
+}
+ok('14 memos with --vault: read, create, dedupe, edit, rename, unlink on vault notes; plain notes untouched');
 
 // 9. Goal ↔ note links and the vault data path (one source of truth for both)
 {

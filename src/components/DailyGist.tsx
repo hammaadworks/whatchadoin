@@ -4,7 +4,9 @@ import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
 import {getTargetForDate, loadCounters, recordCounterDelta} from '../utils/counterStore';
 import {todayYmd} from '../utils/localDate';
-import {getResolvedPlatformSlots, loadDispatchData, toggleSlotCompletion} from '../utils/dispatchStore';
+import {toggleSlotCompletion} from '../utils/dispatchStore';
+import {dispatchDataOf, getResolvedPlatformSlots} from '../utils/dispatchModel';
+import {useAppState} from '../hooks/useAppState';
 import {buildDailyGist, clock, habitsOf, setHabitDone, tickJournalHabit, toggleGistHabit, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
 import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
 import type {MissedNote} from '../utils/journal';
@@ -80,24 +82,19 @@ function Fold({id, title, meta, open, children}: { id: string; title: React.Reac
 export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos}: DailyGistProps) {
     const today = todayYmd();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
-    const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
-    const [dispatch, setDispatch] = useState(loadDispatchData);
+    // follow the store: the assistant, the MCP (file) and the other panes all change counters and dispatch
+    const storedCounters = useAppState(st => st.counters);
+    const storedDispatch = useAppState(st => st.contentDispatch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadCounters reads the store; storedCounters says when it changed
+    const counters = useMemo<CounterItem[]>(() => loadCounters(), [storedCounters]);
+    const dispatch = useMemo(() => dispatchDataOf(storedDispatch), [storedDispatch]);
     const [choosingCounters, setChoosingCounters] = useState(false);
     const [openCarry, setOpenCarry] = useState<Record<string, boolean>>({});
     const [allMilestones, setAllMilestones] = useState(false);
     const [allCarried, setAllCarried] = useState(false);
 
     useEffect(() => {
-        const unsub = storageManager.subscribe(setState);
-        const onCounters = () => setCounters(loadCounters());
-        const onDispatch = () => setDispatch(loadDispatchData());
-        window.addEventListener('whatchadoin_counters_updated', onCounters);
-        window.addEventListener('whatchadoin_dispatch_updated', onDispatch);
-        return () => {
-            unsub();
-            window.removeEventListener('whatchadoin_counters_updated', onCounters);
-            window.removeEventListener('whatchadoin_dispatch_updated', onDispatch);
-        };
+        return storageManager.subscribe(setState);
     }, []);
 
     const gist = useMemo(() => buildDailyGist({
@@ -165,7 +162,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         updateRoutineWith(r => toggleGistHabit(r, today, h));
     };
     const tickLate = (habitId: string, date: string, done: boolean) => updateRoutineWith(r => setHabitDone(r, date, habitId, done, {late: true}));
-    const addToCounter = (id: string, delta: number) => setCounters(recordCounterDelta(counters, id, delta));
+    const addToCounter = (id: string, delta: number) => { recordCounterDelta(counters, id, delta); }; // saves; the screen follows the store
     const togglePin = (id: string) => {
         const next = pinned.has(id) ? [...pinned].filter(x => x !== id) : [...pinned, id];
         updateRoutineWith(() => ({gistCounterIds: next.length ? next : undefined}));
@@ -338,7 +335,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 <li key={s.id} className={`gist-row ${s.completed ? 'is-done' : ''}`}>
                                     <label className="gist-check">
                                         <input type="checkbox" className="checkbox-square" checked={s.completed}
-                                               onChange={() => setDispatch(toggleSlotCompletion(dispatch, today, s.id))}/>
+                                               onChange={() => toggleSlotCompletion(dispatch, today, s.id)}/>
                                         <span className="gist-name">{s.title}</span>
                                     </label>
                                     <span className="gist-meta">{s.platform}</span>

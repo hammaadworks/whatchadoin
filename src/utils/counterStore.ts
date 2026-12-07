@@ -1,15 +1,10 @@
 import {dispatchAppEvent} from './events';
-import type {
-    CounterItem,
-    CounterLogsMap,
-    CounterEvent,
-    TargetHistoryEntry
-} from '../types/counter';
+import type {CounterItem, CounterLogsMap, CounterEvent} from '../types/counter';
 
 import { storageManager } from '../services/storageManager';
-import { applyStepDelta, clearStepsIfReset } from './counterSteps';
 
-export const COUNTERS_STORAGE_KEY = 'whatchadoin_counters';
+import { recordCounterDelta as recordDelta, resetCounter, withTargetFromToday } from '../tools/counters';
+
 
 export * from './counterModel';
 import { getTargetForDate, rolloverCounterIfNeeded } from './counterModel';
@@ -79,40 +74,11 @@ export function updateCounterTarget(
     const updated = counters.map(item => {
         if (item.id !== counterId) return item;
 
-        if (item.cadence === 'total') {
-            return {
-                ...item,
-                targetCount: newTarget,
-                targetHistory: [],
-                backlog: 0
-            };
-        }
+        if (item.cadence === 'total' || scope !== 'all') return withTargetFromToday(item, newTarget, effectiveDate);
 
-        if (scope === 'all') {
-            const pastCount = item.pastDaysCount || 0;
-            const pastDid = item.pastTotalDid || 0;
-            const recalculatedBacklog = (pastCount * newTarget) - pastDid;
-
-            return {
-                ...item,
-                targetCount: newTarget,
-                targetHistory: [],
-                backlog: recalculatedBacklog
-            };
-        }
-
-        // 'from_today' (default)
-        const existingHistory = item.targetHistory || [];
-        const filtered = existingHistory.filter(h => h.effectiveDate !== effectiveDate);
-        const newHistory: TargetHistoryEntry[] = [
-            ...filtered,
-            { effectiveDate, targetCount: newTarget }
-        ].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
-
-        return {
-            ...item,
-            targetHistory: newHistory
-        };
+        // 'all': the new target counts for every past day too, so the backlog is recalculated
+        const backlog = (item.pastDaysCount || 0) * newTarget - (item.pastTotalDid || 0);
+        return { ...item, targetCount: newTarget, targetHistory: [], backlog };
     });
 
     saveCounters(updated);
@@ -129,40 +95,7 @@ export function recordCounterDelta(
     why?: string,
     itemIndex?: number
 ): CounterItem[] {
-    const todayStr = todayYmd();
-    const updated = counters.map(item => {
-        if (item.id !== counterId) return item;
-
-        // Rollover if needed
-        const rolled = rolloverCounterIfNeeded(item, todayStr);
-        // Umbrella counters: the tap lands on one item (any order) or fills items in turn (in order)
-        const stepped = applyStepDelta(rolled, delta, itemIndex);
-        if (stepped.steps && stepped.delta === 0) return { ...rolled, steps: stepped.steps };
-        delta = stepped.delta;
-        if (!why && stepped.itemName && rolled.stepOrder === 'any') why = stepped.itemName;
-        // Round to 4 decimal places to prevent floating-point precision artifacts (e.g. 0.1 + 0.2 = 0.30000000000000004)
-        const rawNew = (rolled.todayCount || 0) + delta;
-        const newCount = Math.max(0, Math.round(rawNew * 10000) / 10000);
-
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-        const newEvent: CounterEvent = {
-            id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            timestamp: Date.now(),
-            timeStr,
-            amount: delta,
-            why: why ? why.trim() : undefined
-        };
-
-        return {
-            ...rolled,
-            ...(stepped.steps ? { steps: stepped.steps } : {}),
-            todayCount: newCount,
-            todayEvents: [newEvent, ...(rolled.todayEvents || [])]
-        };
-    });
-
+    const updated = counters.map(item => (item.id === counterId ? recordDelta(item, delta, why, itemIndex) : item));
     saveCounters(updated);
     return updated;
 }
@@ -176,26 +109,7 @@ export function resetCounterDay(
     counters: CounterItem[],
     counterId: string
 ): CounterItem[] {
-    const todayStr = todayYmd();
-    const updated = counters.map(item => {
-        if (item.id !== counterId) return item;
-        const rolled = rolloverCounterIfNeeded(item, todayStr);
-        return clearStepsIfReset({
-            ...rolled,
-            todayCount: 0,
-            todayEvents: [
-                {
-                    id: `ev-reset-${Date.now()}`,
-                    timestamp: Date.now(),
-                    timeStr: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    amount: -(rolled.todayCount || 0),
-                    why: 'Manual reset'
-                },
-                ...(rolled.todayEvents || [])
-            ]
-        });
-    });
-
+    const updated = counters.map(item => (item.id === counterId ? resetCounter(item) : item));
     saveCounters(updated);
     return updated;
 }

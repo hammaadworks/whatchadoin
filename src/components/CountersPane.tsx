@@ -4,6 +4,7 @@ import ColorSwatchPicker from './ColorSwatchPicker';
 import {createPortal} from 'react-dom';
 import {getAppRoot} from '../hooks/useContainerWidth';
 import React, { useState, useEffect, useMemo } from 'react';
+import { useAppState } from '../hooks/useAppState';
 import {
     Plus,
     Minus,
@@ -143,26 +144,14 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     const [openCounterId, setOpenCounterId] = useState<string | null>(null);
     const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
 
-    // Listen to updates from other windows/components
-    useEffect(() => {
-        const handleCountersUpdate = () => setCounters(loadCounters());
-        const handleStorage = (e: StorageEvent) => {
-            if (e.key === 'whatchadoin_counters' && e.newValue) {
-                setCounters(loadCounters());
-            }
-        };
-        const handleFabAdd = () => {
-            handleOpenAddCounter();
-        };
+    // follows the store: this tab, the assistant, the MCP (file) and the Gist all change counters
+    const storedCounters = useAppState(st => st.counters);
+    useEffect(() => setCounters(loadCounters()), [storedCounters]);
 
-        window.addEventListener('whatchadoin_counters_updated', handleCountersUpdate);
-        window.addEventListener('storage', handleStorage);
+    useEffect(() => {
+        const handleFabAdd = () => handleOpenAddCounter();
         window.addEventListener('fab:add-counter', handleFabAdd);
-        return () => {
-            window.removeEventListener('whatchadoin_counters_updated', handleCountersUpdate);
-            window.removeEventListener('storage', handleStorage);
-            window.removeEventListener('fab:add-counter', handleFabAdd);
-        };
+        return () => window.removeEventListener('fab:add-counter', handleFabAdd);
     }, []);
 
     // Midnight rollover timer: checks every 30 seconds so at 12:00 AM counts reset and backlog updates seamlessly

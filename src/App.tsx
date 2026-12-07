@@ -5,6 +5,7 @@ import {askConfirm, confirmThen} from './components/askConfirm';
 import {isPublicItem} from './utils/publicItems';
 import {habitsOf, setHabitDone} from './utils/dailyGist';
 import Toast from './components/Toast';
+import SharedToolRegistry from './features/ai/SharedToolRegistry';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
 import {getContainerWidth} from './hooks/useContainerWidth';
 import * as React from 'react';
@@ -19,7 +20,6 @@ import MobileTabBar from './components/MobileTabBar';
 import QuotesWidget from './components/QuotesWidget';
 import PaneSkeleton from './components/PaneSkeleton';
 import Header from './components/Header';
-import {sanitizeAllStorage} from './utils';
 import {getVaultMemos, requestMemoOpen} from './services/vaultMemos';
 import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
 import type {CalendarSubTab} from './types/ui';
@@ -265,10 +265,6 @@ export default function App() {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    useEffect(() => {
-        sanitizeAllStorage();
-    }, []);
-
     // Plugin mode: "Back to Memo" on a memo note brings the user here, on that memo.
     useEffect(() => {
         const vault = getVaultMemos();
@@ -448,19 +444,10 @@ export default function App() {
     }, []);
 
     const {executeTool} = useWebMCPIntegration({
-        setLifeGoals,
-        setMoneyGoals,
-        setRoutines,
-        setActiveRoutineId,
-        updateActiveRoutine,
-        activeRoutine,
-        routines,
         setActiveCenterTab,
         setActiveLeftTab,
         setMobileTab,
-        setIsLeftPaneExpanded,
-        lifeGoals,
-        moneyGoals
+        setIsLeftPaneExpanded
     });
 
     const stateRef = useRef({
@@ -936,6 +923,7 @@ export default function App() {
             </main>
 
             <Toast/>
+            <SharedToolRegistry/>
 
             {/* Mobile Tab Bar */}
             <MobileTabBar

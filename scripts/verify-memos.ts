@@ -44,4 +44,19 @@ assert.equal(safeNoteName('   '), 'Untitled memo');
 assert.deepEqual(parseWikiLink('Duas#Night|night duas'), { target: 'Duas', label: 'night duas' });
 assert.deepEqual(parseWikiLink('wiki/goals/Adhkar'), { target: 'wiki/goals/Adhkar', label: 'wiki/goals/Adhkar' });
 
+// Reading the memo key from raw frontmatter (the MCP reads vault notes from disk, without Obsidian's cache)
+{
+    const { memoScopesOf, withoutMemoKey, memoFrontmatter } = await import('../src/services/memoScope.ts');
+    assert.deepEqual(memoScopesOf('---\nwhatchadoin-memo: [life, "Trains"]\ntags: x\n---\n'), ['life', 'Trains'], 'inline list (as the app writes it)');
+    assert.deepEqual(memoScopesOf('---\ntitle: a\nwhatchadoin-memo:\n  - life\n  - "100DREAM"\nother: 1\n---\n'), ['life', '100DREAM'], 'block list (as Obsidian writes it)');
+    assert.deepEqual(memoScopesOf('---\nwhatchadoin-memo:\n---\n'), [], 'an empty key is still a memo');
+    assert.deepEqual(memoScopesOf("---\nwhatchadoin-memo: 'Trains'\n---\n"), ['Trains'], 'a single quoted value');
+    assert.equal(memoScopesOf('---\ntags: [a]\n---\n'), null, 'no key: not a memo');
+    assert.equal(memoScopesOf(''), null);
+    assert.equal(withoutMemoKey('---\ntitle: a\nwhatchadoin-memo:\n  - life\nother: 1\n---\n'), '---\ntitle: a\nother: 1\n---\n', 'unlink keeps the other keys');
+    assert.equal(withoutMemoKey('---\nwhatchadoin-memo: [life]\n---\n'), '', 'nothing left: no frontmatter');
+    assert.equal(memoFrontmatter(['life', 'A "b"']), '---\nwhatchadoin-memo: ["life", "A \\"b\\""]\n---\n', 'what a new memo starts with');
+    assert.deepEqual(memoScopesOf(memoFrontmatter(['life', 'A "b"'])), ['life', 'A "b"'], 'round trip');
+}
+
 console.log('verify-memos: all memo rule checks passed');

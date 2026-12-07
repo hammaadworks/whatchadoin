@@ -19,12 +19,9 @@ import { sanitizeRoutine } from '../utils';
 import { loadState } from '../utils/loadState';
 import { fillState, storedState } from '../utils/templateBlocks';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
-import { toast } from '../utils/toast';
+import {toast} from '../utils/toast';
 
 type StateListener = (state: WhatchadoinState) => void;
-
-/** A legacy key's JSON when it is a list, else undefined: the bridge never stores a non-list where a list belongs. */
-const listOf = (json: string): any[] | undefined => { const v = JSON.parse(json); return Array.isArray(v) ? v : undefined; };
 
 /**
  * Optional file host injected by a shell (e.g. the Obsidian plugin) as window.__WHATCHADOIN_HOST__.
@@ -88,7 +85,6 @@ class StorageManager {
         if (typeof localStorage === 'undefined') {
             this.state = createDefaultState();
             this.isInitialized = true;
-        this.installLegacyKeyBridge();
             return this.state;
         }
 
@@ -107,7 +103,6 @@ class StorageManager {
         }
 
         this.isInitialized = true;
-        this.installLegacyKeyBridge();
         try {
             const b = localStorage.getItem(BASE_REVISION_KEY);
             this.baseRevision = b !== null && !Number.isNaN(Number(b)) ? Number(b) : null;
@@ -348,139 +343,11 @@ class StorageManager {
     }
 
     /**
-     * The old per-field keys the bridge maps onto the state (exactly what getLegacyKeyValue/setLegacyKeyValue serve).
-     * An explicit list (2026-12-07 audit): the old rule "every whatchadoin_* key is legacy" swallowed real settings
-     * such as the theme, and the migration then deleted keys it did not understand.
+     * The old per-field keys a very old install kept (read once by migrateLegacyStorage, then removed). An explicit list
+     * (2026-12-07 audit): the old rule "every whatchadoin_* key is legacy" swallowed real settings such as the theme.
      */
     private isLegacyDataKey(key: string): boolean {
         return LEGACY_DATA_KEYS.has(key) || key.startsWith('whatchadoin_plans_');
-    }
-
-    private installLegacyKeyBridge(): void {
-        if (typeof localStorage === 'undefined' || (window as any).__whatchadoin_bridge_installed) return;
-        (window as any).__whatchadoin_bridge_installed = true;
-
-        const originalGetItem = localStorage.getItem.bind(localStorage);
-        const originalSetItem = localStorage.setItem.bind(localStorage);
-        const originalRemoveItem = localStorage.removeItem.bind(localStorage);
-
-        localStorage.getItem = (key: string): string | null => {
-            if (this.isLegacyDataKey(key)) {
-                return this.getLegacyKeyValue(key);
-            }
-            return originalGetItem(key);
-        };
-
-        localStorage.setItem = (key: string, value: string): void => {
-            if (this.isLegacyDataKey(key)) {
-                this.setLegacyKeyValue(key, value);
-                return;
-            }
-            originalSetItem(key, value);
-        };
-
-        localStorage.removeItem = (key: string): void => {
-            if (this.isLegacyDataKey(key)) {
-                this.removeLegacyKeyValue(key);
-                return;
-            }
-            originalRemoveItem(key);
-        };
-    }
-
-    private getLegacyKeyValue(key: string): string | null {
-        const state = this.getState();
-        if (key === 'whatchadoin_routines') return JSON.stringify(state.routines);
-        if (key === 'whatchadoin_active_routine_id') return state.activeRoutineId;
-        if (key === 'whatchadoin_life_goals') return JSON.stringify(state.goals.life);
-        if (key === 'whatchadoin_money_goals') return JSON.stringify(state.goals.money);
-        if (key === 'whatchadoin_quick_tasks') return JSON.stringify(state.tasks.quick);
-        if (key === 'whatchadoin_counters') return JSON.stringify(state.counters);
-        if (key === 'whatchadoin_milestones') return JSON.stringify(state.milestones);
-        if (key === 'whatchadoin_coins_entries') return JSON.stringify(state.coins.entries);
-        if (key === 'whatchadoin_coins_targets') return JSON.stringify(state.coins.targets);
-        if (key === 'whatchadoin_quotes') return JSON.stringify(state.quotes);
-        if (key === 'whatchadoin_currency') return state.settings.currency;
-        if (key === 'whatchadoin_ai_config') return JSON.stringify(state.settings.aiConfig);
-        if (key === 'whatchadoin_content_dispatch') return JSON.stringify(state.contentDispatch);
-        if (key === 'whatchadoin_life_plans') return JSON.stringify(state.plans.lifePlans);
-        if (key === 'whatchadoin_life_plans_folders') return JSON.stringify(state.plans.lifeFolders);
-        if (key.startsWith('whatchadoin_plans_folders_')) {
-            const rId = key.replace('whatchadoin_plans_folders_', '');
-            return JSON.stringify(state.plans.foldersByRoutine[rId] || []);
-        }
-        if (key.startsWith('whatchadoin_plans_')) {
-            const rId = key.replace('whatchadoin_plans_', '');
-            return JSON.stringify(state.plans.byRoutine[rId] || []);
-        }
-        return null;
-    }
-
-    private setLegacyKeyValue(key: string, value: string): void {
-        try {
-            if (key === 'whatchadoin_routines') {
-                const v = listOf(value);
-                if (v) this.updateRoutines(v); // never wipe routines with a non-list
-            } else if (key === 'whatchadoin_active_routine_id') {
-                this.setActiveRoutineId(value);
-            } else if (key === 'whatchadoin_life_goals') {
-                { const v = listOf(value); if (v) this.updateLifeGoals(v); }
-            } else if (key === 'whatchadoin_money_goals') {
-                { const v = listOf(value); if (v) this.updateMoneyGoals(v); }
-            } else if (key === 'whatchadoin_quick_tasks') {
-                { const v = listOf(value); if (v) this.updateQuickTasks(v); }
-            } else if (key === 'whatchadoin_counters') {
-                { const v = listOf(value); if (v) this.updateCounters(v); }
-            } else if (key === 'whatchadoin_milestones') {
-                this.updateMilestones(JSON.parse(value));
-            } else if (key === 'whatchadoin_coins_entries') {
-                { const v = listOf(value); if (v) this.updateCoinsEntries(v); }
-            } else if (key === 'whatchadoin_coins_targets') {
-                this.updateCoinsTargets(JSON.parse(value));
-            } else if (key === 'whatchadoin_quotes') {
-                { const v = listOf(value); if (v) this.updateQuotes(v); }
-            } else if (key === 'whatchadoin_currency') {
-                this.updateSettings({ currency: value });
-            } else if (key === 'whatchadoin_ai_config') {
-                this.updateSettings({ aiConfig: JSON.parse(value) });
-            } else if (key === 'whatchadoin_content_dispatch') {
-                this.updateContentDispatch(JSON.parse(value));
-            } else if (key === 'whatchadoin_life_plans') {
-                { const v = listOf(value); if (v) this.updateLifeMemos(v); }
-            } else if (key === 'whatchadoin_life_plans_folders') {
-                this.updateState(prev => ({
-                    ...prev,
-                    plans: { ...prev.plans, lifeFolders: listOf(value) ?? prev.plans.lifeFolders }
-                }));
-            } else if (key.startsWith('whatchadoin_plans_folders_')) {
-                const rId = key.replace('whatchadoin_plans_folders_', '');
-                this.updateState(prev => ({
-                    ...prev,
-                    plans: {
-                        ...prev.plans,
-                        foldersByRoutine: { ...prev.plans.foldersByRoutine, [rId]: listOf(value) ?? prev.plans.foldersByRoutine[rId] ?? [] }
-                    }
-                }));
-            } else if (key.startsWith('whatchadoin_plans_')) {
-                const rId = key.replace('whatchadoin_plans_', '');
-                const v = listOf(value);
-                if (v) this.updateMemos(rId, v);
-            }
-        } catch (e) {
-            console.error(`[StorageManager] Failed to apply legacy setItem for "${key}":`, e);
-        }
-    }
-
-    private removeLegacyKeyValue(key: string): void {
-        if (key === 'whatchadoin_life_goals') this.updateLifeGoals([]);
-        else if (key === 'whatchadoin_money_goals') this.updateMoneyGoals([]);
-        else if (key === 'whatchadoin_quick_tasks') this.updateQuickTasks([]);
-        else if (key === 'whatchadoin_counters') this.updateCounters([]);
-        else if (key === 'whatchadoin_milestones') this.updateMilestones({});
-        else if (key === 'whatchadoin_coins_entries') this.updateCoinsEntries([]);
-        else if (key === 'whatchadoin_coins_targets') this.updateCoinsTargets({});
-        else if (key === 'whatchadoin_quotes') this.updateQuotes([]);
-        else if (key === 'whatchadoin_content_dispatch') this.updateContentDispatch(null);
     }
 
     // Reactive Store Pattern

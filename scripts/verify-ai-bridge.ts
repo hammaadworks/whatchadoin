@@ -152,17 +152,27 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     const defs = AI_TOOL_DEFINITIONS.map((t: any) => t.function.name);
     const regs = [...web.matchAll(/useWebMCP\(\{\s*name: '([a-z_]+)',\s*description: ([^\n]+)\n\s*inputSchema: ([^\n]+)/g)];
     const regNames = regs.map(m => m[1]);
-    assert.deepEqual(defs.filter((n: string) => !regNames.includes(n)), [], 'every shared tool is a browser tool');
+    const { sharedTools: s0 } = await import('../src/tools/index.ts');
+    const { memoTools } = await import('../src/tools/memos.ts');
+    const { journalTools: j0 } = await import('../src/tools/journal.ts');
+    const shared0 = { ...s0, ...memoTools, ...j0 };
+    const registry = fs.readFileSync(new URL('../src/features/ai/SharedToolRegistry.tsx', import.meta.url), 'utf8');
+    const app = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+    assert.ok(registry.includes('APP_TOOL_NAMES.map(') && app.includes('<SharedToolRegistry/>'), 'the app registers every shared tool by one loop');
+    assert.deepEqual(regNames.filter(n => n in shared0), [], 'a shared tool is never registered by hand too');
+    assert.deepEqual(defs.filter((n: string) => !regNames.includes(n) && !(n in shared0)), [], 'every tool is a browser tool');
     assert.deepEqual(regNames.filter(n => !defs.includes(n)), [], 'no browser-only tool names');
     // tools written once in src/tools/* are registered by a loop over the module (Phase 4 pattern)
     const { sharedTools } = await import('../src/tools/index.ts');
     assert.ok(mcp.includes('Object.entries(sharedTools)'), 'MCP registers every shared tool (src/tools/index.ts)');
-    assert.ok(web.includes('if (isSharedTool(tool)) return applyTool(tool, args);'), 'the in-app assistant runs every shared tool');
-    const shared = Object.keys(sharedTools);
+    assert.ok(web.includes('if (isAppTool(name)) return executeAppTool(name, args);'), 'the in-app assistant runs every shared tool');
+    const { journalTools } = await import('../src/tools/journal.ts');
+    assert.ok(mcp.includes('Object.entries(memoTools)') && mcp.includes('Object.entries(journalTools)'), 'MCP registers the shared memo and journal tools');
+    const shared = [...Object.keys(sharedTools), ...Object.keys(memoTools), ...Object.keys(journalTools)];
     assert.ok(shared.includes('set_life_area'), 'life area tools are shared');
     assert.deepEqual(shared.filter(n => !defs.includes(n)), [], 'every shared tool is in the contract (AI can call it)');
     assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`) && !shared.includes(n)), [], 'every shared tool has an MCP handler');
-    assert.deepEqual(regs.filter(m => !m[2]!.includes(`getToolDescription('${m[1]}')`) || !m[3]!.includes(`getToolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');
+    assert.deepEqual(regs.filter(m => !m[2]!.includes(`oolDescription('${m[1]}')`) || !m[3]!.includes(`oolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');
     ok(`tool contract: ${defs.length} tools identical across MCP, browser (WebMCP) and the in-app assistant`);
 }
 

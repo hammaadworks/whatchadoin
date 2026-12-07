@@ -1,150 +1,18 @@
 import {dispatchAppEvent} from './events';
-import type {
-    ContentDispatchStorage,
-    CreatorPersona,
-    PlatformConfig,
-    ActiveSlot,
-    DailyMetrics,
-    CompactDayRecord,
-    BaseSlotTemplate
-} from '../types/dispatch';
+import type {ContentDispatchStorage, CreatorPersona, PlatformConfig, CompactDayRecord} from '../types/dispatch';
 
 import { storageManager } from '../services/storageManager';
+import { DEFAULT_PERSONAS, dispatchDataOf, pruneOldDays, withAdHocSlot, withSlotToggled } from './dispatchModel';
+export * from './dispatchModel';
 import { addDays, todayYmd } from './localDate';
 
-export const CONTENT_DISPATCH_STORAGE_KEY = 'whatchadoin_content_dispatch';
 
 export function getMinAllowedDateStr(referenceDateStr = todayYmd()): string {
     return addDays(referenceDateStr, -14);
 }
 
-export const DEFAULT_PERSONAS: CreatorPersona[] = [
-    {
-        id: 'persona_rawx',
-        handle: 'hammaadrawx',
-        name: 'Hammaad Rawx',
-        chromeProfile: 'Profile 1',
-        color: '#E1306C',
-        platforms: [
-            {
-                id: 'plat_rawx_ig',
-                platform: 'instagram',
-                label: 'Instagram Reels',
-                composeUrl: 'https://www.instagram.com/',
-                color: '#E1306C',
-                weeklySchedule: {}
-            },
-            {
-                id: 'plat_rawx_fb',
-                platform: 'facebook',
-                label: 'Facebook Page',
-                composeUrl: 'https://www.facebook.com/',
-                color: '#1877F2',
-                weeklySchedule: {}
-            }
-        ]
-    },
-    {
-        id: 'persona_works',
-        handle: 'hammaadworks',
-        name: 'Hammaad Works',
-        chromeProfile: 'Profile 2',
-        color: '#FF0000',
-        platforms: [
-            {
-                id: 'plat_works_yt',
-                platform: 'youtube',
-                label: 'YouTube Shorts',
-                composeUrl: 'https://studio.youtube.com/',
-                color: '#FF0000',
-                weeklySchedule: {}
-            },
-            {
-                id: 'plat_works_x',
-                platform: 'x',
-                label: 'X (Twitter)',
-                composeUrl: 'https://x.com/compose/post',
-                color: '#FFFFFF',
-                weeklySchedule: {}
-            },
-            {
-                id: 'plat_works_li',
-                platform: 'linkedin',
-                label: 'LinkedIn',
-                composeUrl: 'https://www.linkedin.com/feed/',
-                color: '#0A66C2',
-                weeklySchedule: {}
-            }
-        ]
-    },
-    {
-        id: 'persona_ihsanity',
-        handle: 'ihsanity',
-        name: 'ihsanity',
-        chromeProfile: 'Profile 3',
-        color: '#00F5D4',
-        platforms: [
-            {
-                id: 'plat_ih_threads',
-                platform: 'threads',
-                label: 'Threads',
-                composeUrl: 'https://www.threads.net/',
-                color: '#EDE7D9',
-                weeklySchedule: {}
-            },
-            {
-                id: 'plat_ih_x',
-                platform: 'x',
-                label: 'X (ihsanity)',
-                composeUrl: 'https://x.com/compose/post',
-                color: '#FFFFFF',
-                weeklySchedule: {}
-            }
-        ]
-    }
-];
-
-export function pruneOldDays(data: ContentDispatchStorage, referenceDateStr = todayYmd()): ContentDispatchStorage {
-    // Strictly rolling 14-day window: keep today + past 14 days and any future days
-    const cutoffDateStr = addDays(referenceDateStr, -14);
-    const updatedDays: Record<string, CompactDayRecord> = {};
-
-    for (const [dateStr, dayRecord] of Object.entries(data.days || {})) {
-        if (dateStr >= cutoffDateStr) {
-            const hasCompleted = (dayRecord.completedSlotIds || []).length > 0;
-            const hasAdHoc = (dayRecord.adHocSlots || []).length > 0;
-            if (hasCompleted || hasAdHoc) {
-                updatedDays[dateStr] = dayRecord;
-            }
-        }
-    }
-
-    return {
-        ...data,
-        days: updatedDays
-    };
-}
-
 export function loadDispatchData(): ContentDispatchStorage {
-    try {
-        const stored = storageManager.getContentDispatch();
-        if (!stored) {
-            return {
-                personas: DEFAULT_PERSONAS,
-                days: {}
-            };
-        }
-        const parsed = (typeof stored === 'string' ? JSON.parse(stored) : stored) as ContentDispatchStorage;
-        if (!Array.isArray(parsed.personas)) {
-            parsed.personas = [];
-        }
-        if (!parsed.days) {
-            parsed.days = {};
-        }
-        return parsed;
-    } catch {
-        return { personas: DEFAULT_PERSONAS, days: {} };
-    }
+    return dispatchDataOf(storageManager.getContentDispatch());
 }
 
 export function saveDispatchData(data: ContentDispatchStorage): void {
@@ -159,66 +27,12 @@ export function saveDispatchData(data: ContentDispatchStorage): void {
     }
 }
 
-/**
- * Returns all active slots for a given platform on dateStr.
- * Combines template slots for that day of week with ad-hoc slots,
- * and sets completed status according to completedSlotIds.
- */
-export function getResolvedPlatformSlots(
-    data: ContentDispatchStorage,
-    dateStr: string,
-    platform: PlatformConfig
-): ActiveSlot[] {
-    const dayRecord = data.days?.[dateStr] || { completedSlotIds: [], adHocSlots: [] };
-    const completedSet = new Set(dayRecord.completedSlotIds || []);
-
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const dayOfWeek = new Date(y, m - 1, d).getDay();
-    const templateSlots: BaseSlotTemplate[] = platform.weeklySchedule?.[dayOfWeek] || (platform.weeklySchedule as any)?.[String(dayOfWeek)] || [];
-
-    const resolvedTemplateSlots: ActiveSlot[] = templateSlots.map(t => ({
-        id: t.id,
-        title: t.title,
-        notes: t.defaultNotes,
-        completed: completedSet.has(t.id),
-        isAdHoc: false
-    }));
-
-    // Filter ad-hoc slots belonging to this platform
-    const platformAdHocSlots: ActiveSlot[] = (dayRecord.adHocSlots || [])
-        .filter(slot => slot.id.startsWith(`${platform.id}_`))
-        .map(slot => ({
-            ...slot,
-            completed: completedSet.has(slot.id),
-            isAdHoc: true
-        }));
-
-    return [...resolvedTemplateSlots, ...platformAdHocSlots];
-}
-
 export function toggleSlotCompletion(
     data: ContentDispatchStorage,
     dateStr: string,
     slotId: string
 ): ContentDispatchStorage {
-    const dayRecord = data.days?.[dateStr] || { completedSlotIds: [], adHocSlots: [] };
-    const completedSet = new Set(dayRecord.completedSlotIds || []);
-
-    if (completedSet.has(slotId)) {
-        completedSet.delete(slotId);
-    } else {
-        completedSet.add(slotId);
-    }
-
-    const updatedDays = {
-        ...data.days,
-        [dateStr]: {
-            ...dayRecord,
-            completedSlotIds: Array.from(completedSet)
-        }
-    };
-
-    const updated = { ...data, days: updatedDays };
+    const updated = withSlotToggled(data, dateStr, slotId);
     saveDispatchData(updated);
     return updated;
 }
@@ -230,24 +44,7 @@ export function addAdHocSlot(
     title: string
 ): ContentDispatchStorage {
     if (!title.trim()) return data;
-
-    const dayRecord = data.days?.[dateStr] || { completedSlotIds: [], adHocSlots: [] };
-    const newSlot: ActiveSlot = {
-        id: `${platformId}_adhoc_${Date.now()}`,
-        title: title.trim(),
-        completed: false,
-        isAdHoc: true
-    };
-
-    const updatedDays = {
-        ...data.days,
-        [dateStr]: {
-            ...dayRecord,
-            adHocSlots: [...(dayRecord.adHocSlots || []), newSlot]
-        }
-    };
-
-    const updated = { ...data, days: updatedDays };
+    const updated = withAdHocSlot(data, dateStr, { id: `${platformId}_adhoc_${Date.now()}`, title: title.trim(), completed: false, isAdHoc: true });
     saveDispatchData(updated);
     return updated;
 }
@@ -277,34 +74,6 @@ export function deleteSlot(
     const updated = { ...data, days: updatedDays };
     saveDispatchData(updated);
     return updated;
-}
-
-export function calculateDailyMetrics(
-    data: ContentDispatchStorage,
-    dateStr: string,
-    personaFilterId?: string
-): DailyMetrics {
-    let completed = 0;
-    let total = 0;
-
-    const personas = data.personas || [];
-    const activePersonas = personaFilterId && personaFilterId !== 'all'
-        ? personas.filter(p => p.id === personaFilterId)
-        : personas;
-
-    for (const persona of activePersonas) {
-        for (const platform of persona.platforms || []) {
-            const slots = getResolvedPlatformSlots(data, dateStr, platform);
-            total += slots.length;
-            completed += slots.filter(s => s.completed).length;
-        }
-    }
-
-    const remaining = Math.max(0, total - completed);
-    const percentage = total > 0 ? Math.round((completed / total) * 100) : 100;
-    const isAllComplete = total > 0 && completed >= total;
-
-    return { completed, total, remaining, percentage, isAllComplete };
 }
 
 export function mergeDispatchData(

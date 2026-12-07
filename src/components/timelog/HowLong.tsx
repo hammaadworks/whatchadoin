@@ -4,7 +4,7 @@ import {Ellipsis, X} from 'lucide-react';
 import {storageManager} from '../../services/storageManager';
 import {runTool} from '../../services/sharedTools';
 import {plannedMinutes} from '../../tools/timelog';
-import {howLongChoices, rangeEndingAt} from '../../utils/timeLog';
+import {howLongChoices, rangeEndingAt, type TimeEntry} from '../../utils/timeLog';
 import {formatDuration, formatTime12h} from '../../utils';
 import {toast} from '../../utils/toast';
 
@@ -35,7 +35,8 @@ export function HowLongRow({habitId, from}: {habitId: string; from: string}) {
         if (!(minutes > 0 && minutes < 24 * 60)) return;
         const out = runTool('add_timelog', {...rangeEndingAt(new Date(), minutes), habitId});
         setOffer(null);
-        if (out?.entry) toast(`Logged ${formatDuration(minutes)} for ${current!.name} (${formatTime12h(out.entry.start)}–${formatTime12h(out.entry.end)}).`);
+        const entry = out?.entry as TimeEntry | undefined;
+        if (entry) toast(`Logged ${formatDuration(minutes)} for ${current!.name} (${formatTime12h(entry.start)}–${formatTime12h(entry.end)}).`);
     };
 
     return (

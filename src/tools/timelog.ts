@@ -3,16 +3,14 @@
  * and the in-app assistant/WebMCP both call these, so they cannot drift. Errors are thrown with a plain message.
  */
 import type { RunningTimer, WhatchadoinState } from '../types/schema.ts';
+import type { ToolCtx, ToolOut } from './common.ts';
+export type { ToolCtx, ToolOut, ToolResult } from './common.ts';
 import { habitsOf, setHabitDone } from '../utils/dailyGist.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { addDays, todayYmd } from '../utils/localDate.ts';
 import { parseDuration } from '../utils.ts';
 import { addTimeEntry, deleteTimeEntry, editTimeEntry, rangeEndingAt, summarizeTime, type TimeEntry, type TimeEntryInput, type TimeResult } from '../utils/timeLog.ts';
 
-export interface ToolCtx { today?: string; newId?: () => string; now?: Date }
-/** What every shared tool answers: a plain message plus the fields of that tool (entry, totals, timer, area...). */
-export interface ToolResult { success?: boolean; message?: string; warnings?: string[]; entry?: TimeEntry; [field: string]: unknown }
-export interface ToolOut { state?: WhatchadoinState; result: ToolResult }
 export type TimeToolName = 'read_timelogs' | 'add_timelog' | 'edit_timelog' | 'start_timer' | 'stop_timer' | 'delete_timelog';
 
 const activeOf = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>) => s.routines.find((r) => r.id === s.activeRoutineId) ?? s.routines[0];

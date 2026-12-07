@@ -226,12 +226,8 @@ if (base) {
     storageManager.updateQuickTasks(p => [...p, task('after-fix')]); // a new edit (new revision) tries again
     await settle();
     assert(JSON.stringify(disk().tasks.quick).includes('after-fix'), 'next edit is written');
-    // the old-key bridge never stores a non-list where a list belongs
-    const before = storageManager.getState().goals.life;
-    (storageManager as any).setLegacyKeyValue('whatchadoin_life_goals', '{"not":"a list"}');
-    assert.deepEqual(storageManager.getState().goals.life, before, 'non-list ignored');
 }
-ok('refused save: one message, no retry loop for that revision; the next edit saves; legacy keys need lists');
+ok('refused save: one message, no retry loop for that revision; the next edit saves');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nAll ${passedCount()} data-safety checks passed.`);

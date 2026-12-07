@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useAppState } from '../../hooks/useAppState';
 import {
     Send,
     ExternalLink,
@@ -63,10 +64,9 @@ export default function DispatchPane() {
         setDispatchData(loadDispatchData());
     }, []);
 
-    useEffect(() => {
-        window.addEventListener('whatchadoin_dispatch_updated', reloadData);
-        return () => window.removeEventListener('whatchadoin_dispatch_updated', reloadData);
-    }, [reloadData]);
+    // follows the store: the tab, the assistant and the MCP (file) all change it
+    const rawDispatch = useAppState(st => st.contentDispatch);
+    useEffect(reloadData, [rawDispatch, reloadData]);
 
     // 14-day limit calculation
     const today = todayYmd();

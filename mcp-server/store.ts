@@ -111,7 +111,7 @@ export function assertStatePayload(s: unknown): asserts s is WhatchadoinState {
 }
 
 /** Atomic write: temp file in the same folder, then rename. */
-function writeAtomic(filePath: string, data: string): void {
+export function writeAtomic(filePath: string, data: string): void {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const tempPath = `${filePath}.${process.pid}.tmp`;
