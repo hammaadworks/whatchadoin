@@ -69,5 +69,55 @@ for (const [name, load] of Object.entries(loaders)) {
 }
 ok('old flat files load into the canonical sections');
 
+// One loader: every path is loadState, so they cannot drift apart again.
+const { loadState } = await import('../src/utils/loadState.ts');
+{
+    // Fields a loader does not know yet survive inside settings (Phase 3 adds settings without touching 3 copies).
+    const withNew: any = structuredClone(full); withNew.settings.askHowLong = false;
+    for (const [name, load] of Object.entries(loaders)) assert.equal(load(withNew).settings.askHowLong, false, `${name}: unknown setting kept`);
+    // A flat backup keeps its goals and tasks (the app loader used to drop them).
+    const flat = loadState({ routines: [{ id: 'r', name: 'Old' }], lifeGoals: [{ id: 'g', name: 'G' }], moneyGoals: [{ id: 'm', name: 'M' }], quickTasks: [{ id: 't', name: 'T' }], coinsEntries: [{ id: 'e' }], currency: 'INR', allPlans: { r: [{ id: 'n' }] } });
+    assert.equal(flat.goals.life[0].id, 'g'); assert.equal(flat.goals.money[0].id, 'm'); assert.equal(flat.tasks.quick[0].id, 't');
+    assert.equal(flat.coins.entries[0].id, 'e'); assert.equal(flat.settings.currency, 'INR'); assert.equal(flat.plans.byRoutine.r[0].id, 'n');
+    // An activeRoutineId that names no routine falls back to the first one (Gist used to keep a dangling id).
+    assert.equal(loadState({ ...full, activeRoutineId: 'gone' }).activeRoutineId, full.routines[0].id);
+    // An old export of whatchadoin_* string values loads; one unreadable key does not lose the others.
+    const dict = loadState({ whatchadoin_routines: JSON.stringify([{ id: 'r9', name: 'Dict' }]), whatchadoin_active_routine_id: 'r9', whatchadoin_life_goals: '{broken', whatchadoin_quick_tasks: JSON.stringify([{ id: 't9' }]), whatchadoin_currency: 'EUR', whatchadoin_plans_r9: JSON.stringify([{ id: 'p9' }]) });
+    assert.equal(dict.activeRoutineId, 'r9'); assert.equal(dict.tasks.quick[0].id, 't9'); assert.equal(dict.settings.currency, 'EUR'); assert.equal(dict.plans.byRoutine.r9[0].id, 'p9');
+    // Junk loads as a default state every writer accepts.
+    for (const junk of [null, 'x', [], {}]) assert.equal(stateProblem(loadState(junk)), null, `junk ${JSON.stringify(junk)}`);
+}
+{
+    // Milestone migration: a file without milestonesPublic gets it from the old rule (tagged to a public goal/habit),
+    // so nothing visible changes; later loads keep the saved flags and drop ones whose milestone is gone.
+    const old: any = structuredClone(full); delete old.milestonesPublic; // a file from before the switch
+    old.goals.life = [{ id: 'g1', name: 'Read Quran', isPublic: true }, { id: 'g3', name: 'Secret' }];
+    old.milestones = { '2026-12-20': '**@Read-Quran** - **Khatm**\n\n**@Secret** - **x**\n\n**Plain**' };
+    const migrated = loadState(old);
+    assert.deepEqual(migrated.milestonesPublic, { '2026-12-20': ['read-quran|khatm'] });
+    const kept = loadState({ ...old, milestonesPublic: { '2026-12-20': ['|plain', 'secret|x', 'gone|y'], '2026-12-21': ['z|z'] } });
+    assert.deepEqual(kept.milestonesPublic, { '2026-12-20': ['|plain', 'secret|x'] }, 'saved flags win; orphans dropped');
+    assert.deepEqual(loadState({ ...old, milestonesPublic: {} }).milestonesPublic, {}, 'an empty saved map is not re-derived');
+    // a public habit of ANOTHER routine never made a milestone public (real case: "InMasjid" in an old routine)
+    const other: any = structuredClone(old); other.goals.life = [];
+    other.routines.push({ id: 'r-old', name: 'Old', habits: [{ id: 'hx', name: 'Read', isPublic: true }] });
+    other.milestones = { '2026-12-20': '**@Read** - **Private plan**' };
+    assert.deepEqual(loadState(other).milestonesPublic, {}, 'inactive routine does not leak');
+}
+ok('loadState: milestone Public flags migrate once from the old tag rule, then persist');
+{
+    // Timelog: per-routine logs move to the shared list once; a log an older build writes later is added, not lost.
+    const old: any = structuredClone(full); delete old.timeLogs;
+    old.routines[0].timeLogs = { '2026-10-13': [{ id: 'tl-1', startTime: '07:00', endTime: '23:00', desc: 'Overslept' }] };
+    const moved = loadState(old);
+    assert.deepEqual(moved.timeLogs.map((e: any) => e.id), ['tl-1']);
+    assert.equal('timeLogs' in moved.routines[0]!, false, 'removed from the routine');
+    const later = loadState({ ...structuredClone(moved), routines: [{ ...moved.routines[0], timeLogs: { '2026-12-01': [{ id: 'tl-2', startTime: '09:00', endTime: '10:00' }] } }] });
+    assert.deepEqual(later.timeLogs.map((e: any) => e.id), ['tl-1', 'tl-2']);
+    for (const [name, load] of Object.entries(loaders)) assert.deepEqual(load(moved).timeLogs, moved.timeLogs, `${name}: timeLogs kept`);
+}
+ok('loadState: time logs move from routines to one shared list, nothing dropped');
+ok('loadState: unknown settings kept, flat and whatchadoin_* backups load, dangling active routine fixed, junk → default');
+
 console.log(`\nverify-sync-and-schema: ${passedCount()} checks passed`);
 process.exit(0);

@@ -30,6 +30,8 @@ import { datesBetween, todayYmd } from '../utils/localDate';
 import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
+import { timelogTools } from '../tools/timelog';
+import { startsPublic } from '../utils/publicItems';
 import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
 import { createMemo as createMemoTool, deleteMemo as deleteMemoTool, editMemo as editMemoTool, readMemos as readMemosTool } from '../services/memoTools';
 import { buildDailyGist, carriesOver, dropDayKey, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
@@ -473,7 +475,7 @@ export function useWebMCPIntegration({
             routineGoalIds: inputs.linkedRoutineGoalId ? [inputs.linkedRoutineGoalId] : [],
             lifeGoalIds: inputs.linkedLifeGoalId ? [inputs.linkedLifeGoalId] : [],
             moneyGoalIds: inputs.linkedMoneyGoalId ? [inputs.linkedMoneyGoalId] : [],
-            isPublic: Boolean(inputs.isPublic)
+            isPublic: startsPublic('habit', inputs.isPublic)
         };
 
         const currentHabits = activeRoutine?.habits || [];
@@ -1051,7 +1053,7 @@ export function useWebMCPIntegration({
             id: crypto.randomUUID(),
             name: taskName,
             completed: false,
-            isPublic: Boolean(inputs.isPublic),
+            isPublic: startsPublic('task', inputs.isPublic),
             createdAt: new Date().toISOString()
         };
         const updated = [newTask, ...tasks];
@@ -2125,107 +2127,42 @@ export function useWebMCPIntegration({
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
-    // 43. Read Timelogs
-    const handleReadTimelogs = useCallback(async (inputs: any) => {
-        const dateStr = inputs?.date || todayYmd();
-        const logs = (activeRoutine?.timeLogs && activeRoutine.timeLogs[dateStr]) || [];
-        return {
-            date: dateStr,
-            totalLogs: logs.length,
-            timeLogs: logs
-        };
-    }, [activeRoutine?.timeLogs]);
+    // 43-45. Timelog: the shared tools (src/tools/timelog.ts), same code as the MCP server.
+    const runTimelogTool = useCallback(async (name: string, inputs: any) => {
+        const out = timelogTools[name]!(storageManager.getState(), inputs || {});
+        if (out.state) storageManager.updateState(() => out.state!);
+        return out.result;
+    }, []);
 
     useWebMCP({
         name: 'read_timelogs',
         description: getToolDescription('read_timelogs'),
         inputSchema: getToolSchema('read_timelogs'),
-        execute: handleReadTimelogs,
+        execute: (inputs: any) => runTimelogTool('read_timelogs', inputs),
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
-
-    // 44. Add Timelog
-    const handleAddTimelog = useCallback(async (inputs: any) => {
-        if (!inputs.startTime || !inputs.endTime) {
-            throw new Error("Invalid parameters: startTime and endTime are required.");
-        }
-        const dateStr = inputs.date || todayYmd();
-        const currentLogs = { ...(activeRoutine?.timeLogs || {}) };
-        const dayLogs = [...(currentLogs[dateStr] || [])];
-
-        const startMin = parseTimeStringToMinutes(inputs.startTime);
-        const endMin = parseTimeStringToMinutes(inputs.endTime);
-        const durMin = endMin >= startMin ? endMin - startMin : (1440 - startMin + endMin);
-
-        let tagName: string | undefined = undefined;
-        let tagType: string | undefined = undefined;
-        let color: string | undefined = undefined;
-
-        if (inputs.tagGoalId) {
-            const allGoals = getAllWalletGoals(lifeGoals, activeRoutine?.routineGoals, moneyGoals);
-            const query = inputs.tagGoalId.toLowerCase().trim();
-            const matchedGoal = allGoals.find(g => String(g.id) === String(inputs.tagGoalId) || g.name.toLowerCase().includes(query));
-            if (matchedGoal) {
-                tagName = matchedGoal.name;
-                tagType = matchedGoal.category;
-                color = (matchedGoal as any).color;
-            }
-        }
-
-        const newLog = {
-            id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            startTime: inputs.startTime,
-            endTime: inputs.endTime,
-            duration: durMin,
-            desc: inputs.desc || '',
-            tagGoalId: inputs.tagGoalId || '',
-            tagName,
-            tagType,
-            color
-        };
-
-        dayLogs.push(newLog);
-        currentLogs[dateStr] = dayLogs;
-        updateActiveRoutine({ timeLogs: currentLogs });
-
-        return {
-            success: true,
-            log: newLog,
-            message: `Logged time for ${dateStr}: ${inputs.startTime} - ${inputs.endTime} (${durMin} min).`
-        };
-    }, [activeRoutine, updateActiveRoutine, lifeGoals, moneyGoals]);
 
     useWebMCP({
         name: 'add_timelog',
         description: getToolDescription('add_timelog'),
         inputSchema: getToolSchema('add_timelog'),
-        execute: handleAddTimelog,
+        execute: (inputs: any) => runTimelogTool('add_timelog', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
-    // 45. Delete Timelog
-    const handleDeleteTimelog = useCallback(async (inputs: any) => {
-        const dateStr = inputs.date || todayYmd();
-        const currentLogs = { ...(activeRoutine?.timeLogs || {}) };
-        const dayLogs = [...(currentLogs[dateStr] || [])];
-
-        const targetIndex = dayLogs.findIndex((l: any) => l.id === inputs.logId || (inputs.startTime && l.startTime === inputs.startTime));
-        if (targetIndex === -1) {
-            throw new Error(`Timelog not found for ${dateStr}.`);
-        }
-
-        dayLogs.splice(targetIndex, 1);
-        currentLogs[dateStr] = dayLogs;
-        updateActiveRoutine({ timeLogs: currentLogs });
-
-        return { success: true, message: `Timelog deleted for ${dateStr}.` };
-    }, [activeRoutine, updateActiveRoutine]);
+    useWebMCP({
+        name: 'edit_timelog',
+        description: getToolDescription('edit_timelog'),
+        inputSchema: getToolSchema('edit_timelog'),
+        execute: (inputs: any) => runTimelogTool('edit_timelog', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
+    });
 
     useWebMCP({
         name: 'delete_timelog',
         description: getToolDescription('delete_timelog'),
         inputSchema: getToolSchema('delete_timelog'),
-        execute: handleDeleteTimelog,
+        execute: (inputs: any) => runTimelogTool('delete_timelog', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
@@ -2489,7 +2426,6 @@ export function useWebMCPIntegration({
             const routineCopy = { ...updatedRoutines[routineIdx] };
             const dailyLogs = { ...(routineCopy.dailyLogs || {}) };
             const habitProgress = { ...(routineCopy.habitProgress || {}) };
-            const timeLogs = { ...(routineCopy.timeLogs || {}) };
 
             const startStr = routineCopy.start || todayStr;
             const dates = datesBetween(startStr, todayStr);
@@ -2529,18 +2465,6 @@ export function useWebMCPIntegration({
                         [h.id]: { current: newCurrent, target: habitTargetMin, unit: 'minutes', updatedAt: new Date().toISOString() }
                     };
 
-                    const dayTimeLogs = [...(timeLogs[d] || [])];
-                    dayTimeLogs.push({
-                        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                        startTime: '12:00 PM',
-                        endTime: '12:00 PM',
-                        duration: allocating,
-                        desc: `Auto-filled via WebMCP (${allocating} min)`,
-                        tagGoalId: h.id,
-                        tagName: h.name,
-                        color: h.color
-                    });
-                    timeLogs[d] = dayTimeLogs;
 
                     filledSummary.push({ routine: routineCopy.name, habit: h.name, date: d, minutesFilled: allocating, completed: isNowComplete });
                 }
@@ -2548,7 +2472,6 @@ export function useWebMCPIntegration({
 
             routineCopy.dailyLogs = dailyLogs;
             routineCopy.habitProgress = habitProgress;
-            routineCopy.timeLogs = timeLogs;
             updatedRoutines[routineIdx] = routineCopy;
         }
 
@@ -2612,24 +2535,11 @@ export function useWebMCPIntegration({
         };
         currentProg[dateStr] = dayProg;
 
-        const currentTimeLogs = { ...(activeRoutine?.timeLogs || {}) };
-        const dayTimeLogs = [...(currentTimeLogs[dateStr] || [])];
-        dayTimeLogs.push({
-            id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            startTime: formatMinutesToTime(Math.max(0, 720 - progressAmount)),
-            endTime: '12:00 PM',
-            duration: progressAmount,
-            desc: `Logged ${progressAmount} ${unit}`,
-            tagGoalId: habit.id,
-            tagName: habit.name,
-            color: habit.color
-        });
-        currentTimeLogs[dateStr] = dayTimeLogs;
+        // habitProgress holds these minutes; a time entry is only ever written on purpose (add_timelog)
 
         updateActiveRoutine({
             dailyLogs: currentLogs,
             habitProgress: currentProg,
-            timeLogs: currentTimeLogs,
             ...(isComplete ? {} : { lateDone: dropDayKey(activeRoutine?.lateDone, dateStr, habit.id) })
         });
 
@@ -2894,12 +2804,12 @@ export function useWebMCPIntegration({
             case 'remove_milestone':
                 return await handleDeleteMilestone(args);
             case 'read_timelogs':
-                return await handleReadTimelogs(args);
             case 'add_timelog':
-            case 'log_time':
-                return await handleAddTimelog(args);
+            case 'edit_timelog':
             case 'delete_timelog':
-                return await handleDeleteTimelog(args);
+                return await runTimelogTool(tool, args);
+            case 'log_time':
+                return await runTimelogTool('add_timelog', args);
             case 'read_habit_bundles':
                 return await handleReadHabitBundles();
             case 'toggle_habit_bundle':
@@ -2977,9 +2887,7 @@ export function useWebMCPIntegration({
         handleReadMilestones,
         handleSetMilestone,
         handleDeleteMilestone,
-        handleReadTimelogs,
-        handleAddTimelog,
-        handleDeleteTimelog,
+        runTimelogTool,
         handleReadHabitBundles,
         handleToggleHabitBundle,
         handleReadDispatch,
@@ -3044,9 +2952,7 @@ export function useWebMCPIntegration({
         handleReadMilestones,
         handleSetMilestone,
         handleDeleteMilestone,
-        handleReadTimelogs,
-        handleAddTimelog,
-        handleDeleteTimelog,
+        runTimelogTool,
         handleReadHabitBundles,
         handleToggleHabitBundle,
         handleReadDispatch,

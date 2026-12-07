@@ -1,6 +1,7 @@
 import ColorSwatchPicker from './ColorSwatchPicker';
 import React from 'react';
-import {Copy, Globe, Star, Target, Wallet} from 'lucide-react';
+import {Copy, Star, Target, Wallet} from 'lucide-react';
+import {PublicSwitch} from './PublicSwitch';
 import type {GoalCategory} from '../utils/goalTransfer';
 import {useCurrency} from '../hooks/useCurrency';
 import CurrencyAmountInput from './CurrencyAmountInput';
@@ -161,36 +162,7 @@ export default function GoalForm({
                     <ColorSwatchPicker value={formData.color || ''} onChange={color => { setColorError(''); setFormData({...formData, color}); }}/>
                 </div>
 
-                <div style={{display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', cursor: 'pointer'}}
-                     onClick={() => setFormData({...formData, isPublic: !formData.isPublic})}>
-                    <span style={{
-                        fontSize: '13px',
-                        color: !formData.isPublic ? 'var(--text-strong)' : 'var(--text-secondary)',
-                        fontWeight: !formData.isPublic ? 600 : 400,
-                        opacity: 1
-                    }}>Private</span>
-                    <label className="ios-switch" onClick={(e) => e.stopPropagation()}>
-                        <input
-                            type="checkbox"
-                            id="goal-public"
-                            aria-label="Visible to others (public)"
-                            checked={!!formData.isPublic}
-                            onChange={(e) => setFormData({...formData, isPublic: e.target.checked})}
-                        />
-                        <span className="ios-slider"></span>
-                    </label>
-                    <span style={{
-                        fontSize: '13px',
-                        color: formData.isPublic ? 'var(--success)' : 'var(--text-secondary)',
-                        fontWeight: formData.isPublic ? 600 : 400,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        opacity: formData.isPublic ? 1 : 0.6
-                    }}>
-                    <Globe size={13}/> Public (Visible to others)
-                </span>
-                </div>
+                <PublicSwitch checked={!!formData.isPublic} onChange={isPublic => setFormData({...formData, isPublic})} what="goal"/>
             </div>
 
             <div className="modal-form-actions" style={{flexWrap: 'wrap'}}>

@@ -67,25 +67,35 @@ ok('one weekday parser for app and MCP');
     ok('journal note path: one folder rule and one file name for plugin and MCP');
 }
 
-// ---------- Public Mode (~45 inline checks disagreed on case and on tagged milestones) ----------
+// ---------- Public Mode: one boolean, no "[public]" text search (his decision 2026-12-07) ----------
 {
-    const { isPublicItem, visibleIn, hasPublicTag, isMilestoneBlockPublic } = await import('../src/utils/publicItems.ts');
+    const { isPublicItem, visibleIn, milestoneIdentity, isMilestonePublic, setMilestonePublic } = await import('../src/utils/publicItems.ts');
     assert.equal(isPublicItem({ isPublic: true, name: 'x' }), true);
-    assert.equal(isPublicItem({ name: 'Run [public]' }), true);
-    assert.equal(isPublicItem({ name: 'Run [Public]' }), true, 'any case');
-    assert.equal(isPublicItem({ isPublic: false, name: 'Run [public]' }), true, 'the tag counts even with the switch off (BundleModal used to disagree)');
-    assert.equal(isPublicItem({ name: 'Run' }), false);
+    assert.equal(isPublicItem({ name: 'Run [public]' }), false, 'text in a name never makes an item public');
+    assert.equal(isPublicItem({ isPublic: false }), false);
     assert.equal(isPublicItem(undefined), false);
-    assert.equal(hasPublicTag(42), false);
-    const items = [{ name: 'a' }, { name: 'b [public]' }];
+    const items = [{ name: 'a' }, { name: 'b', isPublic: true }];
     assert.deepEqual(items.filter(visibleIn(false)), items, 'Public Mode off: everything');
     assert.deepEqual(items.filter(visibleIn(true)), [items[1]], 'Public Mode on: public only');
-    const goals = [{ name: 'Read Quran', isPublic: true }, { name: 'Secret' }];
-    assert.equal(isMilestoneBlockPublic('**@Read-Quran** - **Khatm**', goals), true, 'tagged to a public goal');
-    assert.equal(isMilestoneBlockPublic('**@Secret** - **x**', goals), false);
-    assert.equal(isMilestoneBlockPublic('**Launch** [PUBLIC]', []), true);
-    assert.equal(isMilestoneBlockPublic('**Launch**', goals), false);
-    ok('one Public Mode rule for items, lists and milestones (the calendar now agrees with the Milestones tab)');
+    ok('items: public only by their isPublic switch');
+
+    // A milestone's flag survives the done mark, a new note and a move; it is keyed by tag + name, not by text.
+    const block = '**@Read-Quran** - **Khatm**';
+    assert.equal(milestoneIdentity(block), milestoneIdentity('**@read-quran** - **[x] Khatm**  \nwith a note'));
+    assert.notEqual(milestoneIdentity(block), milestoneIdentity('**Khatm**'), 'tag is part of it');
+    let map = setMilestonePublic({}, [], { dates: ['2026-12-20', '2026-12-27'], block }, true);
+    assert.equal(isMilestonePublic(map, '2026-12-20', '**@Read-Quran** - **[x] Khatm**'), true, 'done mark keeps it');
+    assert.equal(isMilestonePublic(map, '2026-12-21', block), false, 'per date');
+    assert.equal(isMilestonePublic(undefined, '2026-12-20', block), false, 'new milestones are private');
+    // edit: renamed and moved, still public
+    map = setMilestonePublic(map, [['2026-12-20', block]], { dates: ['2026-12-22'], block: '**@Read-Quran** - **Khatm 2**' }, true);
+    assert.equal(isMilestonePublic(map, '2026-12-20', block), false);
+    assert.equal(isMilestonePublic(map, '2026-12-22', '**@Read-Quran** - **Khatm 2**'), true);
+    // switched off, then deleted: no empty dates left behind
+    map = setMilestonePublic(map, [['2026-12-22', '**@Read-Quran** - **Khatm 2**']], { dates: ['2026-12-22'], block: '**@Read-Quran** - **Khatm 2**' }, false);
+    map = setMilestonePublic(map, [['2026-12-27', block]], null, false);
+    assert.deepEqual(map, {});
+    ok('milestones: own Public flag per date, keyed by tag + name, survives done/note/rename/move, cleans up');
 }
 
 // ---------- Clear completed + Undo while the list changes (review follow-up 3) ----------

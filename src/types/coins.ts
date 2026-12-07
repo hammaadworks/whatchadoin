@@ -7,6 +7,8 @@ export interface CoinsEntry {
     notes?: string;
     date?: string; // YYYY-MM
     createdAt?: number;
+    /** Public Mode switch; private (absent) by default. */
+    isPublic?: boolean;
     [key: string]: unknown;
 }
 

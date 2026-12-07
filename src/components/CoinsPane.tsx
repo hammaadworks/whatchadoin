@@ -1,5 +1,5 @@
 import {dispatchAppEvent} from '../utils/events';
-import {hasPublicTag} from '../utils/publicItems';
+import {isPublicItem} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import React, {useEffect, useMemo, useState} from "react";
 import { storageManager } from "../services/storageManager";
@@ -397,13 +397,11 @@ export default function CoinsPane({
     const handleFillMissingRange = (r: { startYear: number; startMonth: number }) => setSheetKey(monthKey(r.startYear, r.startMonth));
     const startEdit = (en: CoinsEntry) => setSheetKey(monthKey(en.year, en.month));
 
-    // Public / Private Visibility
-    const isCoinPublic = (e: CoinsEntry) => hasPublicTag(e.notes) || hasPublicTag(e.source);
     const visibleEntries = useMemo(() => {
         // A malformed row (no year/month) is skipped, never allowed to crash the tab.
         const valid = coinsEntries.filter(isValidEntry);
         if (!isPublicView || isRevealed) return valid;
-        return valid.filter(isCoinPublic);
+        return valid.filter(isPublicItem);
     }, [coinsEntries, isPublicView, isRevealed]);
 
     // Dynamic Timeline: smoothly extends up to max entry year/month (so Oct 2026 or future months are never cut off!)

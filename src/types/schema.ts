@@ -1,4 +1,3 @@
-import { ymdLocal } from '../utils/localDate';
 import type { Routine, QuickTask, MediaType, HabitExperience } from './routine';
 export type { Routine, QuickTask, MediaType, HabitExperience };
 import type { CounterItem } from './counter';
@@ -6,6 +5,7 @@ export type { CounterItem };
 import type { CoinsEntry } from './coins';
 export type { CoinsEntry };
 import type { LifeGoal, MoneyGoal } from './goals';
+import type { TimeEntry } from '../utils/timeLog.ts';
 export type { LifeGoal, MoneyGoal };
 
 export const SCHEMA_VERSION = 1;
@@ -62,6 +62,7 @@ export interface NoteItem {
     updatedAt?: number | string;
     color?: string;
     pinned?: boolean;
+    isPublic?: boolean;
 }
 
 export interface FolderItem {
@@ -70,6 +71,7 @@ export interface FolderItem {
     color?: string;
     isLife?: boolean;
     createdAt?: number | string;
+    isPublic?: boolean;
 }
 
 export interface QuoteItem {
@@ -136,56 +138,15 @@ export interface WhatchadoinState {
     milestones: Record<string, string>;
     /** Daily Gist: milestone key (date#hash of the block text, utils/dailyGist milestoneKey) -> ISO time marked done. */
     milestonesDone?: Record<string, string>;
+    /** Public Mode switch of each milestone: date -> identities (utils/publicItems milestoneIdentity). */
+    milestonesPublic: Record<string, string[]>;
     coins: CoinsState;
     quotes: QuoteItem[];
     settings: SettingsState;
     contentDispatch: any | null;
+    /** Time entries, shared across routines (utils/timeLog.ts); minutes are derived from start/end. */
+    timeLogs: TimeEntry[];
 }
 
-export const createDefaultState = (): WhatchadoinState => ({
-    version: SCHEMA_VERSION,
-    updatedAt: new Date().toISOString(),
-    revision: 1,
-    activeRoutineId: 'routine-1',
-    routines: [{
-        id: 'routine-1',
-        name: 'Routine 1',
-        desc: 'Default Routine',
-        start: ymdLocal(new Date()),
-        end: '',
-        routineGoals: [],
-        habits: [],
-        templates: [{ id: 't1', name: 'Default Template', blocks: [] }],
-        activeTemplateId: 't1',
-        dayMapping: { Sunday: 't1', Monday: 't1', Tuesday: 't1', Wednesday: 't1', Thursday: 't1', Friday: 't1', Saturday: 't1' },
-        timeLogs: {},
-        dailyLogs: {},
-        habitProgress: {},
-        habitBundles: []
-    }],
-    plans: {
-        byRoutine: {},
-        foldersByRoutine: {},
-        lifePlans: [],
-        lifeFolders: []
-    },
-    goals: {
-        life: [],
-        money: []
-    },
-    tasks: {
-        quick: []
-    },
-    counters: [],
-    milestones: {},
-    coins: {
-        entries: [],
-        targets: {}
-    },
-    quotes: [],
-    settings: {
-        currency: 'USD',
-        aiConfig: {}
-    },
-    contentDispatch: null
-});
+// The default state lives with the one loader (plain-node safe; this file's enums are not).
+export { createDefaultState } from '../utils/loadState.ts';

@@ -329,22 +329,6 @@ export default function HabitList({
             ...(isComplete ? {} : {lateDone: dropDayKey(activeRoutine?.lateDone, effectiveDate, goal.id)})
         };
 
-        if (activeRoutine?.timeLogs) {
-            const currentTimeLogs = { ...(activeRoutine.timeLogs || {}) };
-            const dayTimeLogs = [...(currentTimeLogs[effectiveDate] || [])];
-            dayTimeLogs.push({
-                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                startTime: '12:00 PM',
-                endTime: '12:00 PM',
-                duration: stepMinutes,
-                desc: `Manual step (${stepMinutes > 0 ? `+${stepMinutes}` : stepMinutes}m)`,
-                tagGoalId: goal.id,
-                tagName: goal.name,
-                color: goal.color
-            });
-            currentTimeLogs[effectiveDate] = dayTimeLogs;
-            updates.timeLogs = currentTimeLogs;
-        }
 
         updateActiveRoutine(updates);
 

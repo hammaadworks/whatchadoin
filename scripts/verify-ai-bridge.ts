@@ -154,7 +154,11 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     const regNames = regs.map(m => m[1]);
     assert.deepEqual(defs.filter((n: string) => !regNames.includes(n)), [], 'every shared tool is a browser tool');
     assert.deepEqual(regNames.filter(n => !defs.includes(n)), [], 'no browser-only tool names');
-    assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`)), [], 'every shared tool has an MCP handler');
+    // tools written once in src/tools/* are registered by a loop over the module (Phase 4 pattern)
+    const { timelogTools } = await import('../src/tools/timelog.ts');
+    assert.ok(mcp.includes('Object.entries(timelogTools)'), 'MCP registers the shared timelog tools');
+    const shared = Object.keys(timelogTools);
+    assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`) && !shared.includes(n)), [], 'every shared tool has an MCP handler');
     assert.deepEqual(regs.filter(m => !m[2]!.includes(`getToolDescription('${m[1]}')`) || !m[3]!.includes(`getToolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');
     ok(`tool contract: ${defs.length} tools identical across MCP, browser (WebMCP) and the in-app assistant`);
 }

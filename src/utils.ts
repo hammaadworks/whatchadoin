@@ -2,7 +2,6 @@ import {isPublicItem} from './utils/publicItems.ts';
 import type { CSSProperties } from 'react';
 import type {Habit, HabitBundle, QuickTask, Routine, RoutineGoal, Template, TemplateBlock, TemplateSubBlock} from './types/routine';
 import type {LifeGoal, MoneyGoal, WalletGoal} from './types/goals';
-import type {MemosState} from './types/schema';
 
 export function parseDuration(val: string | number | null | undefined): number {
     if (val === undefined || val === null || val === '') return 0;
@@ -87,24 +86,6 @@ export function sanitizeEntities<T = Record<string, unknown>>(items: unknown[]):
     return items.map((item) => sanitizeEntity<T>(item));
 }
 
-/**
- * The state's memos. Saved under the key 'plans' for now; 'memos' is read too, so the later key rename
- * (tasks/open/2026-12-02_memo-state-key-rename.md) cannot break a build that already has this reader.
- */
-export function memosOf(raw: any): any {
-    return raw?.plans ?? raw?.memos;
-}
-
-export function normalizeMemos(raw: any): MemosState {
-    const m = memosOf(raw) || {};
-    return {
-        byRoutine: m.byRoutine || {},
-        foldersByRoutine: m.foldersByRoutine || {},
-        lifePlans: Array.isArray(m.lifePlans) ? m.lifePlans : Array.isArray(m.lifeMemos) ? m.lifeMemos : [],
-        lifeFolders: Array.isArray(m.lifeFolders) ? m.lifeFolders : []
-    };
-}
-
 export function sanitizeRoutine(routine: unknown): Routine {
     if (!routine || typeof routine !== 'object') return routine as Routine;
     const clean = {...(routine as Routine)};
@@ -165,11 +146,6 @@ export function sanitizeRoutine(routine: unknown): Routine {
                 isPublic: item.isPublic ?? undefined
             })) : []
         }));
-    }
-    if (clean.timeLogs && typeof clean.timeLogs === 'object') {
-        clean.timeLogs = {...clean.timeLogs};
-    } else if (!clean.timeLogs) {
-        clean.timeLogs = {};
     }
     return clean;
 }

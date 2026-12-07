@@ -1,7 +1,7 @@
 import SearchSortBar from './SearchSortBar';
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
-import {hasPublicTag} from '../utils/publicItems';
+import {PublicSwitch} from './PublicSwitch';
 import {getContainerWidth, useContainerNarrow} from '../hooks/useContainerWidth';
 import {createPortal} from 'react-dom';
 import {getAppRoot} from '../hooks/useContainerWidth';
@@ -31,6 +31,7 @@ import {
     Network,
     PanelLeftClose,
     PanelLeftOpen,
+    Globe,
     Trash2,
     Unlink,
     X
@@ -59,6 +60,7 @@ interface FolderType {
     parentId: string | null;
     isExpanded: boolean;
     isLife: boolean;
+    isPublic?: boolean;
 }
 
 interface MemoPaneProps {
@@ -506,7 +508,7 @@ export default function MemoPane({
         for (const j of jobs) {
             const name = j.n.name || j.n.title || 'Untitled memo';
             const content = j.n.content || '';
-            const isPublic = hasPublicTag(name) || hasPublicTag(content);
+            const isPublic = !!j.n.isPublic;
             try {
                 const path = await vault.create({name, scopes: [j.scope, ...(isPublic ? ['public'] : [])], body: content, subfolder: folderPath(j.folders, j.n.folderId) || undefined});
                 if ((await vault.read(path)) === content) moved.add(j.n.id);
@@ -552,16 +554,15 @@ export default function MemoPane({
             const folder = folders.find(f => f.id === folderId);
             if (folder) isLife = folder.isLife;
         }
-        const defaultName = isLife
-            ? (isPublicView ? 'Untitled Life Memo [public]' : 'Untitled Life Memo')
-            : (isPublicView ? 'Untitled Routine Memo [public]' : 'Untitled Routine Memo');
         const newNote: Note = {
             id: Date.now().toString(),
-            name: defaultName,
+            name: isLife ? 'Untitled Life Memo' : 'Untitled Routine Memo',
             content: '',
             folderId,
             createdAt: new Date().toISOString(),
-            isLife
+            isLife,
+            // made while in Public Mode: public, so it does not vanish (vault memos get the 'public' scope the same way)
+            ...(isPublicView ? {isPublic: true} : {})
         };
         setNotes(prev => [...prev, newNote]);
         setActiveNoteId(newNote.id);
@@ -596,8 +597,8 @@ export default function MemoPane({
         return () => window.removeEventListener('fab:add-memo', handleFabAddMemo);
     }, [createNote, isMobile, memoCategoryFilter]);
 
-    // Vault memos are public only through frontmatter (D38); JSON memos keep the [public] text rule.
-    const isMemoPublic = (n: Note) => vault ? !!n.isPublic : hasPublicTag(n.name) || hasPublicTag(n.content);
+    // One switch: JSON memos store isPublic; vault memos read it from the 'public' scope in their frontmatter (D38).
+    const isMemoPublic = (n: Note) => !!n.isPublic;
     const visibleNotes = isPublicView ? notes.filter(isMemoPublic) : notes;
     const activeNote = activeNoteId
         ? (visibleNotes.find(n => n.id === activeNoteId) || (openedNote?.id === activeNoteId ? openedNote : null))
@@ -625,9 +626,9 @@ export default function MemoPane({
 
     const createFolder = (parentId: string | null = null, isLife = false) => {
         if (parentId) isLife = folders.find(f => f.id === parentId)?.isLife || false;
-        const defaultFolderName = isPublicView ? 'New Folder [public]' : 'New Folder';
         const newFolder: FolderType = {
-            id: 'folder_' + Date.now().toString(), name: defaultFolderName, parentId, isExpanded: true, isLife
+            id: 'folder_' + Date.now().toString(), name: 'New Folder', parentId, isExpanded: true, isLife,
+            ...(isPublicView ? {isPublic: true} : {})
         };
         setFolders([...folders, newFolder]);
     };
@@ -1550,7 +1551,7 @@ export default function MemoPane({
 
     const isFolderVisible = (f: FolderType): boolean => {
         if (!isPublicView) return true;
-        if (hasPublicTag(f.name)) return true;
+        if (f.isPublic) return true;
         const hasNote = visibleNotes.some(n => n.folderId === f.id);
         if (hasNote) return true;
         const subFolders = folders.filter(sf => sf.parentId === f.id);
@@ -1620,6 +1621,10 @@ export default function MemoPane({
                                         title="New Memo here"><FilePlus size={14}/></button>
                                 <button className="icon-btn" onClick={() => createFolder(f.id)} style={{padding: '6px'}}
                                         title="New Subfolder"><FolderPlus size={14}/></button>
+                                <button className="icon-btn" onClick={() => updateFolder(f.id, {isPublic: !f.isPublic})} style={{padding: '6px'}}
+                                        aria-pressed={!!f.isPublic} aria-label={f.isPublic ? 'Folder is public: make private' : 'Folder is private: make public'}
+                                        title={f.isPublic ? 'Public: shown in Public Mode' : 'Private: hidden in Public Mode'}>
+                                    <Globe size={14} color={f.isPublic ? 'var(--success)' : 'var(--text-secondary)'}/></button>
                                 <button className="icon-btn" onClick={() => deleteFolder(f.id)} style={{padding: '6px'}}
                                         title="Delete Folder"><Trash2 size={14} color="var(--danger)"/></button>
                             </div>
@@ -2141,7 +2146,7 @@ export default function MemoPane({
                                 <div>
                                     {vault
                                         ? (isPublicView ? 'Add public to a note\'s whatchadoin-memo list to show it here.' : 'Use + Life Memo, + Routine Memo or Link a note. Any note becomes a memo once its frontmatter has whatchadoin-memo.')
-                                        : (isPublicView ? 'Mark a memo name with [public] to display it here.' : 'Use + Life Memo or + Routine Memo above to create your first note.')}
+                                        : (isPublicView ? 'Turn on Public in a memo to show it here.' : 'Use + Life Memo or + Routine Memo above to create your first note.')}
                                 </div>
                             </div>)}
                         {searchQuery && filteredNotes.length === 0 && (<div style={{
@@ -2304,12 +2309,13 @@ export default function MemoPane({
                                         </div>
                                     )}
 
-                                    {/* Note Metadata Header: Scope Switcher + Timestamp */}
+                                    {/* Note Metadata Header: Scope Switcher + Public + Timestamp (wraps on phones) */}
                                     <div style={{
                                         display: 'flex',
+                                        flexWrap: 'wrap',
                                         alignItems: 'center',
                                         justifyContent: 'space-between',
-                                        gap: '12px',
+                                        gap: '8px 12px',
                                         marginBottom: '10px'
                                     }}>
                                         <button
@@ -2339,7 +2345,8 @@ export default function MemoPane({
                                                 color: activeNote.isLife ? 'var(--accent)' : '#93C5FD',
                                                 textTransform: 'uppercase',
                                                 letterSpacing: '0.04em',
-                                                transition: 'all 0.15s ease'
+                                                transition: 'all 0.15s ease',
+                                                whiteSpace: 'nowrap'
                                             }}
                                             title={`Currently a ${activeNote.isLife ? 'Life' : 'Routine'} Memo. Click to switch to ${activeNote.isLife ? 'Routine' : 'Life'} Memo.`}
                                         >
@@ -2348,7 +2355,17 @@ export default function MemoPane({
                                             <span style={{ fontSize: '10px', opacity: 0.65, marginLeft: '2px' }}>⇄ Switch</span>
                                         </button>
 
-                                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                        {!isPublicView && (!vault || openedNote?.id !== activeNote.id) && (
+                                            <PublicSwitch compact what="memo" checked={!!activeNote.isPublic} onChange={isPublic => {
+                                                if (vault) {
+                                                    const rest = (activeNote.scopes || []).filter(x => x !== 'public');
+                                                    void setScopesOf(activeNote.id, isPublic ? [...rest, 'public'] : rest);
+                                                    return;
+                                                }
+                                                updateActiveNote({isPublic});
+                                            }}/>
+                                        )}
+                                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
                                             {new Date(activeNote.createdAt).toLocaleDateString(undefined, {
                                                 month: 'short',
                                                 day: 'numeric',
@@ -2515,7 +2532,7 @@ export default function MemoPane({
                                 color: 'var(--text-secondary)'
                             }}>
                                 {isPublicView
-                                    ? 'No public memo selected. Memos without [public] in their title are hidden in Public Mode.'
+                                    ? 'No public memo selected. Memos with Public off are hidden in Public Mode.'
                                     : 'Select or create a memo to start writing'}
                             </div>
                         </div>)}

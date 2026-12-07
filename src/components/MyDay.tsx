@@ -1,5 +1,5 @@
 import {confirmThen} from './askConfirm';
-import {hasPublicTag, isPublicItem, visibleIn} from '../utils/publicItems';
+import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import * as React from 'react';
 import {useEffect, useRef, useState} from 'react';
@@ -835,7 +835,7 @@ export default function MyDay({
                     const duration = parseDuration(timeStr);
 
                     const linkedHabit = habits?.find((h: any) => h.id === routineGoalId);
-                    const isPublicBlock = (e.dataTransfer.getData('isPublic') === 'true') || isPublicItem(linkedHabit) || hasPublicTag(task);
+                    const isPublicBlock = (e.dataTransfer.getData('isPublic') === 'true') || isPublicItem(linkedHabit);
 
                     newBlocks.push({
                         id: Date.now().toString(),

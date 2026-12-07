@@ -3,7 +3,11 @@ import {dispatchAppEvent} from '../utils/events';
 import {EMPTY_MILESTONE, type MilestoneForm} from '../utils/milestoneHelpers';
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
-import {isMilestoneBlockPublic, isPublicItem, visibleIn} from '../utils/publicItems';
+import {isMilestonePublic, isPublicItem, setMilestonePublic, STARTS_PUBLIC, visibleIn} from '../utils/publicItems';
+import {useMilestonesPublic} from '../hooks/useMilestonesPublic';
+import {useTimeLogs} from '../hooks/useTimeLogs';
+import {PublicSwitch} from './PublicSwitch';
+import {storageManager} from '../services/storageManager';
 import {ymdLocal, todayYmd} from '../utils/localDate';
 import ColorSwatchPicker from './ColorSwatchPicker';
 import HabitDesc from './habits/HabitDesc';
@@ -174,6 +178,10 @@ export default function HabitsPane({
     const [showMilestoneModal, setShowMilestoneModal] = useState(false);
     const [editingMilestoneIdx, setEditingMilestoneIdx] = useState<any>(null);
     const [milestoneForm, setMilestoneForm] = useState<MilestoneForm>({...EMPTY_MILESTONE});
+    const milestonesPublic = useMilestonesPublic();
+    /** Milestone text and its Public switches in one write, so no reader ever sees a switch without its milestone. */
+    const commitMilestones = (next: Record<string, string>, from: Array<[string, string]>, to: {dates: string[]; block: string} | null, isPublic: boolean) =>
+        storageManager.updateState(prev => ({...prev, milestones: next, milestonesPublic: setMilestonePublic(prev.milestonesPublic, from, to, isPublic)}));
     const [isMobileExpanded, setIsMobileExpanded] = useState(false);
     const isExpanded = isMobileAccordionOpen !== undefined ? isMobileAccordionOpen : isMobileExpanded;
     const toggleExpanded = onToggleMobileAccordion || (() => setIsMobileExpanded(!isMobileExpanded));
@@ -226,7 +234,7 @@ export default function HabitsPane({
             originalName: name,
             originalTag: tag
         });
-        setMilestoneForm({...EMPTY_MILESTONE, date: dateStr, tag: tag || '', name: name || '', desc: desc || '', done, repeatDay: day});
+        setMilestoneForm({...EMPTY_MILESTONE, date: dateStr, tag: tag || '', name: name || '', desc: desc || '', done, repeatDay: day, isPublic: isMilestonePublic(milestonesPublic, dateStr, block)});
         setShowMilestoneModal(true);
     };
 
@@ -269,13 +277,14 @@ export default function HabitsPane({
                 const sourceMilestones = passedMilestones || activeRoutine?.milestones || {};
                 const newMilestones = {...sourceMilestones};
                 const blocks = (newMilestones[dateStr] || '').split('\n\n');
-                blocks.splice(idx, 1);
+                const [removed = ''] = blocks.splice(idx, 1);
                 newMilestones[dateStr] = blocks.join('\n\n');
 
                 if (!newMilestones[dateStr].trim()) {
                     delete newMilestones[dateStr];
                 }
 
+                commitMilestones(newMilestones, [[dateStr, removed]], null, false);
                 if (setMilestones) {
                     setMilestones(newMilestones);
                 }
@@ -305,6 +314,7 @@ export default function HabitsPane({
                 const normalizedTargetName = targetName.toLowerCase();
                 const sourceMilestones = passedMilestones || activeRoutine?.milestones || {};
                 const newMilestones = {...sourceMilestones};
+                const removed: Array<[string, string]> = [];
 
                 Object.keys(newMilestones).forEach(dStr => {
                     const content = newMilestones[dStr];
@@ -320,6 +330,7 @@ export default function HabitsPane({
 
                         const matchesName = cleanName === normalizedTargetName;
                         const matchesTag = !targetTag || tag === targetTag;
+                        if (matchesName && matchesTag) removed.push([dStr, block]);
                         return !(matchesName && matchesTag);
                     });
 
@@ -330,6 +341,7 @@ export default function HabitsPane({
                     }
                 });
 
+                commitMilestones(newMilestones, removed, null, false);
                 if (setMilestones) {
                     setMilestones(newMilestones);
                 }
@@ -477,6 +489,9 @@ export default function HabitsPane({
 
         const sourceMilestones = passedMilestones || activeRoutine?.milestones || {};
         const newMilestones = {...sourceMilestones};
+        // the Public switch follows the milestone: cleared where it was, set where it is now
+        const publicFrom: Array<[string, string]> = [];
+        let publicDates: string[] = isRepeating ? repeatingDates : [dateStr];
 
         if (editingMilestoneIdx) {
             const {dateStr: oldDate, idx} = editingMilestoneIdx;
@@ -484,6 +499,7 @@ export default function HabitsPane({
             const targetTag = (editingMilestoneIdx.originalTag || '').trim().toLowerCase();
 
             if (milestoneForm.applyToAllMatching && !isRepeating) {
+                publicDates = [];
                 Object.keys(newMilestones).forEach(dStr => {
                     const content = newMilestones[dStr];
                     if (!content || typeof content !== 'string') return;
@@ -498,6 +514,8 @@ export default function HabitsPane({
                         const cleanName = rawName.replace(/^\[(x| )\]\s*/, '').trim().toLowerCase();
 
                         if (cleanName === targetName && (!targetTag || bTag === targetTag)) {
+                            publicFrom.push([dStr, block]);
+                            publicDates.push(dStr);
                             const itemName = isItemDone ? `[x] ${name}` : name;
                             let b = '';
                             if (tag) b += `**@${tag}** - `;
@@ -511,6 +529,7 @@ export default function HabitsPane({
                 });
             } else {
                 const oldBlocks = (newMilestones[oldDate] || '').split('\n\n');
+                publicFrom.push([oldDate, oldBlocks[idx] || '']);
                 oldBlocks.splice(idx, 1);
                 newMilestones[oldDate] = oldBlocks.join('\n\n');
 
@@ -546,6 +565,7 @@ export default function HabitsPane({
             }
         });
 
+        commitMilestones(newMilestones, publicFrom, {dates: publicDates, block: newBlock}, !!milestoneForm.isPublic);
         if (setMilestones) {
             setMilestones(newMilestones);
         }
@@ -680,8 +700,13 @@ export default function HabitsPane({
 
     const effectiveDate = (isCalendarTab && !selectedTargetDate) ? todayYmd() : selectedTargetDate;
     const timelogDate = isCalendarTab ? (selectedTargetDate || todayYmd()) : todayYmd();
-    const currentTimeLogs: Record<string, any[]> = activeRoutine?.timeLogs || {};
-    const dayTimeLogs: any[] = currentTimeLogs[timelogDate] || [];
+    const timeLogs = useTimeLogs();
+    // shortcut: the old Timelog tab reads entries in its old field names until the Timelog UI rebuild (audit Phase 3.1)
+    const dayTimeLogs: any[] = useMemo(() => timeLogs.filter(e => e.date === timelogDate).map(e => {
+        const tag = allGoals.find((g: any) => g.id === (e.habitId || e.goalId));
+        return {id: e.id, startTime: e.start, endTime: e.end, desc: e.note || '', tagGoalId: tag?.id,
+            tagName: tag?.name, tagColor: tag ? (tag.color || 'var(--accent)') : undefined, tagType: tag?.type};
+    }).sort((a, b) => a.startTime.localeCompare(b.startTime)), [timeLogs, timelogDate, allGoals]);
 
     const calcDurationMinutes = (start: string, end: string) => {
         if (!start || !end) return 0;
@@ -724,7 +749,7 @@ export default function HabitsPane({
         const defaultTId = currentTemplateId || activeTemplateId || (templates && templates[0]?.id) || 'all';
         setHabitForm({
             name: '',
-            isPublic: true,
+            isPublic: STARTS_PUBLIC.habit,
             desc: '',
             timeValue: '1:15',
             routineGoalIds: [],
@@ -1100,7 +1125,7 @@ export default function HabitsPane({
             .map(({g}) => g);
     }
 
-    const milestoneIsPublic = useCallback((block: string) => isMilestoneBlockPublic(block, allGoals), [allGoals]);
+    const milestoneIsPublic = useCallback((block: string, date: string) => isMilestonePublic(milestonesPublic, date, block), [milestonesPublic]);
 
     const currentMilestones = useMemo(() => passedMilestones || activeRoutine?.milestones || {}, [passedMilestones, activeRoutine?.milestones]);
     const milestoneDates = useMemo(() => {
@@ -1127,7 +1152,7 @@ export default function HabitsPane({
 
             if (!isPublicView) return true;
             const blocks = text.split('\n\n');
-            return blocks.some((b: string) => b.trim() && milestoneIsPublic(b));
+            return blocks.some((b: string) => b.trim() && milestoneIsPublic(b, d));
         });
         dates.sort((a: string, b: string) => new Date(a).getTime() - new Date(b).getTime());
         return dates;
@@ -1350,7 +1375,7 @@ export default function HabitsPane({
         currentMilestones={currentMilestones}
         milestoneDates={milestoneDates}
         isPublicView={isPublicView}
-        isMilestoneBlockPublic={milestoneIsPublic}
+        isMilestonePublic={milestoneIsPublic}
         milestoneSearchQuery={milestoneSearchQuery}
         setMilestoneSearchQuery={setMilestoneSearchQuery}
         setSelectedDate={setSelectedTargetDate}
@@ -1368,8 +1393,6 @@ export default function HabitsPane({
         timelogDate={timelogDate}
         dayTimeLogs={dayTimeLogs}
         allGoals={allGoals}
-        currentTimeLogs={currentTimeLogs}
-        updateActiveRoutine={updateActiveRoutine}
         formatHeaderDate={formatHeaderDate}
     />
 )}
@@ -1971,42 +1994,7 @@ export default function HabitsPane({
                         );
                     })()}
 
-                    <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        marginTop: '16px',
-                        cursor: 'pointer'
-                    }}
-                         onClick={() => setHabitForm({...habitForm, isPublic: !habitForm.isPublic})}>
-                    <span style={{
-                        fontSize: '13px',
-                        color: !habitForm.isPublic ? 'var(--text-strong)' : 'var(--text-secondary)',
-                        fontWeight: !habitForm.isPublic ? 600 : 400,
-                        opacity: !habitForm.isPublic ? 1 : 0.6
-                    }}>Private</span>
-                        <label className="ios-switch" onClick={(e) => e.stopPropagation()}>
-                            <input
-                                type="checkbox"
-                                id="habit-public"
-                                aria-label="Public: show this habit in Public mode"
-                                checked={!!habitForm.isPublic}
-                                onChange={(e) => setHabitForm({...habitForm, isPublic: e.target.checked})}
-                            />
-                            <span className="ios-slider"></span>
-                        </label>
-                        <span style={{
-                            fontSize: '13px',
-                            color: habitForm.isPublic ? 'var(--success)' : 'var(--text-secondary)',
-                            fontWeight: habitForm.isPublic ? 600 : 400,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            opacity: habitForm.isPublic ? 1 : 0.6
-                        }}>
-                        <Globe size={13}/> Public (Visible to others)
-                    </span>
-                    </div>
+                    <PublicSwitch checked={!!habitForm.isPublic} onChange={isPublic => setHabitForm({...habitForm, isPublic})} what="habit"/>
 
                     <label className="habit-start-field">
                         <span className="habit-carry-title">Starts on</span>
@@ -2544,6 +2532,7 @@ export default function HabitsPane({
                                           fontFamily: 'inherit'
                                       }}
                             />
+                            <PublicSwitch checked={!!milestoneForm.isPublic} onChange={isPublic => setMilestoneForm(prev => ({...prev, isPublic}))} what="milestone"/>
 
                             {showMentionMenu && activeModalField === 'desc' && filteredGoals.length > 0 && (<div
                                 style={{

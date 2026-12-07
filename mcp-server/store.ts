@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { todayYmd } from '../src/utils/localDate.ts';
 import { stateProblem } from '../src/utils/stateShape.ts';
+import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 import { cleanVaultFolder, DEFAULT_JOURNAL_FOLDER } from '../src/utils/journal.ts';
 import type {
     WhatchadoinState,
@@ -125,82 +125,8 @@ function writeAtomic(filePath: string, data: string): void {
 
 export type { WhatchadoinState } from '../src/types/schema.ts';
 
-export function normalizeLoadedState(parsed: any): WhatchadoinState {
-    const nowIso = new Date().toISOString();
-    const memos = parsed?.plans ?? parsed?.memos; // saved as 'plans'; 'memos' read too for the later key rename (tasks/open/2026-12-02_memo-state-key-rename.md)
-    const isNested = memos && typeof memos === 'object' && memos.byRoutine !== undefined;
-
-    if (isNested) {
-        return {
-            version: parsed.version || 1,
-            updatedAt: parsed.updatedAt || nowIso,
-            revision: typeof parsed.revision === 'number' ? parsed.revision : 1,
-            ...(typeof parsed.lineage === 'string' && parsed.lineage ? { lineage: parsed.lineage } : {}),
-            activeRoutineId: parsed.activeRoutineId || (parsed.routines?.[0]?.id ?? 'routine-1'),
-            routines: Array.isArray(parsed.routines) ? parsed.routines : [],
-            plans: {
-                byRoutine: memos.byRoutine || {},
-                foldersByRoutine: memos.foldersByRoutine || {},
-                lifePlans: Array.isArray(memos.lifePlans) ? memos.lifePlans : Array.isArray(memos.lifeMemos) ? memos.lifeMemos : [],
-                lifeFolders: Array.isArray(memos.lifeFolders) ? memos.lifeFolders : []
-            },
-            goals: {
-                life: Array.isArray(parsed.goals?.life) ? parsed.goals.life : [],
-                money: Array.isArray(parsed.goals?.money) ? parsed.goals.money : []
-            },
-            tasks: {
-                quick: Array.isArray(parsed.tasks?.quick) ? parsed.tasks.quick : []
-            },
-            counters: Array.isArray(parsed.counters) ? parsed.counters : [],
-            milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
-            ...(parsed.milestonesDone && typeof parsed.milestonesDone === 'object' ? { milestonesDone: parsed.milestonesDone } : {}),
-            coins: {
-                entries: Array.isArray(parsed.coins?.entries) ? parsed.coins.entries : [],
-                targets: parsed.coins?.targets && typeof parsed.coins.targets === 'object' ? parsed.coins.targets : {}
-            },
-            quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
-            settings: {
-                currency: parsed.settings?.currency || 'USD',
-                aiConfig: parsed.settings?.aiConfig || {}
-            },
-            contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
-        };
-    }
-
-    // Convert legacy flat schema to canonical schema
-    return {
-        version: 1,
-        updatedAt: nowIso,
-        revision: 1,
-        activeRoutineId: parsed.activeRoutineId || (parsed.routines?.[0]?.id ?? 'routine-1'),
-        routines: Array.isArray(parsed.routines) ? parsed.routines : [],
-        plans: {
-            byRoutine: parsed.allPlans || {},
-            foldersByRoutine: parsed.allFolders || {},
-            lifePlans: Array.isArray(parsed.lifePlans) ? parsed.lifePlans : [],
-            lifeFolders: Array.isArray(parsed.lifeFolders) ? parsed.lifeFolders : []
-        },
-        goals: {
-            life: Array.isArray(parsed.lifeGoals) ? parsed.lifeGoals : [],
-            money: Array.isArray(parsed.moneyGoals) ? parsed.moneyGoals : []
-        },
-        tasks: {
-            quick: Array.isArray(parsed.quickTasks) ? parsed.quickTasks : []
-        },
-        counters: Array.isArray(parsed.counters) ? parsed.counters : [],
-        milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
-        coins: {
-            entries: Array.isArray(parsed.coinsEntries) ? parsed.coinsEntries : [],
-            targets: parsed.coinsTargets && typeof parsed.coinsTargets === 'object' ? parsed.coinsTargets : {}
-        },
-        quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
-        settings: {
-            currency: parsed.currency || 'USD',
-            aiConfig: parsed.aiConfig || {}
-        },
-        contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
-    };
-}
+/** The file (or a Gist payload) as a whole state: the shared loader, so the MCP keeps every field the app keeps. */
+export const normalizeLoadedState = loadState;
 
 const stampOf = (s: { revision?: number; updatedAt?: string } | null) => (s ? `${s.revision ?? ''}|${s.updatedAt ?? ''}` : null);
 
@@ -286,57 +212,7 @@ class Store {
         }
         this.corruptReason = null;
 
-        // Default empty state
-        this.state = {
-            version: 1,
-            updatedAt: new Date().toISOString(),
-            revision: 1,
-            routines: [{
-                id: 'routine-1',
-                name: 'Routine 1',
-                desc: 'Default Routine',
-                start: todayYmd(),
-                end: '',
-                routineGoals: [],
-                habits: [],
-                templates: [{ id: 't1', name: 'Default Template', blocks: [] }],
-                activeTemplateId: 't1',
-                dayMapping: {
-                    Monday: 't1', Tuesday: 't1', Wednesday: 't1', Thursday: 't1',
-                    Friday: 't1', Saturday: 't1', Sunday: 't1'
-                },
-                timeLogs: {},
-                dailyLogs: {},
-                habitProgress: {},
-                habitBundles: []
-            }],
-            activeRoutineId: 'routine-1',
-            plans: {
-                byRoutine: {},
-                foldersByRoutine: {},
-                lifePlans: [],
-                lifeFolders: []
-            },
-            goals: {
-                life: [],
-                money: []
-            },
-            tasks: {
-                quick: []
-            },
-            counters: [],
-            milestones: {},
-            coins: {
-                entries: [],
-                targets: {}
-            },
-            quotes: [],
-            settings: {
-                currency: 'USD',
-                aiConfig: {}
-            },
-            contentDispatch: null
-        };
+        this.state = createDefaultState();
         return this.state;
     }
 
@@ -390,6 +266,12 @@ class Store {
     }
 
     // Getters and Mutators
+
+    /** Saves a whole next state built by a shared tool (src/tools/*): one write, same guards as every save. */
+    public apply(next: WhatchadoinState): void {
+        this.state = next;
+        this.save();
+    }
 
     public getRoutines(): Routine[] {
         return this.getState().routines;

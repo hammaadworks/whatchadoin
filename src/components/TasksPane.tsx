@@ -1,6 +1,6 @@
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
-import {isPublicItem} from '../utils/publicItems';
+import {isPublicItem, STARTS_PUBLIC} from '../utils/publicItems';
 import {clearDone, restoreRemoved} from '../utils/clearDone';
 import {toast} from '../utils/toast';
 import * as React from 'react';
@@ -17,7 +17,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   const quickTasks = useQuickTasks();
   const setQuickTasks = (next: QuickTask[] | ((prev: QuickTask[]) => QuickTask[])) => storageManager.updateQuickTasks(next);
   const [newQuickTask, setNewQuickTask] = useState('');
-  const [newTaskPublic, setNewTaskPublic] = useState(true);
+  const [newTaskPublic, setNewTaskPublic] = useState<boolean>(STARTS_PUBLIC.task);
   const taskInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {

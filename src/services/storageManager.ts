@@ -15,7 +15,8 @@ import {
 } from '../types/schema';
 import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
-import { normalizeMemos, sanitizeRoutine } from '../utils';
+import { sanitizeRoutine } from '../utils';
+import { loadState } from '../utils/loadState';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
 import { toast } from '../utils/toast';
 
@@ -202,47 +203,10 @@ class StorageManager {
 
     private ensureValidState(raw: any): WhatchadoinState {
         if (hasSecrets(raw?.settings?.aiConfig)) this.legacyAIConfig = raw.settings.aiConfig;
-        const defaultState = createDefaultState();
-        if (!raw || typeof raw !== 'object') return defaultState;
-
-        const routines = Array.isArray(raw.routines) && raw.routines.length > 0
-            ? raw.routines.map(sanitizeRoutine)
-            : defaultState.routines;
-
-        const activeRoutineId = raw.activeRoutineId && routines.some((r: Routine) => r.id === raw.activeRoutineId)
-            ? raw.activeRoutineId
-            : routines[0].id;
-
-        return {
-            version: raw.version || 1,
-            updatedAt: raw.updatedAt || new Date().toISOString(),
-            revision: typeof raw.revision === 'number' ? raw.revision : 1,
-            ...(typeof raw.lineage === 'string' && raw.lineage ? { lineage: raw.lineage } : {}),
-            activeRoutineId,
-            routines,
-            plans: normalizeMemos(raw),
-            goals: {
-                life: Array.isArray(raw.goals?.life) ? raw.goals.life : [],
-                money: Array.isArray(raw.goals?.money) ? raw.goals.money : []
-            },
-            tasks: {
-                quick: Array.isArray(raw.tasks?.quick) ? raw.tasks.quick : []
-            },
-            counters: Array.isArray(raw.counters) ? raw.counters : [],
-            milestones: raw.milestones && typeof raw.milestones === 'object' ? raw.milestones : {},
-            ...(raw.milestonesDone && typeof raw.milestonesDone === 'object' ? { milestonesDone: raw.milestonesDone } : {}),
-            coins: {
-                entries: Array.isArray(raw.coins?.entries) ? raw.coins.entries : [],
-                targets: raw.coins?.targets && typeof raw.coins.targets === 'object' ? raw.coins.targets : {}
-            },
-            quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
-            settings: {
-                currency: raw.settings?.currency || 'USD',
-                // API keys never live in the state file (see aiConfigStore); blank any old ones here.
-                aiConfig: stripSecrets(raw.settings?.aiConfig || {})
-            },
-            contentDispatch: raw.contentDispatch !== undefined ? raw.contentDispatch : null
-        };
+        const state = loadState(raw);
+        // API keys never live in the state file (see aiConfigStore); blank any old ones here.
+        state.settings.aiConfig = stripSecrets(state.settings.aiConfig);
+        return state;
     }
 
     /**

@@ -6,14 +6,14 @@ import { Clock, Pencil, Trash2, Search, X, ChevronDown, Check } from 'lucide-rea
 import { calcDurationMinutes, formatDuration, formatTime12h } from '../../utils';
 import { fuzzyMatchScore } from '../Dropdown';
 import SearchSortBar from '../SearchSortBar';
+import {storageManager} from '../../services/storageManager';
+import {timelogTools} from '../../tools/timelog';
 
 interface TimelogViewProps {
     isCalendarTab: boolean;
     timelogDate: string;
     dayTimeLogs: any[];
     allGoals: any[];
-    currentTimeLogs: Record<string, any[]>;
-    updateActiveRoutine?: (updates: any) => void;
     formatHeaderDate: (dateString: string) => string;
 }
 
@@ -57,8 +57,6 @@ export default function TimelogView({
     timelogDate,
     dayTimeLogs,
     allGoals,
-    currentTimeLogs,
-    updateActiveRoutine,
     formatHeaderDate,
 }: TimelogViewProps) {
     const [timeLogForm, setTimeLogForm] = useState<{
@@ -241,53 +239,18 @@ export default function TimelogView({
         if (e) e.preventDefault();
         if (!timeLogForm.startTime || !timeLogForm.endTime) return;
 
-        let selected = null;
-        if (timeLogForm.tagGoalId) {
-            selected = allGoals.find(g => String(g.id) === String(timeLogForm.tagGoalId) || g.name === timeLogForm.tagGoalId);
-        }
-
-        const tagData = selected ? {
-            tagGoalId: selected.id,
-            tagName: selected.name,
-            tagColor: selected.color || 'var(--accent)',
-            tagType: selected.type
-        } : {};
-
-        let updatedDay: any[];
-        if (editingTimeLogId) {
-            updatedDay = dayTimeLogs.map(entry => {
-                if (entry.id === editingTimeLogId) {
-                    return {
-                        ...entry,
-                        startTime: timeLogForm.startTime,
-                        endTime: timeLogForm.endTime,
-                        desc: timeLogForm.desc.trim(), ...tagData,
-                        tagGoalId: selected ? selected.id : undefined,
-                        tagName: selected ? selected.name : undefined,
-                        tagColor: selected ? (selected.color || 'var(--accent)') : undefined,
-                        tagType: selected ? selected.type : undefined
-                    };
-                }
-                return entry;
-            });
-        } else {
-            const newLog = {
-                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                startTime: timeLogForm.startTime,
-                endTime: timeLogForm.endTime,
-                desc: timeLogForm.desc.trim(), ...tagData,
-                createdAt: Date.now()
-            };
-            updatedDay = [...dayTimeLogs, newLog];
-        }
-
-        updatedDay.sort((a, b) => a.startTime.localeCompare(b.startTime));
-        const updatedTimeLogs = {
-            ...currentTimeLogs, [timelogDate]: updatedDay
-        };
-
-        if (updateActiveRoutine) {
-            updateActiveRoutine({timeLogs: updatedTimeLogs});
+        const selected = timeLogForm.tagGoalId
+            ? allGoals.find(g => String(g.id) === String(timeLogForm.tagGoalId) || g.name === timeLogForm.tagGoalId)
+            : null;
+        const link = !selected ? {habit: '', goal: ''} : selected.type === 'Habit' ? {habitId: selected.id, goal: ''} : {goalId: selected.id, habit: ''};
+        const fields = {date: timelogDate, start: timeLogForm.startTime, end: timeLogForm.endTime, note: timeLogForm.desc.trim(), ...link};
+        const name = editingTimeLogId ? 'edit_timelog' : 'add_timelog';
+        try {
+            const out = timelogTools[name]!(storageManager.getState(), editingTimeLogId ? {id: editingTimeLogId, ...fields} : fields);
+            if (out.state) storageManager.updateState(() => out.state!);
+        } catch (err) {
+            confirmThen({title: 'Not saved', message: err instanceof Error ? err.message : String(err), notice: true, onConfirm: () => {}});
+            return;
         }
 
         setTimeLogForm({
@@ -325,13 +288,8 @@ export default function TimelogView({
             message: 'Are you sure you want to delete this time log entry?',
             isDanger: true,
             onConfirm: () => {
-                const updatedDay = dayTimeLogs.filter((entry: any) => entry.id !== id);
-                const updatedTimeLogs = {
-                    ...currentTimeLogs, [timelogDate]: updatedDay
-                };
-                if (updateActiveRoutine) {
-                    updateActiveRoutine({timeLogs: updatedTimeLogs});
-                }
+                const out = timelogTools['delete_timelog']!(storageManager.getState(), {id});
+                if (out.state) storageManager.updateState(() => out.state!);
                 if (editingTimeLogId === id) {
                     handleCancelEdit();
                 }

@@ -136,7 +136,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     linkedRoutineGoalId: { type: "string", description: "Optional ID of a Routine Goal to link to" },
                     linkedLifeGoalId: { type: "string", description: "Optional ID of a Life Goal to link to" },
                     linkedMoneyGoalId: { type: "string", description: "Optional ID of a Money Goal to link to" },
-                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default false)" },
+                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default true: new habits start public)" },
                     tags: { type: "array", items: { type: "string" }, description: "Optional lowercase tags for search, e.g. [\"asr\"] (the salah slot it sits in)." }
                 },
                 required: ["name"]
@@ -256,7 +256,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                 type: "object",
                 properties: {
                     name: { type: "string", description: "The name of the task" },
-                    isPublic: { type: "boolean", description: "Whether this task is visible in Public Mode (default false)" }
+                    isPublic: { type: "boolean", description: "Whether this task is visible in Public Mode (default true: new tasks start public)" }
                 },
                 required: ["name"]
             }
@@ -803,11 +803,16 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_timelogs",
-            description: "Reads time log entries for a specific date (defaults to today).",
+            description: "Reads time entries in a date range (default: the last 30 days) with each entry's minutes and totals by client, day and week, the billable minutes and amount (only where a rate is set). An empty range says so plainly: nothing logged is not nothing done. With `habit`, also returns planned vs actual minutes (last 2 weeks; enoughData after 3 timed sessions).",
             parameters: {
                 type: "object",
                 properties: {
-                    date: { type: "string", description: "Date string in YYYY-MM-DD format (defaults to today)" }
+                    from: { type: "string", description: "First date, YYYY-MM-DD" },
+                    to: { type: "string", description: "Last date, YYYY-MM-DD (default today)" },
+                    date: { type: "string", description: "One day, YYYY-MM-DD (instead of from/to)" },
+                    client: { type: "string", description: "Only this client" },
+                    billable: { type: "boolean", description: "Only billable (true) or non-billable (false) entries" },
+                    habit: { type: "string", description: "Only this habit (name or id); adds planned vs actual" }
                 }
             }
         }
@@ -816,17 +821,50 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_timelog",
-            description: "Adds a time tracking log entry to the active routine.",
+            description: "Logs a time RANGE (from-to), e.g. 'I doomscrolled 12:00-12:30', 'client call 3-4 pm', 'deep work 9-11'. Rule: a time range is always a time entry; a count (pushups, glasses) is a counter. A range that names a minutes counter (e.g. Doomscroll) links to it and is not counted twice. Private and not billable by default. Warns on overlaps and entries over 8 h; refuses end before start unless overnight.",
             parameters: {
                 type: "object",
                 properties: {
-                    date: { type: "string", description: "Date string in YYYY-MM-DD format (defaults to today)" },
-                    startTime: { type: "string", description: "Start time (e.g. '09:00', '9:30 AM')" },
-                    endTime: { type: "string", description: "End time (e.g. '10:15', '10:30 AM')" },
-                    desc: { type: "string", description: "Description or note of what was done" },
-                    tagGoalId: { type: "string", description: "Optional linked goal or habit name/ID" }
+                    date: { type: "string", description: "YYYY-MM-DD (defaults to today)" },
+                    start: { type: "string", description: "Start time, e.g. '12:00', '9:30 AM'" },
+                    end: { type: "string", description: "End time, e.g. '12:30', '10:15 AM'" },
+                    overnight: { type: "boolean", description: "True when end is past midnight (23:30 to 00:30)" },
+                    note: { type: "string", description: "What it was (e.g. 'doomscrolling', 'client call')" },
+                    habit: { type: "string", description: "Habit name or id this time was spent on (its minutes are reported with the habit, never added on top of its progress)" },
+                    goal: { type: "string", description: "Goal name or id" },
+                    client: { type: "string", description: "Client, for billing" },
+                    project: { type: "string", description: "Project, for billing" },
+                    billable: { type: "boolean", description: "Billable time (default false)" },
+                    rate: { type: "number", description: "Hourly rate in the app currency; money is shown only when set" },
+                    isPublic: { type: "boolean", description: "Show in Public Mode (default false, private)" }
                 },
-                required: ["startTime", "endTime"]
+                required: ["start", "end"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "edit_timelog",
+            description: "Changes a time entry by id (from read_timelogs). Only the given fields change; the times are checked again.",
+            parameters: {
+                type: "object",
+                properties: {
+                    id: { type: "string", description: "Entry id" },
+                    date: { type: "string", description: "YYYY-MM-DD" },
+                    start: { type: "string", description: "Start time, e.g. '12:00', '9:30 AM'" },
+                    end: { type: "string", description: "End time, e.g. '12:30', '10:15 AM'" },
+                    overnight: { type: "boolean", description: "True when end is past midnight (23:30 to 00:30)" },
+                    note: { type: "string", description: "What it was (e.g. 'doomscrolling', 'client call')" },
+                    habit: { type: "string", description: "Habit name or id this time was spent on (its minutes are reported with the habit, never added on top of its progress)" },
+                    goal: { type: "string", description: "Goal name or id" },
+                    client: { type: "string", description: "Client, for billing" },
+                    project: { type: "string", description: "Project, for billing" },
+                    billable: { type: "boolean", description: "Billable time (default false)" },
+                    rate: { type: "number", description: "Hourly rate in the app currency; money is shown only when set" },
+                    isPublic: { type: "boolean", description: "Show in Public Mode (default false, private)" }
+                },
+                required: ["id"]
             }
         }
     },
@@ -834,13 +872,13 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "delete_timelog",
-            description: "Deletes a time log entry by ID or date/time.",
+            description: "Deletes a time entry by id (from read_timelogs).",
             parameters: {
                 type: "object",
                 properties: {
-                    logId: { type: "string", description: "ID of the timelog to delete" },
-                    date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
-                }
+                    id: { type: "string", description: "Entry id" }
+                },
+                required: ["id"]
             }
         }
     },
@@ -1008,7 +1046,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "log_partial_progress",
-            description: "Logs partial progress (in minutes, reps, or count) for a habit on a given date, updating habit progress, timelogs, counters, and completing if target is met.",
+            description: "Logs partial progress (in minutes, reps, or count) for a habit on a given date, updating habit progress and counters, and completing it if the target is met. It does not write a time entry: for a from-to range use add_timelog.",
             parameters: {
                 type: "object",
                 properties: {

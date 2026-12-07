@@ -1,4 +1,5 @@
 import { dispatchAppEvent } from './events';
+import { STARTS_PUBLIC } from './publicItems';
 
 export interface LinkedMilestone {
     date: string;
@@ -159,6 +160,7 @@ export const EMPTY_MILESTONE = {
     repeatUnit: 'weeks' as 'days' | 'weeks',
     repeatDay: 4,
     endDate: '',
-    applyToAllMatching: false
+    applyToAllMatching: false,
+    isPublic: STARTS_PUBLIC.milestone as boolean
 };
 export type MilestoneForm = typeof EMPTY_MILESTONE;

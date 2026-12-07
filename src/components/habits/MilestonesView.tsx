@@ -12,7 +12,7 @@ interface MilestonesViewProps {
     currentMilestones: Record<string, string>;
     milestoneDates: string[];
     isPublicView?: boolean;
-    isMilestoneBlockPublic: (block: string) => boolean;
+    isMilestonePublic: (block: string, date: string) => boolean;
     setSelectedDate: (date: string) => void;
     openEditMilestone: (dateStr: string, idx: number, block: string) => void;
     setEditingMilestoneIdx: (idx: any) => void;
@@ -31,7 +31,7 @@ export default function MilestonesView({
     currentMilestones,
     milestoneDates,
     isPublicView,
-    isMilestoneBlockPublic,
+    isMilestonePublic,
     setSelectedDate,
     openEditMilestone,
     setEditingMilestoneIdx,
@@ -242,7 +242,7 @@ export default function MilestonesView({
 
                                 {blocks.map((block: string, idx: number) => {
                                     if (!block.trim()) return null;
-                                    if (isPublicView && !isMilestoneBlockPublic(block)) return null;
+                                    if (isPublicView && !isMilestonePublic(block, dateStr)) return null;
                                     return (<div
                                         key={idx}
                                         style={{

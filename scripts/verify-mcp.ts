@@ -173,10 +173,10 @@ await call('edit_template', { templateId: 't2', name: 'Weekend v2' });
 assert.equal(r1().templates.find((t: any) => t.id === 't2').name, 'Weekend v2');
 await call('edit_template', { name: 'weekend v2', newName: 'Weekend' });
 assert.equal(r1().templates.find((t: any) => t.id === 't2').name, 'Weekend');
-const tl = r1().timeLogs[today][0];
-assert.equal(tl.duration, 45); assert.equal(tl.endTime, '09:45');
+const tl = disk().timeLogs[0];
+assert.equal(tl.start, '09:00'); assert.equal(tl.end, '09:45'); assert.equal(tl.note, 'deep work');
 await call('delete_timelog', { logId: tl.id });
-assert.equal(r1().timeLogs[today].length, 0);
+assert.equal(disk().timeLogs.length, 0);
 await call('toggle_dispatch_slot', { slotId: 'slotA' });
 assert.deepEqual(disk().contentDispatch.days[today].completedSlotIds, ['slotA']);
 assert.equal(disk().contentDispatch.days[today].adHocSlots[0].title, 'Reel 1');
@@ -420,6 +420,48 @@ await call('add_quick_task', { name: 'mine', clientId: 'st-mine' });
     assert.ok(['st-race', 'st-retry'].every(id => disk().tasks.quick.some((t: any) => t.id === id)), 'retry works on the fresh copy');
 }
 ok('9 no stale overwrite: older-mtime files reload; a changed file refuses the save');
+
+// Timelog through the MCP: one shared list on disk, habit by name, no auto entries from progress.
+{
+    const { parseDuration } = await import('../src/utils.ts');
+    let r: any = await call('add_timelog', { start: '12:00', end: '12:30', note: 'doomscrolling' });
+    assert.equal(r.success, true);
+    r = await call('add_timelog', { startTime: '9:00 AM', endTime: '9:20 AM', habit: 'pushups' }); // old field names still work
+    assert.equal(r.entry.habitId, 'h1');
+    assert.equal(disk().timeLogs.length, 2);
+    assert.equal('timeLogs' in r1(), false, 'never per routine');
+    await assert.rejects(call('add_timelog', { start: '11:00', end: '10:00' }), /End is before start/);
+    r = await call('read_timelogs', { habit: 'Pushups' });
+    assert.equal(r.totalMinutes, 20);
+    assert.equal(r.habit.plannedMinutes, parseDuration(disk().routines[0].habits.find((h: any) => h.id === 'h1').time), 'planned = the habit time');
+    assert.equal(r.habit.enoughData, false, 'quiet until 3 timed sessions');
+    const id = disk().timeLogs[0].id;
+    await call('edit_timelog', { id, end: '12:45', billable: true, rate: 600, client: 'Acme' });
+    assert.equal((await call('read_timelogs', { client: 'acme' })).amount, 450);
+    await call('delete_timelog', { id });
+    assert.equal(disk().timeLogs.length, 1);
+    const before = disk().timeLogs.length;
+    await call('log_partial_progress', { habitName: 'Read Quran', progressAmount: 5 });
+    assert.equal(disk().timeLogs.length, before, 'progress writes no time entry (habitProgress holds the minutes)');
+}
+ok('11 timelog tools: shared list on disk, habit by name, guards, billing totals, no auto entries');
+
+// Defaults when the caller does not choose (Hammaad's decision 5): tasks + habits public; milestones, coins, time private.
+{
+    await call('add_quick_task', { name: 'Default vis task' });
+    assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Default vis task').isPublic, true);
+    await call('add_quick_task', { name: 'Private task', isPublic: false });
+    assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Private task').isPublic, false, 'an explicit choice wins');
+    await call('add_habit', { name: 'Default vis habit', time: '10m' });
+    assert.equal(disk().routines[0].habits.find((h: any) => h.name === 'Default vis habit').isPublic, true);
+    await call('set_milestone', { date: '2026-12-25', name: 'Default vis ms' });
+    assert.deepEqual(disk().milestonesPublic['2026-12-25'] ?? [], [], 'milestone private');
+    await call('add_coins_entry', { year: 2026, month: 10, amount: 7, source: 'Default vis' });
+    assert.ok(!disk().coins.entries.find((e: any) => e.source === 'Default vis').isPublic, 'coins private');
+    await call('add_timelog', { start: '06:00', end: '06:10' });
+    assert.ok(!disk().timeLogs.find((e: any) => e.start === '06:00').isPublic, 'time private');
+}
+ok('12 new-item defaults: tasks + habits public, milestones + coins + time private, explicit choice wins');
 
 // The MCP runs under plain `node --experimental-strip-types` (package.json "mcp"), not tsx: a value import of a file with an enum,
 // or an extensionless import, loads fine here and crashes there. Load it the real way.

@@ -11,6 +11,8 @@ import path from 'node:path';
 import { isReservedRoutineName } from '../src/services/memoScope.ts';
 import { findByNameOrId, normName, renameHabitBlocks } from '../src/utils/lookup.ts';
 import { getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
+import { timelogTools } from '../src/tools/timelog.ts';
+import { startsPublic } from '../src/utils/publicItems.ts';
 import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
 import { appendEntry, entriesOn, journalEntry, journalMemoId, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal.ts';
 import type { CounterItem, Routine } from '../src/types/schema.ts';
@@ -250,7 +252,6 @@ handlers['create_routine'] = async (inputs: any) => {
         templates: [{ id: 't1', name: `${name} Schedule`, blocks: [] }],
         activeTemplateId: 't1',
         dayMapping: Object.fromEntries(DAYS_OF_WEEK.map(d => [d, 't1'])),
-        timeLogs: {},
         dailyLogs: {},
         habitProgress: {},
         habitBundles: []
@@ -549,7 +550,7 @@ handlers['add_habit'] = async (inputs: any) => {
         routineGoalIds: links.routineGoalIds,
         lifeGoalIds: links.lifeGoalIds,
         moneyGoalIds: links.moneyGoalIds,
-        isPublic: Boolean(inputs.isPublic),
+        isPublic: startsPublic('habit', inputs.isPublic),
         ...(parseTags(inputs.tags).length ? { tags: parseTags(inputs.tags) } : {})
     };
 
@@ -922,7 +923,7 @@ handlers['add_quick_task'] = async (inputs: any) => {
     const tasks = store.getQuickTasks();
     const existing = findExisting(tasks as any[], inputs, t => normName(t.name ?? t.text), normName(name), t => !t.completed);
     if (existing) return deduped('task', existing.name ?? existing.text, existing);
-    const newTask = { id: newId(inputs), name, completed: false, isPublic: Boolean(inputs.isPublic), createdAt: new Date().toISOString() };
+    const newTask = { id: newId(inputs), name, completed: false, isPublic: startsPublic('task', inputs.isPublic), createdAt: new Date().toISOString() };
     store.setQuickTasks([newTask, ...tasks]);
     return { success: true, task: newTask, message: `Added quick task '${name}'.` };
 };
@@ -1210,80 +1211,15 @@ handlers['delete_milestone'] = async (inputs: any) => {
 };
 
 // ---------------------------------------------------------------------------
-// 27. Timelogs (app: startTime + endTime strings, duration derived)
+// 27. Timelogs: the shared tools (src/tools/timelog.ts), same code as the app
 // ---------------------------------------------------------------------------
-handlers['read_timelogs'] = async (inputs: any = {}) => {
-    const active = requireActive();
-    const dateStr = inputs.date || todayYmd();
-    const logs = active.timeLogs?.[dateStr] || [];
-    const totalMinutes = logs.reduce((sum: number, l: any) => sum + (Number(l.duration) || 0), 0);
-    return { date: dateStr, totalEntries: logs.length, totalMinutes, timeLogs: logs };
-};
-
-handlers['add_timelog'] = async (inputs: any) => {
-    if (!inputs.startTime || (!inputs.endTime && !inputs.duration)) throw new Error("startTime and endTime (or duration) are required.");
-    const active = requireActive();
-    const dateStr = inputs.date || todayYmd();
-    const startMin = parseTimeStringToMinutes(inputs.startTime);
-    let endTime = inputs.endTime;
-    let durMin: number;
-    if (endTime) {
-        const endMin = parseTimeStringToMinutes(endTime);
-        durMin = endMin >= startMin ? endMin - startMin : (1440 - startMin + endMin);
-    } else {
-        durMin = parseDuration(inputs.duration);
-        endTime = formatMinutesToTime((startMin + durMin) % 1440);
-    }
-
-    let tagName: string | undefined = inputs.tagName || undefined;
-    let tagType: string | undefined;
-    let color: string | undefined = inputs.color || undefined;
-    if (inputs.tagGoalId) {
-        const all = [
-            ...store.getLifeGoals().map((g: any) => ({ ...g, category: 'Life' })),
-            ...(active.routineGoals || []).map((g: any) => ({ ...g, category: 'Routine' })),
-            ...store.getMoneyGoals().map((g: any) => ({ ...g, category: 'Money' }))
-        ];
-        const q = normName(inputs.tagGoalId);
-        const g = all.find(x => String(x.id) === String(inputs.tagGoalId)) || all.find(x => normName(x.name).includes(q));
-        if (g) { tagName = g.name; tagType = g.category; color = color || g.color; }
-    }
-
-    const timeLogs = { ...(active.timeLogs || {}) };
-    const dayLogs = [...(timeLogs[dateStr] || [])];
-    const existing = findExisting(dayLogs, inputs, l => `${parseTimeStringToMinutes(l.startTime)}|${parseTimeStringToMinutes(l.endTime)}|${normName(l.tagGoalId)}|${normName(l.desc)}`, `${startMin}|${parseTimeStringToMinutes(endTime)}|${normName(inputs.tagGoalId)}|${normName(inputs.desc)}`);
-    if (existing) return deduped('log', `${existing.startTime}-${existing.endTime}`, existing);
-
-    const newLog = {
-        id: newId(inputs, () => `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
-        startTime: inputs.startTime,
-        endTime,
-        duration: durMin,
-        desc: inputs.desc || '',
-        tagGoalId: inputs.tagGoalId || '',
-        ...(tagName ? { tagName } : {}),
-        ...(tagType ? { tagType } : {}),
-        ...(color ? { color } : {})
+for (const [name, tool] of Object.entries(timelogTools)) {
+    handlers[name] = async (inputs: any = {}) => {
+        const out = tool(store.getState(), inputs, { today: todayYmd() });
+        if (out.state) store.apply(out.state);
+        return out.result;
     };
-    dayLogs.push(newLog);
-    timeLogs[dateStr] = dayLogs;
-    store.updateActiveRoutine({ timeLogs });
-    return { success: true, log: newLog, message: `Logged time for ${dateStr}: ${newLog.startTime} - ${newLog.endTime} (${durMin} min).` };
-};
-
-handlers['delete_timelog'] = async (inputs: any) => {
-    const active = requireActive();
-    const dateStr = inputs.date || todayYmd();
-    const logId = inputs.logId ?? inputs.id;
-    const timeLogs = { ...(active.timeLogs || {}) };
-    const dayLogs = [...(timeLogs[dateStr] || [])];
-    const idx = dayLogs.findIndex((l: any) => (logId && l.id === logId) || (inputs.startTime && l.startTime === inputs.startTime));
-    if (idx === -1) throw new Error(`Timelog not found for ${dateStr}.`);
-    dayLogs.splice(idx, 1);
-    timeLogs[dateStr] = dayLogs;
-    store.updateActiveRoutine({ timeLogs });
-    return { success: true, message: `Timelog deleted for ${dateStr}.` };
-};
+}
 
 // ---------------------------------------------------------------------------
 // 28. Habit Bundles (app shape: bundle.items[].habitId)
@@ -1640,7 +1576,6 @@ handlers['auto_fill_habit'] = async (inputs: any) => {
         const routineCopy = { ...updatedRoutines[routineIdx]! };
         const dailyLogs = { ...(routineCopy.dailyLogs || {}) };
         const habitProgress = { ...(routineCopy.habitProgress || {}) };
-        const timeLogs = { ...(routineCopy.timeLogs || {}) };
 
         const startStr = routineCopy.start || todayStr;
         const dates = datesBetween(startStr, todayStr);
@@ -1680,26 +1615,12 @@ handlers['auto_fill_habit'] = async (inputs: any) => {
                     [h.id]: { current: newCurrent, target: habitTargetMin, unit: 'minutes', updatedAt: new Date().toISOString() }
                 };
 
-                const dayTimeLogs = [...(timeLogs[d] || [])];
-                dayTimeLogs.push({
-                    id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                    startTime: '12:00 PM',
-                    endTime: '12:00 PM',
-                    duration: allocating,
-                    desc: `Auto-filled via MCP (${allocating} min)`,
-                    tagGoalId: h.id,
-                    tagName: h.name,
-                    color: h.color
-                });
-                timeLogs[d] = dayTimeLogs;
-
                 filledSummary.push({ routine: routineCopy.name, habit: h.name, date: d, minutesFilled: allocating, completed: isNowComplete });
             }
         }
 
         routineCopy.dailyLogs = dailyLogs;
         routineCopy.habitProgress = habitProgress;
-        routineCopy.timeLogs = timeLogs;
         updatedRoutines[routineIdx] = routineCopy;
     }
 
@@ -1751,24 +1672,10 @@ handlers['log_partial_progress'] = async (inputs: any) => {
     };
     currentProg[dateStr] = dayProg;
 
-    const currentTimeLogs = { ...(active?.timeLogs || {}) };
-    const dayTimeLogs = [...(currentTimeLogs[dateStr] || [])];
-    dayTimeLogs.push({
-        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        startTime: formatMinutesToTime(Math.max(0, 720 - progressAmount)),
-        endTime: '12:00 PM',
-        duration: progressAmount,
-        desc: `Logged ${progressAmount} ${unit}`,
-        tagGoalId: habit.id,
-        tagName: habit.name,
-        color: habit.color
-    });
-    currentTimeLogs[dateStr] = dayTimeLogs;
-
+    // habitProgress holds these minutes; a time entry is only ever written on purpose (add_timelog)
     store.updateActiveRoutine({
         dailyLogs: currentLogs,
-        habitProgress: currentProg,
-        timeLogs: currentTimeLogs
+        habitProgress: currentProg
     });
 
     // Also advance matching counters (same rollover + audit event as update_counter), only for today's progress

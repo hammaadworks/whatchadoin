@@ -4,6 +4,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2, CircleSlash} from 'lucide-react';
 import BaseModal from '../BaseModal';
 import CurrencyAmountInput from '../CurrencyAmountInput';
+import {PublicSwitch} from '../PublicSwitch';
 import type {CoinsEntry} from '../../types/coins';
 import {
     MONTH_NAMES, NO_EARNINGS, type MonthCell, type MonthRange, isNoEarningsSource, monthKey, monthLabel, sourceLabel
@@ -123,10 +124,10 @@ export function MonthGrid({cells, symbol, fmt, onOpen, nowYear}: {
 
 /* ---------------- month sheet ---------------- */
 
-interface DraftRow { id?: string; source: string; amount: string; notes: string }
+interface DraftRow { id?: string; source: string; amount: string; notes: string; isPublic?: boolean }
 
 function toDraft(entries: CoinsEntry[]): DraftRow[] {
-    return entries.map(e => ({id: e.id, source: sourceLabel(e.source), amount: String(e.amount ?? ''), notes: String(e.notes ?? '')}));
+    return entries.map(e => ({id: e.id, source: sourceLabel(e.source), amount: String(e.amount ?? ''), notes: String(e.notes ?? ''), isPublic: !!e.isPublic}));
 }
 
 export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, onSave, onNavigate}: {
@@ -239,6 +240,7 @@ export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, o
                         <span>Note</span>
                         <input value={r.notes} placeholder="Optional: client, project, what it was for" onChange={e => setRow(i, {notes: e.target.value})}/>
                     </label>
+                    <PublicSwitch compact checked={!!r.isPublic} onChange={isPublic => setRow(i, {isPublic})} what="income entry"/>
                 </div>
             ))}
             {isZeroMonth && (
@@ -286,6 +288,12 @@ export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, o
     );
 }
 
+/** The entry with its Public switch: a flag when on, no key when off (entries are private by default). */
+function withPublic(row: CoinsEntry, isPublic: boolean | undefined): CoinsEntry {
+    const {isPublic: _old, ...rest} = row;
+    return isPublic ? {...rest, isPublic: true} : rest;
+}
+
 /** Replace one month's rows with the sheet's draft; keeps ids and any extra fields on rows that stay. */
 export function applyMonthDraft(all: CoinsEntry[], year: number, month: number, rows: DraftRow[], alsoFill: string[]): CoinsEntry[] {
     const prevById = new Map(all.filter(e => e.year === year && e.month === month).map(e => [e.id, e]));
@@ -293,13 +301,13 @@ export function applyMonthDraft(all: CoinsEntry[], year: number, month: number, 
     const mine: CoinsEntry[] = rows.map((r, i) => {
         const base = r.id ? prevById.get(r.id) : undefined;
         const row: CoinsEntry = {...(base ?? {}), id: base?.id ?? newId(i), year, month, amount: parseFloat(r.amount) || 0, source: r.source, notes: r.notes.trim()};
-        return row;
+        return withPublic(row, r.isPublic);
     });
     const filled: CoinsEntry[] = [];
     alsoFill.forEach((k, ki) => {
         const [y, m] = k.split('-').map(Number);
         if (all.some(e => e.year === y && e.month === m)) return; // never overwrite a logged month
-        rows.forEach((r, i) => filled.push({id: newId(100 + ki * 10 + i), year: y!, month: m!, amount: parseFloat(r.amount) || 0, source: r.source, notes: r.notes.trim()}));
+        rows.forEach((r, i) => filled.push(withPublic({id: newId(100 + ki * 10 + i), year: y!, month: m!, amount: parseFloat(r.amount) || 0, source: r.source, notes: r.notes.trim()}, r.isPublic)));
     });
     return [...others, ...mine, ...filled];
 }

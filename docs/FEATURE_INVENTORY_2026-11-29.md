@@ -40,7 +40,7 @@ Storage column: `S.x` = field of `WhatchadoinState`, `R.x` = field of the active
 Same card/form as life goals, scoped to the **active routine**. Extra: linking habits to the goal from the form (writes `routineGoalIds` on the **habits**, not on the goal). Storage `R.routineGoals[]`.
 
 ### 1.3 Goals: Money (`MoneyPane.tsx`, `WalletModal.tsx`)
-Money goals with a cost; "wallet goal" view (sum of unfinished costs across life + routine + money goals that have a cost, computed in `App.tsx`: `walletTotal`); shortcut to the Coins ledger; linked-items drawer (habits linked through `moneyGoalIds`). Storage `S.goals.money[]`. The header "Wallet goal" button opens `WalletModal` (list of all cost goals). Public mode filters by `isPublic` or a literal `[public]` in the name.
+Money goals with a cost; "wallet goal" view (sum of unfinished costs across life + routine + money goals that have a cost, computed in `App.tsx`: `walletTotal`); shortcut to the Coins ledger; linked-items drawer (habits linked through `moneyGoalIds`). Storage `S.goals.money[]`. The header "Wallet goal" button opens `WalletModal` (list of all cost goals). Public mode filters by `isPublic` (D78).
 
 ### 1.4 Tasks (`TasksPane.tsx`)
 Quick-add input, tick, delete, "Clear finished" with undo toast, private/public toggle on add, elapsed time chip. Storage `S.tasks.quick[]` `{id, name, completed, createdAt, completedAt?, isPublic}`. Sort/search/reorder arrows. No due date, priority, tags, sub-tasks or recurrence.
@@ -122,7 +122,7 @@ Voice mic in the header menu (`WebMCPVoiceMic`), chat window at the URL `/ai` (`
 
 ---
 
-## 2. Data model (`src/types/schema.ts`, `types/*.ts`; normalisers in `storageManager.ensureValidState`, `sync.normalizeRemotePayload`, `mcp-server/store.normalizeLoadedState`)
+## 2. Data model (`src/types/schema.ts`, `types/*.ts`; one loader `src/utils/loadState.ts` used by app storage, Gist/import and MCP)
 
 ### 2.1 Top level
 `WhatchadoinState = { version, updatedAt, revision?, lineage?, activeRoutineId, routines[], plans, goals, tasks, counters[], milestones{}, coins, quotes[], settings, contentDispatch|null }` (live file has all keys except `lineage`).
@@ -234,7 +234,7 @@ Pull on load, merge with `granularUnionMerge`, push after a 2-minute batch (`SYN
 |---|---|---|
 | Export | canonical `WhatchadoinState` JSON (`whatchadoin_os_full_backup_<ts>.json`) | `App.tsx::exportAllData` |
 | Export | Coins ledger CSV | `CoinsPane.tsx::exportCSV` |
-| Import / Gist pull | **(1) canonical** (has `plans.byRoutine`) | `sync.ts::normalizeRemotePayload` case 1 |
+| Import / Gist pull | **(1) canonical** (has `plans.byRoutine`) | `utils/loadState.ts::loadState` (current, flat and `whatchadoin_*` shapes) |
 | | **(2) legacy dictionary**: object whose keys are `whatchadoin_*`, values JSON strings | case 2 |
 | | **(3) legacy flat**: `allPlans, allFolders, lifeGoals, moneyGoals, quickTasks, coinsEntries, coinsTargets, currency, aiConfig...` | case 3 |
 | First run | legacy individual localStorage keys | `storageManager.migrateLegacyStorage()` |
@@ -284,7 +284,7 @@ Legend: **N** needed, **-** not needed, **D** different implementation needed. R
 | What | Copies |
 |---|---|
 | Tool implementations | `useWebMCPIntegration.ts` (60) vs `mcp-server/handlers.ts` (60); schemas shared |
-| State normaliser | `storageManager.ensureValidState`, `sync.normalizeRemotePayload` (3 shapes), `mcp-server/store.normalizeLoadedState` (2 shapes) |
+| State normaliser | `utils/loadState.ts::loadState` (one loader, 3 shapes; app/Gist/MCP wrap it) |
 | State types | `src/types/*` vs `mcp-server/types.ts` (272 lines, hand-copied "byte-for-byte") |
 | Helpers `parseTimeStringToMinutes`, `formatMinutesToTime`, `normalizeDayName`, `formatDate`, `getTodayDateStr`, `addDays`, `formatDisplayDate` | hook, `mcp-server/store.ts`, `counterStore.ts`, `dispatchStore.ts` (the last two duplicate each other), `utils.ts` |
 | Gist client | `src/sync.ts` and `mcp-server/sync.ts` |
@@ -363,5 +363,5 @@ Merge caveats found in code: `timeLogs` and `habitProgress` merge at **day level
 8. **Sync merge never deletes** (resurrection), merges `timeLogs` per day, and drops remote `lifeFolders`.
 9. **Counters lose history**: only today's events and aggregate totals survive rollover, which limits both charts and any import of past counts.
 10. **Legacy localStorage monkey-patch** changes `localStorage` globally inside the host page; in the plugin the app runs in a `srcdoc` iframe, so theme and Gist credentials are per-iframe-origin and may not persist.
-11. **Public mode is cosmetic**: it filters the view by `isPublic` or the text `[public]`; the data (and money ledger) is still in the file, Gist and AI prompt.
+11. **Public mode is cosmetic**: it filters the view by `isPublic` (D78); the data (and money ledger) is still in the file, Gist and AI prompt.
 12. **Tests**: `test:sync` reads the real data file; `verify:layout` needs a live server; no unit tests for the MCP handlers, which is where the drift above hides.

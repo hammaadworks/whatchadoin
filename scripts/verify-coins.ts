@@ -70,5 +70,12 @@ assert.equal(next.find((r: any) => r.id === 'x')!.tag, 'keep-me');
 assert.equal(next.filter((r: any) => r.year === 2026 && r.month === 9).length, 1, 'Sep was logged: not overwritten');
 assert.equal(next.filter((r: any) => r.year === 2026 && r.month === 10).length, 2, 'Oct was empty: filled');
 assert.equal(zeroRowsFor(['2026-10'])[0]!.source, NO_EARNINGS);
+assert.equal(next.find((r: any) => r.id === 'c')!.isPublic, undefined, 'entries are private by default');
+// Public switch per entry: on is saved as a flag, off removes it (never text in the source or note)
+const pub = applyMonthDraft(withExtra, 2026, 8, [{id: 'c', source: 'xmfclub', amount: '26000', notes: '', isPublic: true}], ['2026-10']);
+assert.equal(pub.find((r: any) => r.id === 'c')!.isPublic, true);
+assert.equal(pub.find((r: any) => r.year === 2026 && r.month === 10)!.isPublic, true, 'a filled month copies the switch');
+const off = applyMonthDraft(pub, 2026, 8, [{id: 'c', source: 'xmfclub', amount: '26000', notes: '', isPublic: false}], []);
+assert.ok(!('isPublic' in off.find((r: any) => r.id === 'c')!), 'switched off: flag removed');
 
 console.log('coins: all checks passed');

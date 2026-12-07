@@ -57,6 +57,7 @@ Before writing a helper, use the shared one. Copies drifted and caused real bugs
 | Times of day, weekday names, day mappings | `src/utils/time.ts` |
 | Flatten a routine's habits | `habitsOf` in `src/utils/dailyGist.ts` |
 | Public Mode filtering | `src/utils/publicItems.ts` (`isPublicItem`, `visibleIn`, `isMilestoneBlockPublic`) |
+| Read any state (file, Gist, backup, old export) into a whole state; default state | `loadState`, `createDefaultState` in `src/utils/loadState.ts` (new fields are added there once) |
 | Is this a whole planner state (before any write) | `stateProblem` in `src/utils/stateShape.ts` |
 | Journal folder / note path | `cleanVaultFolder`, `journalNotePath` in `src/utils/journal.ts` |
 | Colours | `PRESET_COLORS`, `randomPresetColor` in `src/utils/colors.ts`; `<ColorSwatchPicker>` |

@@ -123,6 +123,7 @@ export interface Routine {
     dailyLogs?: Record<string, Record<string, boolean>>;
     habitExperiences?: Record<string, Record<string, HabitExperience>>;
     habitProgress?: Record<string, Record<string, HabitProgressEntry>>;
+    /** Old per-routine time logs; read once into `state.timeLogs` (utils/loadState) and then removed. */
     timeLogs?: Record<string, any>;
     /** Daily Gist: counters pinned to the gist; empty or absent = the daily counters. */
     gistCounterIds?: string[];

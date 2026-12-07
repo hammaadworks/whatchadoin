@@ -1,4 +1,5 @@
-import {isMilestoneBlockPublic, visibleIn} from '../utils/publicItems';
+import {isMilestonePublic, visibleIn} from '../utils/publicItems';
+import {useMilestonesPublic} from '../hooks/useMilestonesPublic';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {DayMapping, Habit, Routine, RoutineGoal} from '../types/routine';
@@ -44,9 +45,10 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     const visibleRoutineGoals = useMemo(() => (routineGoals || []).filter(visibleIn(isPublicView)), [routineGoals, isPublicView]);
     const visibleLifeGoals = useMemo(() => (lifeGoals || []).filter(visibleIn(isPublicView)), [lifeGoals, isPublicView]);
     const visibleMoneyGoals = useMemo(() => (moneyGoals || []).filter(visibleIn(isPublicView)), [moneyGoals, isPublicView]);
-    /** What a milestone's @tag can point at (a milestone tagged to a public goal is public, as in the Milestones tab). */
-    const tagTargets = useMemo(() => [...visibleHabits, ...visibleRoutineGoals, ...visibleLifeGoals, ...visibleMoneyGoals],
-        [visibleHabits, visibleRoutineGoals, visibleLifeGoals, visibleMoneyGoals]);
+    const milestonesPublic = useMilestonesPublic();
+    /** A day's milestone blocks, public ones only in Public Mode (dots, colours and the day panel all use this). */
+    const visibleBlocksOn = (dateStr: string) => (milestones[dateStr] || '').split('\n\n').map(b => b.trim()).filter(Boolean)
+        .filter(b => !isPublicView || isMilestonePublic(milestonesPublic, dateStr, b));
 
     // One month at a time. `viewMonth` is an index into the routine's months; null = follow the selected day (or today).
     const [viewMonth, setViewMonth] = useState<number | null>(null);
@@ -167,9 +169,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     };
 
     /** A day's milestones (title, colour, done), public ones only in Public Mode. */
-    const milestonesOn = (dateStr: string) => (milestones[dateStr] || '').split('\n\n').map(b => b.trim()).filter(Boolean)
-        .filter(b => !isPublicView || isMilestoneBlockPublic(b, tagTargets))
-        .map(b => { const m = parseMilestoneBlock(b, dateStr); return {name: m.cleanName.replace(/\[public\]/gi, '').trim(), done: m.done, color: milestoneColorsFor(b)[0]!}; });
+    const milestonesOn = (dateStr: string) => visibleBlocksOn(dateStr)
+        .map(b => { const m = parseMilestoneBlock(b, dateStr); return {name: m.cleanName, done: m.done, color: milestoneColorsFor(b)[0]!}; });
     const focusDate = selectedTargetDate && isDateInRange(selectedTargetDate) ? selectedTargetDate : (todayInRange ? todayStr : null);
     const focusDue = focusDate ? getGoalsForDateStr(focusDate) : [];
     const focusDone = focusDate ? focusDue.filter(g => activeRoutine.dailyLogs?.[focusDate]?.[g.id] === true).length : 0;
@@ -244,8 +245,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                 const dayExperiences = (activeRoutine as any).habitExperiences?.[dateStr];
                 const hasExperiences = !!(dayExperiences && Object.values(dayExperiences).some((exp: any) => exp && (exp.note || exp.mediaUrl || exp.rating)));
 
-                const dayMilestonesText = milestones[dateStr] || '';
-                const hasMilestone = dayMilestonesText.trim().length > 0 && (!isPublicView || dayMilestonesText.split('\n\n').some(b => isMilestoneBlockPublic(b, tagTargets)));
+                const dayMilestonesText = visibleBlocksOn(dateStr).join('\n\n');
+                const hasMilestone = dayMilestonesText.length > 0;
                 const milestoneColors = hasMilestone ? milestoneColorsFor(dayMilestonesText) : [];
 
                 const state = completed ? 'done' : isPartialDay ? 'partial' : 'none';

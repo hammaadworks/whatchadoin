@@ -6,10 +6,9 @@ import {
     type NoteItem,
     type CounterItem,
     STORAGE_KEYS,
-    SYNC_TIMINGS,
-    createDefaultState
+    SYNC_TIMINGS
 } from './types/schema';
-import { memosOf, normalizeMemos, sanitizeRoutine } from './utils';
+import { loadState } from './utils/loadState';
 
 export type SyncStatus = 'idle' | 'syncing' | 'pending' | 'error' | 'unconfigured';
 export type SyncErrorType = 'auth' | 'scope' | 'notFound' | 'network' | 'parse' | 'unknown';
@@ -194,151 +193,18 @@ export const canonicalizeJson = (value: any): any => {
 };
 
 /**
- * Normalizes raw remote payload into canonical WhatchadoinState schema,
- * seamlessly converting legacy sync dictionary or flat backup if needed.
+ * A Gist payload or backup file as a whole state (shared loader). `lineage` is dropped on purpose: the next write takes
+ * the local file's lineage (storageManager.queueLocalApiWrite) instead of marking the file as another history.
  */
 export const normalizeRemotePayload = (rawStr: string): WhatchadoinState => {
-    const defaultState = createDefaultState();
-    let parsed: any;
+    let parsed: unknown;
     try {
         parsed = JSON.parse(rawStr);
     } catch {
-        return defaultState;
+        parsed = null;
     }
-
-    if (!parsed || typeof parsed !== 'object') return defaultState;
-
-    // Case 1: Already canonical WhatchadoinState
-    const memos = memosOf(parsed);
-    if (memos && typeof memos.byRoutine === 'object') {
-        return {
-            version: parsed.version || 1,
-            updatedAt: parsed.updatedAt || new Date().toISOString(),
-            revision: typeof parsed.revision === 'number' ? parsed.revision : 1,
-            activeRoutineId: parsed.activeRoutineId || 'routine-1',
-            routines: Array.isArray(parsed.routines) ? parsed.routines.map(sanitizeRoutine) : defaultState.routines,
-            plans: normalizeMemos(parsed),
-            goals: {
-                life: Array.isArray(parsed.goals?.life) ? parsed.goals.life : [],
-                money: Array.isArray(parsed.goals?.money) ? parsed.goals.money : []
-            },
-            tasks: {
-                quick: Array.isArray(parsed.tasks?.quick) ? parsed.tasks.quick : []
-            },
-            counters: Array.isArray(parsed.counters) ? parsed.counters : [],
-            milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
-            ...(parsed.milestonesDone && typeof parsed.milestonesDone === 'object' ? { milestonesDone: parsed.milestonesDone } : {}),
-            coins: {
-                entries: Array.isArray(parsed.coins?.entries) ? parsed.coins.entries : [],
-                targets: parsed.coins?.targets && typeof parsed.coins.targets === 'object' ? parsed.coins.targets : {}
-            },
-            quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
-            settings: {
-                currency: parsed.settings?.currency || 'USD',
-                aiConfig: parsed.settings?.aiConfig || {}
-            },
-            contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
-        };
-    }
-
-    // Case 2: Legacy dictionary of whatchadoin_* string values
-    const isLegacyDict = Object.keys(parsed).some(k => k.startsWith('whatchadoin_'));
-    if (isLegacyDict) {
-        const state = createDefaultState();
-        try {
-            if (parsed.whatchadoin_routines) {
-                const r = JSON.parse(parsed.whatchadoin_routines);
-                if (Array.isArray(r)) state.routines = r.map(sanitizeRoutine);
-            }
-            if (parsed.whatchadoin_active_routine_id) {
-                state.activeRoutineId = parsed.whatchadoin_active_routine_id;
-            }
-            if (parsed.whatchadoin_life_goals) {
-                state.goals.life = JSON.parse(parsed.whatchadoin_life_goals);
-            }
-            if (parsed.whatchadoin_money_goals) {
-                state.goals.money = JSON.parse(parsed.whatchadoin_money_goals);
-            }
-            if (parsed.whatchadoin_quick_tasks) {
-                state.tasks.quick = JSON.parse(parsed.whatchadoin_quick_tasks);
-            }
-            if (parsed.whatchadoin_counters) {
-                state.counters = JSON.parse(parsed.whatchadoin_counters);
-            }
-            if (parsed.whatchadoin_milestones) {
-                state.milestones = JSON.parse(parsed.whatchadoin_milestones);
-            }
-            if (parsed.whatchadoin_coins_entries) {
-                state.coins.entries = JSON.parse(parsed.whatchadoin_coins_entries);
-            }
-            if (parsed.whatchadoin_coins_targets) {
-                state.coins.targets = JSON.parse(parsed.whatchadoin_coins_targets);
-            }
-            if (parsed.whatchadoin_quotes) {
-                state.quotes = JSON.parse(parsed.whatchadoin_quotes);
-            }
-            if (parsed.whatchadoin_currency) {
-                state.settings.currency = parsed.whatchadoin_currency;
-            }
-            if (parsed.whatchadoin_ai_config) {
-                state.settings.aiConfig = JSON.parse(parsed.whatchadoin_ai_config);
-            }
-            if (parsed.whatchadoin_content_dispatch) {
-                state.contentDispatch = JSON.parse(parsed.whatchadoin_content_dispatch);
-            }
-            if (parsed.whatchadoin_life_plans) {
-                state.plans.lifePlans = JSON.parse(parsed.whatchadoin_life_plans);
-            }
-            if (parsed.whatchadoin_life_plans_folders) {
-                state.plans.lifeFolders = JSON.parse(parsed.whatchadoin_life_plans_folders);
-            }
-
-            Object.keys(parsed).forEach(k => {
-                if (k.startsWith('whatchadoin_plans_folders_')) {
-                    const rId = k.replace('whatchadoin_plans_folders_', '');
-                    state.plans.foldersByRoutine[rId] = JSON.parse(parsed[k]);
-                } else if (k.startsWith('whatchadoin_plans_') && k !== 'whatchadoin_plans_folders') {
-                    const rId = k.replace('whatchadoin_plans_', '');
-                    state.plans.byRoutine[rId] = JSON.parse(parsed[k]);
-                }
-            });
-        } catch {}
-        return state;
-    }
-
-    // Case 3: Flat legacy backup structure (allPlans, lifeGoals, etc.)
-    return {
-        version: 1,
-        updatedAt: new Date().toISOString(),
-        revision: 1,
-        activeRoutineId: parsed.activeRoutineId || 'routine-1',
-        routines: Array.isArray(parsed.routines) ? parsed.routines.map(sanitizeRoutine) : defaultState.routines,
-        plans: {
-            byRoutine: parsed.allPlans || {},
-            foldersByRoutine: parsed.allFolders || {},
-            lifePlans: Array.isArray(parsed.lifePlans) ? parsed.lifePlans : [],
-            lifeFolders: Array.isArray(parsed.lifeFolders) ? parsed.lifeFolders : []
-        },
-        goals: {
-            life: Array.isArray(parsed.lifeGoals) ? parsed.lifeGoals : [],
-            money: Array.isArray(parsed.moneyGoals) ? parsed.moneyGoals : []
-        },
-        tasks: {
-            quick: Array.isArray(parsed.quickTasks) ? parsed.quickTasks : []
-        },
-        counters: Array.isArray(parsed.counters) ? parsed.counters : [],
-        milestones: parsed.milestones && typeof parsed.milestones === 'object' ? parsed.milestones : {},
-        coins: {
-            entries: Array.isArray(parsed.coinsEntries) ? parsed.coinsEntries : [],
-            targets: parsed.coinsTargets && typeof parsed.coinsTargets === 'object' ? parsed.coinsTargets : {}
-        },
-        quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
-        settings: {
-            currency: parsed.currency || 'USD',
-            aiConfig: parsed.aiConfig || {}
-        },
-        contentDispatch: parsed.contentDispatch !== undefined ? parsed.contentDispatch : null
-    };
+    const { lineage: _lineage, ...state } = loadState(parsed);
+    return state;
 };
 
 /**
@@ -400,9 +266,6 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             }
         });
 
-        // TimeLogs union
-        const mergedTimeLogs = { ...(remR.timeLogs || {}), ...(locR.timeLogs || {}) };
-
         // HabitProgress union: Keep entry with latest updatedAt or highest current
         const mergedProgress = { ...(remR.habitProgress || {}) };
         const localProgress = locR.habitProgress || {};
@@ -445,7 +308,6 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             habits: mergedHabits,
             dailyLogs: mergedDailyLogs,
             habitExperiences: mergedExperiences,
-            timeLogs: mergedTimeLogs,
             habitProgress: mergedProgress,
             ...gistMaps
         });
@@ -578,6 +440,10 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         },
         counters: mergedCounters,
         milestones: mergedMilestones,
+        // a date's Public switches come from the side whose text won for that date
+        milestonesPublic: Object.fromEntries(Object.keys(mergedMilestones)
+            .map(d => [d, (d in local.milestones ? local : remote).milestonesPublic?.[d]] as const)
+            .filter((e): e is readonly [string, string[]] => !!e[1]?.length)),
         ...(local.milestonesDone || remote.milestonesDone ? { milestonesDone: { ...(remote.milestonesDone || {}), ...(local.milestonesDone || {}) } } : {}),
         coins: {
             entries: mergedCoinsEntries,
@@ -585,10 +451,14 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         },
         quotes: mergedQuotes,
         settings: {
+            ...remote.settings,
+            ...local.settings,
             currency: local.settings.currency || remote.settings.currency,
             aiConfig: { ...remote.settings.aiConfig, ...local.settings.aiConfig }
         },
-        contentDispatch: local.contentDispatch || remote.contentDispatch
+        contentDispatch: local.contentDispatch || remote.contentDispatch,
+        // union by id, local wins (as tasks and coins)
+        timeLogs: [...local.timeLogs, ...remote.timeLogs.filter(r => !local.timeLogs.some(l => l.id === r.id))]
     };
 };
 
