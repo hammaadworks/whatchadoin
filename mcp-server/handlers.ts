@@ -11,7 +11,8 @@ import path from 'node:path';
 import { isReservedRoutineName } from '../src/services/memoScope.ts';
 import { findByNameOrId, normName } from '../src/utils/lookup.ts';
 import { getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
-import { timelogTools } from '../src/tools/timelog.ts';
+import { sharedTools } from '../src/tools/index.ts';
+import { applyColourChoice } from '../src/tools/lifeAreas.ts';
 import { journalMonths, journalReadResult } from '../src/tools/journal.ts';
 import { startsPublic } from '../src/utils/publicItems.ts';
 import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
@@ -348,6 +349,7 @@ handlers['add_life_goal'] = async (inputs: any) => {
         createdAt: new Date().toISOString(),
         type: 'life' as const
     };
+    applyColourChoice(store.getState(), newGoal, inputs);
     goals.push(newGoal);
     store.setLifeGoals(goals);
     return { success: true, goal: newGoal, message: `Added life goal '${name}'.` };
@@ -375,6 +377,7 @@ handlers['add_routine_goal'] = async (inputs: any) => {
         createdAt: new Date().toISOString(),
         type: 'routine'
     };
+    applyColourChoice(store.getState(), newGoal, inputs);
     store.updateActiveRoutine({ routineGoals: [...current, newGoal] });
     return { success: true, goal: newGoal, message: `Added routine goal '${name}' to routine '${active.name}'.` };
 };
@@ -398,6 +401,7 @@ handlers['add_money_goal'] = async (inputs: any) => {
         createdAt: new Date().toISOString(),
         type: 'money' as const
     };
+    applyColourChoice(store.getState(), newGoal, inputs);
     goals.push(newGoal);
     store.setMoneyGoals(goals);
     return { success: true, goal: newGoal, message: `Added money goal '${name}' with target ${newGoal.cost}.` };
@@ -460,7 +464,7 @@ handlers['edit_goal'] = async (inputs: any) => {
     if (inputs.newName) goal.name = inputs.newName;
     if (inputs.desc !== undefined) goal.desc = inputs.desc;
     if (inputs.cost !== undefined) goal.cost = Number(inputs.cost);
-    if (inputs.color) goal.color = inputs.color;
+    applyColourChoice(store.getState(), goal, inputs);
     if (inputs.isPublic !== undefined) goal.isPublic = Boolean(inputs.isPublic);
     const link = cleanNoteLink(inputs.noteLink);
     if (link === '') delete goal.noteLink; else if (link) goal.noteLink = link;
@@ -554,6 +558,7 @@ handlers['add_habit'] = async (inputs: any) => {
         isPublic: startsPublic('habit', inputs.isPublic),
         ...(parseTags(inputs.tags).length ? { tags: parseTags(inputs.tags) } : {})
     };
+    applyColourChoice(store.getState(), newHabit, inputs);
 
     const current = active.habits || [];
     let habits: Routine['habits'];
@@ -580,7 +585,7 @@ handlers['edit_habit'] = async (inputs: any) => {
         habit.duration = dur;
         habit.time = `${dur}m`;
     }
-    if (inputs.color) habit.color = inputs.color;
+    applyColourChoice(store.getState(), habit, inputs);
     if (inputs.type) habit.type = inputs.type;
     if (inputs.days !== undefined || inputs.templateIds !== undefined) Object.assign(habit, habitTemplateLinks(active, inputs));
     if (inputs.isPublic !== undefined) habit.isPublic = Boolean(inputs.isPublic);
@@ -1209,9 +1214,9 @@ handlers['delete_milestone'] = async (inputs: any) => {
 };
 
 // ---------------------------------------------------------------------------
-// 27. Timelogs: the shared tools (src/tools/timelog.ts), same code as the app
+// 27. Shared tools (src/tools: timelog, life areas), same code as the app
 // ---------------------------------------------------------------------------
-for (const [name, tool] of Object.entries(timelogTools)) {
+for (const [name, tool] of Object.entries(sharedTools)) {
     handlers[name] = async (inputs: any = {}) => {
         const out = tool(store.getState(), inputs, { today: todayYmd() });
         if (out.state) store.apply(out.state);

@@ -455,15 +455,23 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             ...remote.settings,
             ...local.settings,
             currency: local.settings.currency || remote.settings.currency,
-            aiConfig: { ...remote.settings.aiConfig, ...local.settings.aiConfig }
+            aiConfig: { ...remote.settings.aiConfig, ...local.settings.aiConfig },
+            // union by id, local wins (an import on a new device keeps the backup's areas and their members)
+            ...(local.settings.lifeAreas || remote.settings.lifeAreas ? { lifeAreas: unionById(local.settings.lifeAreas ?? [], remote.settings.lifeAreas ?? []) } : {})
         },
         contentDispatch: local.contentDispatch || remote.contentDispatch,
         // union by id, local wins (as tasks and coins)
-        timeLogs: [...local.timeLogs, ...remote.timeLogs.filter(r => !local.timeLogs.some(l => l.id === r.id))],
+        timeLogs: unionById(local.timeLogs, remote.timeLogs),
         // the running timer is this device's: keep it, never revive one stopped here
         ...(local.timer ? { timer: local.timer } : {})
     };
 };
+
+/** Local items, then remote items whose id is not local. */
+function unionById<T extends { id: string }>(local: T[], remote: T[]): T[] {
+    const ids = new Set(local.map(l => l.id));
+    return [...local, ...remote.filter(r => !ids.has(r.id))];
+}
 
 export const exportLocalData = (): string => {
     return JSON.stringify(canonicalizeJson(storedState(storageManager.getState()))); // slim at rest, like the file

@@ -1,9 +1,9 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Play, Square} from 'lucide-react';
 import {useAppState} from '../../hooks/useAppState';
-import {runTimeTool, useTimer} from '../../hooks/useTimeLogs';
-import {habitPlannedVsActual} from '../../tools/timelog';
-import {habitsOf} from '../../utils/dailyGist';
+import {useTimeLogs, useTimer} from '../../hooks/useTimeLogs';
+import {runTool} from '../../services/sharedTools';
+import {plannedMinutes, plannedVsActual, runningTimer} from '../../tools/timelog';
 import {isPublicItem} from '../../utils/publicItems';
 import {formatDuration} from '../../utils';
 import {toast} from '../../utils/toast';
@@ -19,7 +19,7 @@ export function TimerButton({habitId, name}: {habitId: string; name: string}) {
                 title={running ? 'Stop: ticks the habit and logs the time' : 'Start timer'}
                 onClick={e => {
                     e.stopPropagation();
-                    if (running) stopTimer(); else runTimeTool('start_timer', {habitId});
+                    if (running) stopTimer(); else runTool('start_timer', {habitId});
                 }}>
             {running ? <Square size={12} fill="currentColor"/> : <Play size={12} fill="currentColor"/>}
         </button>
@@ -27,7 +27,7 @@ export function TimerButton({habitId, name}: {habitId: string; name: string}) {
 }
 
 function stopTimer() {
-    const out = runTimeTool('stop_timer');
+    const out = runTool('stop_timer');
     if (out?.message) toast([out.message, ...(out.warnings ?? [])].join(' '));
 }
 
@@ -41,16 +41,17 @@ const clock = (ms: number) => {
 /** Header pill "● Boxing 12:34 ■" while a timer runs, on every screen (hidden in Public Mode for a private habit). */
 export function TimerPill({isPublicView}: {isPublicView: boolean}) {
     const timer = useTimer();
-    const routine = useAppState(s => s.routines.find(r => r.id === s.activeRoutineId));
+    // the habit of the routine it started in, even after a switch; primitives so the pill re-renders only when they change
+    const habitName = useAppState(s => runningTimer(s)?.habit?.name);
+    const habitPublic = useAppState(s => isPublicItem(runningTimer(s)?.habit));
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         if (!timer) return;
         const t = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(t);
     }, [timer]);
-    const habit = timer && routine ? habitsOf(routine).find(h => h.id === timer.habitId) : undefined;
-    if (!timer || (isPublicView && !isPublicItem(habit))) return null;
-    const name = habit?.name || 'Timer';
+    if (!timer || (isPublicView && !habitPublic)) return null;
+    const name = habitName || 'Timer';
     return (
         <span className="timer-pill" role="status">
             <span className="timer-pill-dot" aria-hidden="true"/>
@@ -65,8 +66,9 @@ export function TimerPill({isPublicView}: {isPublicView: boolean}) {
 
 /** "planned 30m · actual avg 38m" (UX rule 4): quiet until 3 timed sessions, highlighted only when off by >20%. */
 export function PlannedVsActual({habitId, plannedShown = false}: {habitId: string; plannedShown?: boolean}) {
-    const state = useAppState(s => s);
-    const pv = useMemo(() => habitPlannedVsActual(state, habitId), [state, habitId]);
+    const planned = useAppState(s => plannedMinutes(s, habitId));
+    const timeLogs = useTimeLogs();
+    const pv = useMemo(() => plannedVsActual(planned, timeLogs, habitId), [planned, timeLogs, habitId]);
     if (!pv.enoughData || !pv.plannedMinutes) return null;
     return (
         <span className={`time-insight${pv.offBy ? ' is-off' : ''}`}

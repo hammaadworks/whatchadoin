@@ -14,7 +14,8 @@ import {parseTags} from '../utils/habitTags';
 import type {Routine} from '../types/routine';
 import type {CounterItem} from '../types/counter';
 import type {WhatchadoinState} from '../types/schema';
-import {HowLongRow, offerHowLong} from './timelog/HowLong';
+import {HowLongRow} from './timelog/HowLong';
+import {offerHowLong} from './timelog/howLongOffer';
 import {PlannedVsActual} from './timelog/HabitTimer';
 
 interface DailyGistProps {

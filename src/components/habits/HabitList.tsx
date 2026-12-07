@@ -13,7 +13,8 @@ import { moveItemRelativeTo } from '../../hooks/useDragReorder';
 import { getGoalColor, getCardBgStyle, parseDuration, getEffectiveHabitBlocks } from '@/utils.ts';
 import { formatTime } from '@/features/timeline/timeUtils';
 import { todayYmd } from '../../utils/localDate';
-import { HowLongRow, offerHowLong } from '../timelog/HowLong';
+import { HowLongRow } from '../timelog/HowLong';
+import { offerHowLong } from '../timelog/howLongOffer';
 import { PlannedVsActual, TimerButton } from '../timelog/HabitTimer';
 
 interface HabitListProps {

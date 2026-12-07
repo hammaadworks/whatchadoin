@@ -19,6 +19,7 @@ export interface MoneyGoal {
     name: string;
     cost: number;
     color?: string;
+    areaId?: string;
     completed?: boolean;
     createdAt?: string;
     completedAt?: string;
@@ -63,6 +64,7 @@ export default function MoneyPane({
     const [moneyGoalForm, setMoneyGoalForm] = useState<{
         name: string,
         color: string,
+        areaId?: string,
         cost: string,
         desc: string,
         isPublic?: boolean,
@@ -89,7 +91,7 @@ export default function MoneyPane({
         setEditingMoneyGoalId(null);
         setEditingGoalType('money');
         const randomColor = randomPresetColor();
-        setMoneyGoalForm({name: '', isPublic: true, color: randomColor, cost: '', desc: '', category: 'money', noteLink: ''});
+        setMoneyGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', cost: '', desc: '', category: 'money', noteLink: ''});
         setShowMoneyGoalModal(true);
     };
 
@@ -103,6 +105,7 @@ export default function MoneyPane({
         setMoneyGoalForm({
             name: goalName,
             color: goalColor,
+            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
             cost: goal.cost !== undefined && goal.cost !== null ? String(goal.cost) : '',
             desc: goal.desc || '',
             noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',

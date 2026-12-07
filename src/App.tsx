@@ -111,37 +111,27 @@ const DailyGist = safeLazy(() => import('./components/DailyGist'));
 
 export default function App() {
     useA11yEnhancer();
-    const lastStoreRef = useRef<{
-        routines?: any[];
-        lifeGoals?: any[];
-        moneyGoals?: any[];
-        milestones?: Record<string, string>;
-        activeRoutineId?: string;
-    }>({
-        routines: storageManager.getRoutines(),
-        lifeGoals: storageManager.getGoals().life,
-        moneyGoals: storageManager.getGoals().money,
-        milestones: storageManager.getMilestones(),
-        activeRoutineId: storageManager.getState().activeRoutineId
-    });
-    const [routines, setRoutines] = useState<any[]>(() => storageManager.getRoutines());
-    const [lifeGoals, setLifeGoals] = useState<any[]>(() => storageManager.getGoals().life);
-    const [moneyGoals, setMoneyGoals] = useState<any[]>(() => storageManager.getGoals().money);
+    // Every value React got from the store. Only a value made here (an edit) is written back; a store value is never,
+    // even a stale one: on a fresh device the file can be adopted before the first effects run, and writing the
+    // initial default routines back then replaced the whole file (found 2026-12-07).
+    const fromStore = useRef(new WeakSet<object>());
+    const mark = <T extends object>(v: T): T => { fromStore.current.add(v); return v; };
+    const isEdit = (v: object) => !fromStore.current.has(v);
+    const [routines, setRoutines] = useState<any[]>(() => mark(storageManager.getRoutines()));
+    const [lifeGoals, setLifeGoals] = useState<any[]>(() => mark(storageManager.getGoals().life));
+    const [moneyGoals, setMoneyGoals] = useState<any[]>(() => mark(storageManager.getGoals().money));
     const [activeRoutineId, setActiveRoutineId] = useState<string>(() => storageManager.getState().activeRoutineId);
-    const [milestones, setMilestones] = useState<Record<string, string>>(() => storageManager.getMilestones());
+    const shownActiveId = useRef(activeRoutineId);
+    const [milestones, setMilestones] = useState<Record<string, string>>(() => mark(storageManager.getMilestones()));
 
     useEffect(() => {
-        if (lastStoreRef.current.milestones === milestones) return;
+        if (!isEdit(milestones)) return;
         storageManager.updateMilestones(milestones);
     }, [milestones]);
 
     useEffect(() => {
         const handleMilestonesUpdate = (e: any) => {
-            if (e.detail) {
-                setMilestones(e.detail);
-            } else {
-                setMilestones(storageManager.getMilestones());
-            }
+            setMilestones(e.detail || mark(storageManager.getMilestones())); // a sent value is an edit: written back as before
         };
         window.addEventListener('whatchadoin_milestones_updated', handleMilestonesUpdate);
         return () => {
@@ -151,18 +141,11 @@ export default function App() {
 
     useEffect(() => {
         const unsub = storageManager.subscribe((st) => {
-            lastStoreRef.current = {
-                routines: st.routines,
-                lifeGoals: st.goals.life,
-                moneyGoals: st.goals.money,
-                milestones: st.milestones,
-                activeRoutineId: st.activeRoutineId
-            };
-            setRoutines(st.routines);
+            setRoutines(mark(st.routines));
             setActiveRoutineId(st.activeRoutineId);
-            setLifeGoals(st.goals.life);
-            setMoneyGoals(st.goals.money);
-            setMilestones(st.milestones);
+            setLifeGoals(mark(st.goals.life));
+            setMoneyGoals(mark(st.goals.money));
+            setMilestones(mark(st.milestones));
             // A file pulled later may still carry an old keyed aiConfig: adopt it once (no-op if settings exist).
             const legacyAI = storageManager.takeLegacyAIConfig();
             if (legacyAI) void loadAIConfig(legacyAI).then(setAiConfigState);
@@ -396,17 +379,17 @@ export default function App() {
     }, [aiDockState]);
 
     useEffect(() => {
-        if (lastStoreRef.current.lifeGoals === lifeGoals) return;
+        if (!isEdit(lifeGoals)) return;
         storageManager.updateLifeGoals(lifeGoals);
     }, [lifeGoals]);
 
     useEffect(() => {
-        if (lastStoreRef.current.moneyGoals === moneyGoals) return;
+        if (!isEdit(moneyGoals)) return;
         storageManager.updateMoneyGoals(moneyGoals);
     }, [moneyGoals]);
 
     useEffect(() => {
-        if (lastStoreRef.current.routines === routines) return;
+        if (!isEdit(routines)) return;
         storageManager.updateRoutines(routines);
     }, [routines]);
 
@@ -417,7 +400,12 @@ export default function App() {
     }, [routines, activeRoutineId]);
 
     useEffect(() => {
-        if (lastStoreRef.current.activeRoutineId === activeRoutineId) return;
+        // a string cannot be marked: write only when React's value changed (never on mount, never a stale initial id)
+        // and differs from the store
+        if (shownActiveId.current === activeRoutineId) return;
+        shownActiveId.current = activeRoutineId;
+        const st = storageManager.getState();
+        if (st.activeRoutineId === activeRoutineId || !st.routines.some(r => r.id === activeRoutineId)) return;
         storageManager.setActiveRoutineId(activeRoutineId);
     }, [activeRoutineId]);
 

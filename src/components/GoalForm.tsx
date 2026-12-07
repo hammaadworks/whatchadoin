@@ -1,4 +1,4 @@
-import ColorSwatchPicker from './ColorSwatchPicker';
+import AreaPicker from './AreaPicker';
 import React from 'react';
 import {Copy, Star, Target, Wallet} from 'lucide-react';
 import {PublicSwitch} from './PublicSwitch';
@@ -10,6 +10,8 @@ import {getVaultMemos} from '../services/vaultMemos';
 export interface GoalFormState {
     name: string;
     color: string;
+    /** life area ('' = own colour); see AreaPicker */
+    areaId?: string;
     desc: string;
     cost?: string | number;
     isPublic?: boolean;
@@ -156,10 +158,10 @@ export default function GoalForm({
                     <label style={{
                         fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
                     }}>
-                        Theme Color
+                        Colour
                         {colorError && <span style={{color: 'var(--danger)', marginLeft: '8px'}}>{colorError}</span>}
                     </label>
-                    <ColorSwatchPicker value={formData.color || ''} onChange={color => { setColorError(''); setFormData({...formData, color}); }}/>
+                    <AreaPicker value={{areaId: formData.areaId || '', color: formData.color || ''}} onChange={c => { setColorError(''); setFormData({...formData, ...c}); }}/>
                 </div>
 
                 <PublicSwitch checked={!!formData.isPublic} onChange={isPublic => setFormData({...formData, isPublic})} what="goal"/>

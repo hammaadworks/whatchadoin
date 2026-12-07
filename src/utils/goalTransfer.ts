@@ -8,7 +8,7 @@ export interface TransferGoalParams {
     targetCategory: GoalCategory;
     isDuplicate?: boolean;
     formData: {
-        name: string; color: string; desc?: string; cost?: string | number; isPublic?: boolean; category?: GoalCategory;
+        name: string; color: string; areaId?: string; desc?: string; cost?: string | number; isPublic?: boolean; category?: GoalCategory;
         /** Vault path of the note that holds this goal's why and plan ('' clears it; absent leaves it untouched). */
         noteLink?: string;
     };
@@ -49,7 +49,8 @@ export function moveOrSaveGoal({
 
     const baseData = {
         name: finalName,
-        color: formData.color,
+        color: formData.areaId ? '' : formData.color, // in an area the colour comes from it (utils/lifeAreas)
+        areaId: formData.areaId || undefined,
         desc: formData.desc || '',
         cost: costValue,
         isPublic: !!formData.isPublic,

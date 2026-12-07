@@ -474,6 +474,32 @@ ok('11 timelog tools: shared list on disk, habit by name, guards, billing totals
 }
 ok('12 new-item defaults: tasks + habits public, milestones + coins + time private, explicit choice wins');
 
+// Life Areas round trip (Phase 3b): stored as areaId only, shown in the area colour, recolour follows, '' leaves the area
+{
+    res = await call('set_life_area', { name: 'Fajr', color: '#00bfff', assign: ['Run'] });
+    const run = () => disk().routines[0].habits.find((h: any) => h.name === 'Run');
+    assert.equal(run().areaId, res.area.id);
+    assert.equal(run().color, undefined, 'at rest: areaId only');
+    assert.equal(r1().habits.find((h: any) => h.name === 'Run').color, '#00BFFF', 'shown in the area colour');
+    await call('set_life_area', { name: 'Fajr', color: '#4361EE' });
+    assert.equal(r1().habits.find((h: any) => h.name === 'Run').color, '#4361EE', 'recolouring the area recolours the habit');
+    await call('add_habit', { name: 'Morning Dhikr', time: '10m', area: 'fajr' });
+    assert.equal(disk().routines[0].habits.find((h: any) => h.name === 'Morning Dhikr').areaId, res.area.id, 'add_habit takes an area');
+    await call('add_life_goal', { name: 'Area goal', area: 'Fajr' });
+    assert.equal(disk().goals.life.find((g: any) => g.name === 'Area goal').areaId, res.area.id, 'goals take an area');
+    const read = await call('read_life_areas');
+    assert.deepEqual(read.areas.map((a: any) => [a.name, a.habits, a.goals]), [['Fajr', 2, 1]]);
+    await call('edit_habit', { name: 'Run', area: '' });
+    assert.deepEqual([run().areaId, run().color], [undefined, undefined], "area '' = Auto: leaves the area, no own colour");
+    await call('edit_habit', { name: 'Morning Dhikr', color: '#FF0000' });
+    assert.deepEqual([disk().routines[0].habits.find((h: any) => h.name === 'Morning Dhikr').areaId, disk().routines[0].habits.find((h: any) => h.name === 'Morning Dhikr').color], [undefined, '#FF0000'], 'an own colour leaves the area');
+    await assert.rejects(call('add_habit', { name: 'X', area: 'Nowhere' }), /No life area "Nowhere"/);
+    await call('edit_habit', { name: 'Morning Dhikr', color: '' });
+    assert.equal(disk().routines[0].habits.find((h: any) => h.name === 'Morning Dhikr').color, undefined, "color '' = Auto");
+    await assert.rejects(call('edit_habit', { name: 'Morning Dhikr', color: 'red' }), /#FFCA3A/, 'colours are #RRGGBB');
+}
+ok('13 life areas: set/assign/recolour/read; area on add/edit habit + goal; stored as areaId only');
+
 // The MCP runs under plain `node --experimental-strip-types` (package.json "mcp"), not tsx: a value import of a file with an enum,
 // or an extensionless import, loads fine here and crashes there. Load it the real way.
 {

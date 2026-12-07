@@ -1,3 +1,4 @@
+import type { LifeArea } from '../utils/lifeAreas.ts';
 import type { Routine, QuickTask, MediaType, HabitExperience } from './routine';
 export type { Routine, QuickTask, MediaType, HabitExperience };
 import type { CounterItem } from './counter';
@@ -115,10 +116,12 @@ export interface SettingsState {
     aiConfig: AIConfig;
     /** After ticking a habit, offer "How long?" chips (absent = on). */
     askHowLong?: boolean;
+    /** The user's areas of life (name + any colour); items with an `areaId` show its colour. See utils/lifeAreas. */
+    lifeAreas?: LifeArea[];
 }
 
 /** The one running habit timer (▶/■); its start lives in state so it survives a reload. */
-export interface RunningTimer { habitId: string; start: string }
+export interface RunningTimer { habitId: string; start: string; /** the routine it started in (absent on timers saved before 2026-12-07) */ routineId?: string }
 
 /**
  * Universal Canonical State Schema

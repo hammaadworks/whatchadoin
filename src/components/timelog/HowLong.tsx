@@ -1,31 +1,18 @@
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {currentOffer, setOffer, subscribeOffer} from './howLongOffer';
 import {Ellipsis, X} from 'lucide-react';
 import {storageManager} from '../../services/storageManager';
-import {runTimeTool} from '../../hooks/useTimeLogs';
-import {habitPlannedVsActual, shouldAskHowLong} from '../../tools/timelog';
+import {runTool} from '../../services/sharedTools';
+import {plannedMinutes} from '../../tools/timelog';
 import {howLongChoices, rangeEndingAt} from '../../utils/timeLog';
-import {formatDuration} from '../../utils';
+import {formatDuration, formatTime12h} from '../../utils';
 import {toast} from '../../utils/toast';
 
-/**
- * "How long?" after a tick (UX rule 1, never overwhelm): ticking stays one tap; a quiet row offers the planned length
- * first and fades after ~6 s. Ignoring it saves nothing. One offer at a time, shown under the habit that asked.
- */
-type Offer = {habitId: string; name: string; from: string};
-let offer: Offer | null = null;
-const listeners = new Set<() => void>();
-const setOffer = (o: Offer | null) => { offer = o; listeners.forEach(fn => fn()); };
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-
-/** Call right after a tick to done. `from` names the list that renders the row (e.g. 'habits', 'gist'). */
-export function offerHowLong(habitId: string, name: string, date: string, from: string) {
-    if (shouldAskHowLong(storageManager.getState(), habitId, date)) setOffer({habitId, name, from});
-}
-
+/** The row under the habit that asked (see howLongOffer.ts); fades after FADE_MS unless held. */
 const FADE_MS = 6000;
 
 export function HowLongRow({habitId, from}: {habitId: string; from: string}) {
-    const current = useSyncExternalStore(subscribe, () => offer);
+    const current = useSyncExternalStore(subscribeOffer, currentOffer);
     const [custom, setCustom] = useState('');
     const [typing, setTyping] = useState(false);
     const [held, setHeld] = useState(false);
@@ -43,19 +30,19 @@ export function HowLongRow({habitId, from}: {habitId: string; from: string}) {
     }, [mine]);
 
     if (!mine) return null;
-    const planned = habitPlannedVsActual(storageManager.getState(), habitId).plannedMinutes;
+    const planned = plannedMinutes(storageManager.getState(), habitId);
     const save = (minutes: number) => {
         if (!(minutes > 0 && minutes < 24 * 60)) return;
-        const out = runTimeTool('add_timelog', {...rangeEndingAt(new Date(), minutes), habitId});
+        const out = runTool('add_timelog', {...rangeEndingAt(new Date(), minutes), habitId});
         setOffer(null);
-        if (out?.success) toast(`Logged ${formatDuration(minutes)} for ${current!.name}.`);
+        if (out?.entry) toast(`Logged ${formatDuration(minutes)} for ${current!.name} (${formatTime12h(out.entry.start)}–${formatTime12h(out.entry.end)}).`);
     };
 
     return (
         <div ref={rowRef} className="howlong" role="group" aria-label={`How long did ${current!.name} take?`}
              onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
              onFocus={() => setHeld(true)} onBlur={e => { if (!rowRef.current?.contains(e.relatedTarget as Node)) setHeld(false); }}>
-            <span className="howlong-q">How long?</span>
+            <span className="howlong-q">How long? <span className="howlong-hint">ending now</span></span>
             {typing ? (
                 <form className="howlong-custom" onSubmit={e => { e.preventDefault(); save(Number(custom)); }}>
                     <input type="number" inputMode="numeric" min={1} max={1439} value={custom} autoFocus

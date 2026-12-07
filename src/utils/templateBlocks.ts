@@ -8,6 +8,7 @@ import type { GoalsState, WhatchadoinState } from '../types/schema.ts';
 import type { Habit, HabitBundle, Routine, TemplateBlock, TemplateSubBlock } from '../types/routine.ts';
 import { getGoalColor } from '../utils.ts';
 import { normName } from './lookup.ts';
+import { paintGoals, paintRoutine, slimAreas } from './lifeAreas.ts';
 
 type Raw = Record<string, any>;
 const habitsIn = (r: Routine): Habit[] => (Array.isArray(r.habits) ? r.habits : [...((r.habits as Raw)?.daily ?? []), ...((r.habits as Raw)?.weekly ?? [])]);
@@ -105,4 +106,10 @@ export function slimRoutine(r: Routine): Routine {
 }
 
 /** What every writer saves. */
-export const storedState = (s: WhatchadoinState): WhatchadoinState => ({ ...s, routines: s.routines.map(slimRoutine) });
+export const storedState = (s: WhatchadoinState): WhatchadoinState => { const a = slimAreas(s); return { ...a, routines: a.routines.map(slimRoutine) }; };
+
+/** In memory after any edit: area colours, then blocks from their habits (the loader does the same on load). */
+export function fillState(s: WhatchadoinState): WhatchadoinState {
+    const goals = paintGoals(s.goals, s.settings.lifeAreas);
+    return { ...s, goals, routines: s.routines.map((r) => fillRoutine(paintRoutine(r, s.settings.lifeAreas), goals)) };
+}

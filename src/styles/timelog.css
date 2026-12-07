@@ -12,7 +12,8 @@
     color: var(--text-2);
     animation: howlongIn var(--dur-med) var(--ease-out);
 }
-.howlong-q { font-weight: 600; color: var(--text); }
+.howlong-q { display: inline-flex; flex-direction: column; line-height: 1.15; font-weight: 600; color: var(--text); }
+.howlong-hint { font-weight: 400; color: var(--text-secondary); font-size: var(--fs-xs); }
 .howlong-custom { display: flex; align-items: center; gap: var(--s-2); }
 .howlong-custom input { width: 5.5rem; min-height: 32px; font-size: var(--fs-md); padding: 0 var(--s-2); }
 button.howlong-chip {

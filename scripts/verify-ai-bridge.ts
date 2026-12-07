@@ -155,9 +155,11 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     assert.deepEqual(defs.filter((n: string) => !regNames.includes(n)), [], 'every shared tool is a browser tool');
     assert.deepEqual(regNames.filter(n => !defs.includes(n)), [], 'no browser-only tool names');
     // tools written once in src/tools/* are registered by a loop over the module (Phase 4 pattern)
-    const { timelogTools } = await import('../src/tools/timelog.ts');
-    assert.ok(mcp.includes('Object.entries(timelogTools)'), 'MCP registers the shared timelog tools');
-    const shared = Object.keys(timelogTools);
+    const { sharedTools } = await import('../src/tools/index.ts');
+    assert.ok(mcp.includes('Object.entries(sharedTools)'), 'MCP registers every shared tool (src/tools/index.ts)');
+    assert.ok(web.includes('if (isSharedTool(tool)) return applyTool(tool, args);'), 'the in-app assistant runs every shared tool');
+    const shared = Object.keys(sharedTools);
+    assert.ok(shared.includes('set_life_area'), 'life area tools are shared');
     assert.deepEqual(shared.filter(n => !defs.includes(n)), [], 'every shared tool is in the contract (AI can call it)');
     assert.deepEqual(defs.filter((n: string) => !mcp.includes(`handlers['${n}']`) && !shared.includes(n)), [], 'every shared tool has an MCP handler');
     assert.deepEqual(regs.filter(m => !m[2]!.includes(`getToolDescription('${m[1]}')`) || !m[3]!.includes(`getToolSchema('${m[1]}')`)).map(m => m[1]), [], 'browser tools read the shared description and schema');

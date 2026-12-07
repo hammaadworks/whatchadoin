@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { ok, passedCount } from './_harness.ts';
 import { addTimeEntry, editTimeEntry, deleteTimeEntry, minutesOf, summarizeTime, timeEntriesCsv, migrateRoutineTimeLogs, rangeEndingAt, howLongChoices, linkedMinutes } from '../src/utils/timeLog.ts';
-import { timelogTools, habitPlannedVsActual, shouldAskHowLong } from '../src/tools/timelog.ts';
+import { timelogTools, habitPlannedVsActual, shouldAskHowLong, runningTimer, plannedMinutes, plannedVsActual } from '../src/tools/timelog.ts';
 import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 
 const ctx = { today: '2026-12-07', newId: (() => { let n = 0; return () => `t${++n}`; })() };
@@ -106,7 +106,7 @@ ok('ask how long: on by default; off for short habits, past days, setting off, a
 
 // ---------- ▶/■ timer (UX rule 2): one at a time, survives reload, stop = tick + linked entry ----------
 let st = timelogTools.start_timer!(base, { habit: 'boxing' }, { now: at(7, 0) }).state!;
-assert.deepEqual(st.timer, { habitId: 'hb', start: at(7, 0).toISOString() });
+assert.deepEqual(st.timer, { habitId: 'hb', routineId: base.routines[0]!.id, start: at(7, 0).toISOString() });
 assert.deepEqual(loadState(JSON.parse(JSON.stringify(st))).timer, st.timer, 'the running timer survives a reload (shared loader)');
 assert.equal(loadState({ ...st, timer: { habitId: 7 } }).timer, undefined, 'a broken timer is dropped');
 assert.throws(() => timelogTools.start_timer!(st, { habit: 'Dhikr' }, { now: at(7, 5) }), /Boxing timer is running/);
@@ -132,6 +132,23 @@ assert.throws(() => timelogTools.stop_timer!(base, {}, {}), /No timer is running
     assert.equal((out.state!.routines[1]!.dailyLogs as any)?.['2026-12-07'], undefined, 'nothing written to the active routine');
     assert.match(String((out.result as any).message), /^Boxing/);
 }
+// review note 1: the timer remembers its routine; a duplicated routine shares habit ids, so "the routine that has the habit" is not enough
+{
+    const a = base.routines[0]!;
+    const copy = { ...a, id: 'copy', habits: (a.habits as any[]).map((h) => (h.id === 'hb' ? { ...h, name: 'Sparring' } : h)) };
+    const two = { ...base, routines: [copy, a] } as any;
+    const running = timelogTools.start_timer!(two, { habit: 'Boxing' }, { now: at(7, 0) }).state!;
+    const switched = { ...running, activeRoutineId: 'copy' };
+    assert.equal(runningTimer(switched)?.habit?.name, 'Boxing', 'pill name comes from the routine the timer started in');
+    assert.throws(() => timelogTools.start_timer!(switched, { habit: 'Dhikr' }, { now: at(7, 5) }), /Boxing timer is running/);
+    const out = timelogTools.stop_timer!(switched, {}, { now: at(7, 30), newId: () => 'rt' });
+    assert.equal((out.state!.routines[1]!.dailyLogs as any)['2026-12-07'].hb, true, 'ticked in the routine the timer started in');
+    assert.equal((out.state!.routines[0]!.dailyLogs as any)?.['2026-12-07'], undefined, 'the copy is untouched');
+    assert.match(String((out.result as any).message), /^Boxing/);
+}
+// review: a recorded routine that no longer holds the habit (or is gone) falls back to the routine that has it
+assert.equal(runningTimer({ ...base, timer: { habitId: 'hb', routineId: 'gone', start: at(7, 0).toISOString() } } as any)?.habit?.name, 'Boxing');
+assert.equal(runningTimer({ ...base, timer: { habitId: 'nope', routineId: base.routines[0]!.id, start: at(7, 0).toISOString() } } as any)?.habit, undefined, 'a removed habit: no habit, nothing invented');
 ok('timer: start stored in state, one at a time, stop = tick + linked entry, <1 min or >1 day saves nothing');
 
 // ---------- planned vs actual (UX rule 4): quiet until 3 sessions, flagged only when off by >20% ----------
@@ -144,6 +161,9 @@ assert.deepEqual([pva.plannedMinutes, pva.actualAvgMinutes, pva.enoughData, pva.
 pv = timelogTools.add_timelog!(pv, { habit: 'Boxing', date: '2026-12-06', start: '07:00', end: '08:20' }).state!;
 pva = habitPlannedVsActual(pv, 'hb', '2026-12-07');
 assert.deepEqual([pva.actualAvgMinutes, pva.offBy], [54, false], 'within 20%: shown quietly');
+// review note 3: a habit card selects only a number (planned) and the time list, never the whole state
+assert.equal(plannedMinutes(pv, 'hb'), 60);
+assert.deepEqual(plannedVsActual(60, pv.timeLogs, 'hb', '2026-12-07'), pva, 'the card computes from planned minutes + timeLogs alone');
 ok('planned vs actual: needs 3 sessions; offBy only past 20%');
 
 // ---------- edit from the tab: a habit link can be cleared (the entry becomes free text) ----------

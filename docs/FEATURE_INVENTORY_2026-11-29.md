@@ -72,6 +72,7 @@ Storage: `R.templates[]`, `R.activeTemplateId`, `R.dayMapping`, `R.dailyLogs`, `
 | Weekly pie / allocation view of where template time goes | `HabitWeeklyPieView` (1754 lines, recharts) | derived from templates |
 | List/pie toggle, goal-category filter, search, sort by name, "@" mention menu to reference goals while typing | `HabitsPane` | UI only |
 | Timelog tab: Log time (what; from–to; Billing folded), list, edit, delete, CSV (2026-12-07) | `TimelogView` | `S.timeLogs[]` (see Data) |
+| Life Areas (D83): Settings → Life Areas (name, any colour, add, remove); area chips in habit + goal forms (Auto · areas · Own colour) (2026-12-07) | `LifeAreasSetting`, `AreaPicker` | `S.settings.lifeAreas[]`, `areaId` on habits/goals |
 | Milestones list with search and repeating generator | `MilestonesView` | see 1.6 |
 
 ### 1.8 Counters (`CountersPane.tsx` 1807, `utils/counterStore.ts` 527)
@@ -138,6 +139,7 @@ Voice mic in the header menu (`WebMCPVoiceMic`), chat window at the URL `/ai` (`
 | `routines[].habitProgress` | `{date:{habitId:{current,target,unit,updatedAt}}}` | | `HabitList` | MCP `log_partial_progress`, `auto_fill_habit` |
 | `routines[].habitExperiences` | `{date:{habitId:{note,mediaUrl,mediaType,rating,recordedAt}}}` | | `HabitExperienceModal` | UI only (no MCP tool) |
 | `timeLogs[]` (shared, top level since 2026-12-07; was `routines[].timeLogs`) | `{id,date,start,end,overnight?,note?,habitId?,goalId?,counterId?,client?,project?,billable?,rate?,isPublic?}` | `tl-<ts>-<rand>` | `TimelogView`, habit timer, "How long?" row, MCP `add_timelog` | `edit_timelog`, `delete_timelog`, `stop_timer` |
+| `settings.lifeAreas[]` (2026-12-07) | `{id,name,color}`; items carry `areaId` (colour filled in memory, not stored) | `area-<ts>` | Settings → Life Areas, `AreaPicker`, MCP `set_life_area` | `set_life_area`, `delete_life_area` |
 | `routines[].habitBundles[]` | `{id,name,desc,color,items[{id,habitId,name,duration}]}` | | `BundleModal` | UI; MCP read/toggle only |
 | `goals.life[]`, `goals.money[]` | `id,name,desc,color,cost,completed,completedAt,createdAt,isPublic,type` | uuid / `lg-`, `mg-` | `LifePane`, `MoneyPane`, MCP | same |
 | `tasks.quick[]` | `id,name,completed,createdAt,completedAt,isPublic` | uuid / `task-<ts>` | `TasksPane`, MCP | same; MCP `clear_completed_tasks` |

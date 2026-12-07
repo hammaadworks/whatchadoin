@@ -1,3 +1,4 @@
+import LifeAreasSetting from './LifeAreasSetting';
 import {askConfirm} from './askConfirm';
 import {useAppState} from '../hooks/useAppState';
 import {storageManager} from '../services/storageManager';
@@ -635,6 +636,8 @@ export default function SettingsModal({
                     </div>
 
                     <AskHowLongSetting/>
+
+                    <LifeAreasSetting/>
 
                     <div style={{borderTop: '1px solid var(--panel-border)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '16px'}}>
                         <h3 style={{marginTop: 0, marginBottom: '0px', color: 'var(--text-primary)'}}>Data Backup & Restore</h3>

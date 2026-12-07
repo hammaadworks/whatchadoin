@@ -51,6 +51,7 @@ export default function RoutineGoalPane({
     const [routineGoalForm, setRoutineGoalForm] = useState<{
         name: string;
         color: string;
+        areaId?: string;
         desc: string;
         cost: string;
         isPublic?: boolean;
@@ -64,7 +65,7 @@ export default function RoutineGoalPane({
     const openAddRoutineGoal = () => {
         setEditingRoutineGoalId(null);
         const randomColor = randomPresetColor();
-        setRoutineGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'routine', noteLink: ''});
+        setRoutineGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', desc: '', cost: '', category: 'routine', noteLink: ''});
         setShowRoutineGoalModal(true);
     };
 
@@ -82,6 +83,7 @@ export default function RoutineGoalPane({
         setRoutineGoalForm({
             name: goalName,
             color: goalColor,
+            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
             desc: (goal.desc as string) || '',
             noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
             cost: goal.cost ? String(goal.cost) : '',
@@ -354,6 +356,7 @@ export default function RoutineGoalPane({
                     setFormData={(data) => setRoutineGoalForm({
                         name: data.name,
                         color: data.color,
+                        areaId: data.areaId,
                         desc: data.desc,
                         cost: String(data.cost ?? ''),
                         isPublic: data.isPublic,

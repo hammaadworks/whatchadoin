@@ -17,7 +17,7 @@ import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
 import { sanitizeRoutine } from '../utils';
 import { loadState } from '../utils/loadState';
-import { fillRoutine, storedState } from '../utils/templateBlocks';
+import { fillState, storedState } from '../utils/templateBlocks';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
 import { toast } from '../utils/toast';
 
@@ -498,7 +498,7 @@ class StorageManager {
         const prevJson = JSON.stringify({ ...current, updatedAt: '', revision: 0 });
         const updated = updater(current);
         // blocks show their habit's current name, colour and Public switch after every edit (utils/templateBlocks)
-        const nextState = { ...updated, routines: updated.routines.map(r => fillRoutine(r, updated.goals)) };
+        const nextState = fillState(updated);
         const nextJson = JSON.stringify({ ...nextState, updatedAt: '', revision: 0 });
 
         // Bail out if data didn't actually change (ignore updatedAt and revision for comparison)

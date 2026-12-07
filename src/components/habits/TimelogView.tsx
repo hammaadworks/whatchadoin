@@ -1,7 +1,8 @@
 import {useMemo, useState} from 'react';
 import {ChevronRight, Download, Pencil, Plus, Trash2} from 'lucide-react';
 import {confirmThen} from '../askConfirm';
-import {runTimeTool, useTimeLogs} from '../../hooks/useTimeLogs';
+import {useTimeLogs} from '../../hooks/useTimeLogs';
+import {runTool} from '../../services/sharedTools';
 import {useCurrency} from '../../hooks/useCurrency';
 import {summarizeTime, timeEntriesCsv, type TimeEntry} from '../../utils/timeLog';
 import {todayYmd} from '../../utils/localDate';
@@ -54,7 +55,7 @@ export default function TimelogView({timelogDate, dayLabel, allGoals, isPublicVi
             client: draft.client, billable: draft.billable, rate: draft.billable ? draft.rate : '',
             ...(!draft.id && isPublicView ? {isPublic: true} : {})
         };
-        const out = draft.id ? runTimeTool('edit_timelog', {id: draft.id, ...fields}) : runTimeTool('add_timelog', fields);
+        const out = draft.id ? runTool('edit_timelog', {id: draft.id, ...fields}) : runTool('add_timelog', fields);
         if (!out) return; // refused: the toast says why, the form stays open
         if (out.warnings?.length) toast(out.warnings.join(' '));
         setDraft(null);
@@ -63,7 +64,7 @@ export default function TimelogView({timelogDate, dayLabel, allGoals, isPublicVi
     const remove = (e: TimeEntry) => confirmThen({
         title: 'Delete time entry',
         message: `Delete ${formatTime12h(e.start)}–${formatTime12h(e.end)}${e.note ? ` (${e.note})` : ''}?`,
-        onConfirm: () => runTimeTool('delete_timelog', {id: e.id})
+        onConfirm: () => runTool('delete_timelog', {id: e.id})
     });
 
     const exportCsv = () => {

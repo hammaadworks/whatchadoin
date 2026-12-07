@@ -10,7 +10,7 @@ import {summarizeTime} from '../utils/timeLog';
 import {PublicSwitch} from './PublicSwitch';
 import {storageManager} from '../services/storageManager';
 import {ymdLocal, todayYmd} from '../utils/localDate';
-import ColorSwatchPicker from './ColorSwatchPicker';
+import AreaPicker from './AreaPicker';
 import HabitDesc from './habits/HabitDesc';
 import * as React from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -151,6 +151,8 @@ export default function HabitsPane({
         lifeGoalIds: string[];
         moneyGoalIds: string[];
         color: string;
+        /** life area ('' = none); see AreaPicker */
+        areaId?: string;
         isPublic?: boolean;
         carryOver?: boolean;
         /** YYYY-MM-DD; '' = from the routine's start */
@@ -734,6 +736,7 @@ export default function HabitsPane({
             lifeGoalIds: [],
             moneyGoalIds: [],
             color: '',
+            areaId: '',
             startDate: todayYmd(),
             templateId: defaultTId,
             templateIds: defaultTId === 'all' ? ['all'] : [defaultTId]
@@ -780,6 +783,7 @@ export default function HabitsPane({
             lifeGoalIds: lIds,
             moneyGoalIds: mIds,
             color: goal.color || '',
+            areaId: goal.areaId || '',
             isPublic: !!goal.isPublic,
             carryOver: goal.carryOver !== false,
             startDate: typeof goal.startDate === 'string' ? goal.startDate : '',
@@ -837,7 +841,8 @@ export default function HabitsPane({
             // D74: first day it counts; empty = from the routine's start
             startDate: /^\d{4}-\d{2}-\d{2}$/.test(habitForm.startDate || '') ? habitForm.startDate : undefined,
             tags: parseTags(habitForm.tags).length ? parseTags(habitForm.tags) : undefined,
-            color: habitForm.color,
+            color: habitForm.areaId ? '' : habitForm.color, // in an area the colour comes from it (utils/lifeAreas)
+            areaId: habitForm.areaId || undefined,
             templateId: primaryTId,
             templateIds: selectedTIds
         };
@@ -1623,10 +1628,10 @@ export default function HabitsPane({
                             <label style={{
                                 fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
                             }}>
-                                Override Color <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span>
+                                Colour
                             </label>
-                            <ColorSwatchPicker value={habitForm.color || ''} autoLabel="Auto (inherit from links)"
-                                               onChange={color => setHabitForm({...habitForm, color})}/>
+                            <AreaPicker value={{areaId: habitForm.areaId || '', color: habitForm.color || ''}} autoLabel="Auto: the colour of its linked goal"
+                                        onChange={c => setHabitForm({...habitForm, ...c})}/>
                         </div>
                     </div>
 

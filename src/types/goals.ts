@@ -2,6 +2,8 @@ export interface Goal {
     id: string;
     name: string;
     color?: string;
+    /** Life area (utils/lifeAreas): when set, the colour comes from the area. */
+    areaId?: string;
     cost?: number;
     notes?: string;
     targetDate?: string;

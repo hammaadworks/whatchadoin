@@ -133,6 +133,7 @@ Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the
 - **Counters:** `read_counters`, `add_counter`, `update_counter`, `reset_counter`, `edit_counter`, `delete_counter`, `merge_counters` (MCP only)
 - **Calendar:** `read_milestones`, `set_milestone`, `delete_milestone`
 - **Timelogs:** `read_timelogs`, `add_timelog`, `edit_timelog`, `delete_timelog`, `start_timer`, `stop_timer` (shared code: `src/tools/timelog.ts`)
+- **Life Areas:** `read_life_areas`, `set_life_area` (add, rename, recolour, `assign`), `delete_life_area`; `area` on add/edit habit and goals (shared code: `src/tools/lifeAreas.ts`)
 - **Memos:** `read_memos`, `create_memo`, `edit_memo`, `delete_memo` (`isLife: true` for Life memos)
 - **Quotes:** `read_quotes`, `add_quote`, `delete_quote`
 - **Coins:** `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`

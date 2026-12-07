@@ -9,6 +9,7 @@ import { ymdLocal } from './localDate.ts';
 import { milestoneIdentity, type PublicMilestones } from './publicItems.ts';
 import { migrateRoutineTimeLogs } from './timeLog.ts';
 import { fillRoutine } from './templateBlocks.ts';
+import { paintGoals, paintRoutine, sanitizeAreas } from './lifeAreas.ts';
 
 export const createDefaultState = (): WhatchadoinState => ({
     version: 1,
@@ -54,10 +55,11 @@ const objOf = (...vs: unknown[]): Raw => vs.find(isObj) ?? {};
 export function loadState(input: unknown): WhatchadoinState {
     if (!isObj(input)) return createDefaultState();
     const raw = Object.keys(input).some((k) => k.startsWith('whatchadoin_')) ? fromLegacyDict(input) : input;
-    const goals = { life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) };
-    const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)
-        .map((r: Routine) => fillRoutine(r, goals));
     const settings = objOf(raw.settings);
+    const lifeAreas = Array.isArray(settings.lifeAreas) ? sanitizeAreas(settings.lifeAreas) : undefined;
+    const goals = paintGoals({ life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) }, lifeAreas);
+    const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)
+        .map((r: Routine) => fillRoutine(paintRoutine(r, lifeAreas), goals));
     return {
         version: raw.version || 1,
         updatedAt: raw.updatedAt || new Date().toISOString(),
@@ -76,10 +78,10 @@ export function loadState(input: unknown): WhatchadoinState {
         coins: { entries: listOf(raw.coins?.entries, raw.coinsEntries), targets: objOf(raw.coins?.targets, raw.coinsTargets) },
         quotes: listOf(raw.quotes),
         // settings keys this loader does not name yet are kept, so a newer build's setting survives an older reader
-        settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig) },
+        settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig), ...(lifeAreas ? { lifeAreas } : {}) },
         contentDispatch: raw.contentDispatch !== undefined ? raw.contentDispatch : null,
         timeLogs: timeLogsFrom(raw, routines),
-        ...(isObj(raw.timer) && typeof raw.timer.habitId === 'string' && !Number.isNaN(Date.parse(raw.timer.start)) ? { timer: { habitId: raw.timer.habitId, start: raw.timer.start } } : {})
+        ...(isObj(raw.timer) && typeof raw.timer.habitId === 'string' && !Number.isNaN(Date.parse(raw.timer.start)) ? { timer: { habitId: raw.timer.habitId, start: raw.timer.start, ...(typeof raw.timer.routineId === 'string' ? { routineId: raw.timer.routineId } : {}) } } : {})
     };
 }
 

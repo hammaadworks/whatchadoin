@@ -181,5 +181,20 @@ ok('loadState: unknown settings kept, flat and whatchadoin_* backups load, dangl
 }
 ok('loadState: template blocks slim at rest ({id, habitId, startTime, duration}), name/colour/public from the habit, old files migrate once');
 
+// one runner for the shared timelog tools (audit Phase 3 note 2): the assistant gets the error, the app's buttons get a toast
+{
+    const { applyTool, runTool } = await import('../src/services/sharedTools.ts');
+    const st0 = createDefaultState();
+    st0.routines[0]!.habits = [{ id: 'hb', name: 'Boxing', time: '60' }] as any;
+    storageManager.setState(st0 as any, false);
+    const started = applyTool('start_timer', { habit: 'Boxing' });
+    assert.equal(started.success, true);
+    assert.equal(storageManager.getState().timer?.habitId, 'hb', 'the result is saved through storageManager');
+    assert.throws(() => applyTool('start_timer', { habit: 'Nope' }), /No habit "Nope"/, 'the assistant sees the refusal');
+    assert.throws(() => applyTool('fly' as any, {}), /Unknown tool/);
+    assert.equal(runTool('start_timer', { habit: 'Nope' }), undefined, 'buttons: refusal becomes a toast, never a throw');
+}
+ok('shared tool runner: one applyTool (services/sharedTools); runTool only adds the toast');
+
 console.log(`\nverify-sync-and-schema: ${passedCount()} checks passed`);
 process.exit(0);

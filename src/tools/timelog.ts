@@ -2,7 +2,7 @@
  * Timelog tools, written once (audit Phase 4 pattern): pure `(state, inputs, ctx) => {state?, result}`. The MCP server
  * and the in-app assistant/WebMCP both call these, so they cannot drift. Errors are thrown with a plain message.
  */
-import type { WhatchadoinState } from '../types/schema.ts';
+import type { RunningTimer, WhatchadoinState } from '../types/schema.ts';
 import { habitsOf, setHabitDone } from '../utils/dailyGist.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { addDays, todayYmd } from '../utils/localDate.ts';
@@ -10,9 +10,12 @@ import { parseDuration } from '../utils.ts';
 import { addTimeEntry, deleteTimeEntry, editTimeEntry, rangeEndingAt, summarizeTime, type TimeEntry, type TimeEntryInput, type TimeResult } from '../utils/timeLog.ts';
 
 export interface ToolCtx { today?: string; newId?: () => string; now?: Date }
-export interface ToolOut { state?: WhatchadoinState; result: unknown }
+/** What every shared tool answers: a plain message plus the fields of that tool (entry, totals, timer, area...). */
+export interface ToolResult { success?: boolean; message?: string; warnings?: string[]; entry?: TimeEntry; [field: string]: unknown }
+export interface ToolOut { state?: WhatchadoinState; result: ToolResult }
+export type TimeToolName = 'read_timelogs' | 'add_timelog' | 'edit_timelog' | 'start_timer' | 'stop_timer' | 'delete_timelog';
 
-const activeOf = (s: WhatchadoinState) => s.routines.find((r) => r.id === s.activeRoutineId) ?? s.routines[0];
+const activeOf = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>) => s.routines.find((r) => r.id === s.activeRoutineId) ?? s.routines[0];
 
 /** Habit by id or name (active routine), or a clear error. */
 function habitRef(s: WhatchadoinState, ref: unknown) {
@@ -53,20 +56,23 @@ function commit(s: WhatchadoinState, r: TimeResult): WhatchadoinState {
 
 const describe = (e: TimeEntry) => `${e.date} ${e.start}–${e.end}${e.overnight ? ' (+1 day)' : ''}${e.note ? `, ${e.note}` : ''}`;
 
-const plannedOf = (s: WhatchadoinState, habitId: string) => {
+/** A habit's planned minutes (active routine), 0 if unknown. A number, so a screen can select it without re-rendering. */
+export const plannedMinutes = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habitId: string) => {
     const h = habitsOf(activeOf(s)).find((x) => x.id === habitId) as { time?: string; duration?: number } | undefined;
     return h ? parseDuration(h.time ?? h.duration) : 0;
 };
 
 /** "planned 30m · actual avg 38m (last 2 weeks)": quiet (enoughData false) until 3 timed sessions. */
-export function habitPlannedVsActual(s: WhatchadoinState, habitId: string, today = todayYmd()) {
-    const planned = plannedOf(s, habitId);
-    const recent = summarizeTime(s.timeLogs, { from: addDays(today, -13), to: today, habitId }).entries;
+export function plannedVsActual(planned: number, timeLogs: TimeEntry[], habitId: string, today = todayYmd()) {
+    const recent = summarizeTime(timeLogs, { from: addDays(today, -13), to: today, habitId }).entries;
     const avg = recent.length ? Math.round(recent.reduce((t, e) => t + e.minutes, 0) / recent.length) : null;
     const enoughData = recent.length >= 3;
     const offBy = enoughData && planned > 0 && Math.abs(avg! - planned) / planned > 0.2;
     return { plannedMinutes: planned, sessions: recent.length, actualAvgMinutes: avg, enoughData, offBy };
 }
+
+export const habitPlannedVsActual = (s: WhatchadoinState, habitId: string, today = todayYmd()) =>
+    plannedVsActual(plannedMinutes(s, habitId), s.timeLogs, habitId, today);
 
 /**
  * Offer "How long?" after a tick (UX rule 1)? Only for today (a range ending now on a past day would be invented),
@@ -74,12 +80,24 @@ export function habitPlannedVsActual(s: WhatchadoinState, habitId: string, today
  */
 export function shouldAskHowLong(s: WhatchadoinState, habitId: string, date: string, today = todayYmd()): boolean {
     if (s.settings.askHowLong === false || date !== today || s.timer?.habitId === habitId) return false;
-    const planned = plannedOf(s, habitId);
+    const planned = plannedMinutes(s, habitId);
     if (planned > 0 && planned <= 5) return false;
     return !s.timeLogs.some((e) => e.habitId === habitId && e.date === date);
 }
 
-export const timelogTools: Record<string, (s: WhatchadoinState, inputs: Record<string, any>, ctx?: ToolCtx) => ToolOut> = {
+/**
+ * The running timer with its routine and habit. The routine is the one it started in (stored), even after a routine
+ * switch; old timers without a routineId fall back to the routine that holds the habit. `habit` is undefined if removed.
+ */
+export function runningTimer(s: Pick<WhatchadoinState, 'routines' | 'timer'>) {
+    const timer = s.timer;
+    if (!timer) return undefined;
+    const holds = (r: WhatchadoinState['routines'][number]) => habitsOf(r).some((x) => x.id === timer.habitId);
+    const routine = s.routines.find((r) => r.id === timer.routineId && holds(r)) ?? s.routines.find(holds);
+    return { timer, routine, habit: routine ? habitsOf(routine).find((x) => x.id === timer.habitId) : undefined };
+}
+
+export const timelogTools: Record<TimeToolName, (s: WhatchadoinState, inputs: Record<string, any>, ctx?: ToolCtx) => ToolOut> = {
     read_timelogs(s, i = {}, ctx = {}) {
         const today = ctx.today ?? todayYmd();
         const from = i.from ?? i.date ?? addDays(today, -29);
@@ -104,21 +122,21 @@ export const timelogTools: Record<string, (s: WhatchadoinState, inputs: Record<s
     /** ▶ on a habit: one timer at a time; the start is stored in state so it survives a reload. */
     start_timer(s, i, ctx = {}) {
         const h = habitRef(s, i.habitId ?? i.habit);
-        if (s.timer) {
-            const running = habitsOf(activeOf(s)).find((x) => x.id === s.timer!.habitId)?.name ?? 'Another';
-            if (s.timer.habitId === h.id) return { result: { success: true, timer: s.timer, message: `${h.name} timer is already running.` } };
-            throw new Error(`${running} timer is running. Stop it first.`);
+        const run = runningTimer(s);
+        if (run) {
+            if (run.timer.habitId === h.id && run.routine?.id === activeOf(s)?.id) return { result: { success: true, timer: run.timer, message: `${h.name} timer is already running.` } };
+            throw new Error(`${run.habit?.name ?? 'Another'} timer is running. Stop it first.`);
         }
-        const timer = { habitId: h.id, start: (ctx.now ?? new Date()).toISOString() };
+        const timer = { habitId: h.id, routineId: activeOf(s)!.id, start: (ctx.now ?? new Date()).toISOString() };
         return { state: { ...s, timer }, result: { success: true, timer, message: `Started ${h.name}.` } };
     },
     /** ■: ticks the habit on the day it started and saves the linked time entry. Under a minute or over a day saves nothing. */
     stop_timer(s, _i, ctx = {}) {
-        if (!s.timer) throw new Error('No timer is running.');
-        const { timer, ...rest } = s;
-        // the routine that holds the habit, even if another routine was made active while the timer ran
-        const routine = s.routines.find((r) => habitsOf(r).some((x) => x.id === timer.habitId));
-        const name = routine ? habitsOf(routine).find((x) => x.id === timer.habitId)!.name : 'Removed habit';
+        const run = runningTimer(s);
+        if (!run) throw new Error('No timer is running.');
+        const { timer, ...rest } = s as WhatchadoinState & { timer: RunningTimer };
+        const routine = run.habit ? run.routine : undefined;
+        const name = run.habit?.name ?? 'Removed habit';
         const minutes = Math.floor(((ctx.now ?? new Date()).getTime() - Date.parse(timer.start)) / 60_000);
         if (minutes < 1) return { state: rest, result: { success: true, message: `${name} timer stopped under a minute; nothing saved.` } };
         if (minutes >= 24 * 60) return { state: rest, result: { success: true, message: `${name} timer ran over a day, so nothing was saved. Log the real time with Log time.` } };

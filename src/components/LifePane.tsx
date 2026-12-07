@@ -20,6 +20,7 @@ interface Goal {
     id: string;
     name: string;
     color?: string;
+    areaId?: string;
     completed?: boolean;
     desc?: string;
     noteLink?: string;
@@ -65,6 +66,7 @@ export default function LifePane({
     const [lifeGoalForm, setLifeGoalForm] = useState<{
         name: string;
         color: string;
+        areaId?: string;
         desc: string;
         cost: string;
         isPublic?: boolean;
@@ -86,7 +88,7 @@ export default function LifePane({
     const openAddLifeGoal = () => {
         setEditingLifeGoalId(null);
         const randomColor = randomPresetColor();
-        setLifeGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'life', noteLink: ''});
+        setLifeGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', desc: '', cost: '', category: 'life', noteLink: ''});
         setShowLifeGoalModal(true);
     };
 
@@ -98,6 +100,7 @@ export default function LifePane({
         setLifeGoalForm({
             name: goalName,
             color: goalColor,
+            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
             desc: goal.desc || '',
             noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
             cost: goal.cost ? String(goal.cost) : '',

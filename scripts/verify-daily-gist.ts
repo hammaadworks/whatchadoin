@@ -171,6 +171,16 @@ assert.deepEqual((granularUnionMerge({ ...state, timer } as any, remote) as any)
 assert.equal((granularUnionMerge(state as any, { ...remote, timer } as any) as any).timer, undefined, 'a timer stopped here is not revived by the remote copy');
 ok('7 timer: local wins in the Gist merge');
 
+// Life Areas: union by id, local wins per id (an import on a new device never drops the backup's areas)
+{
+    const areasOf = (m: any) => m.settings.lifeAreas.map((a: any) => `${a.id}:${a.name}:${a.color}`);
+    const loc = { ...state, settings: { ...state.settings, lifeAreas: [{ id: 'a1', name: 'Fajr', color: '#00BFFF' }] } } as any;
+    const rem = { ...remote, settings: { ...remote.settings, lifeAreas: [{ id: 'a1', name: 'Old', color: '#000000' }, { id: 'a2', name: 'Isha', color: '#6A4C93' }] } } as any;
+    assert.deepEqual(areasOf(granularUnionMerge(loc, rem)), ['a1:Fajr:#00BFFF', 'a2:Isha:#6A4C93']);
+    assert.deepEqual(areasOf(granularUnionMerge(state as any, rem)), ['a1:Old:#000000', 'a2:Isha:#6A4C93'], 'no local areas: the remote ones');
+}
+ok('8 life areas: union by id in the Gist/import merge, local wins');
+
 // ---------- 8. journal for AI: parsed entries across months, @mentions resolved to ids at read time ----------
 {
     const J = await import('../src/utils/journal.ts');

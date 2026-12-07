@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "mcp": "node --experimental-strip-types ./mcp-server/index.ts",
-    "test": "pnpm -s test:sync && pnpm -s test:safety && pnpm -s test:ai && pnpm -s test:mcp && pnpm -s test:memos && pnpm -s test:gist && pnpm -s test:coins && pnpm -s test:memo-tools && pnpm -s test:helpers && pnpm -s test:timelog",
+    "test": "pnpm -s test:sync && pnpm -s test:safety && pnpm -s test:ai && pnpm -s test:mcp && pnpm -s test:memos && pnpm -s test:gist && pnpm -s test:coins && pnpm -s test:memo-tools && pnpm -s test:helpers && pnpm -s test:timelog && pnpm -s test:areas",
     "test:sync": "tsx scripts/verify-sync-and-schema.ts",
     "test:safety": "tsx scripts/verify-data-safety.ts",
     "test:ai": "tsx scripts/verify-ai-bridge.ts",
@@ -21,7 +21,8 @@
     "verify:layout": "node scripts/verify-layout.mjs",
     "test:memo-tools": "tsx scripts/verify-memo-tools.ts",
     "test:helpers": "tsx scripts/verify-helpers.ts",
-    "test:timelog": "tsx scripts/verify-timelog.ts"
+    "test:timelog": "tsx scripts/verify-timelog.ts",
+    "test:areas": "tsx scripts/verify-life-areas.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

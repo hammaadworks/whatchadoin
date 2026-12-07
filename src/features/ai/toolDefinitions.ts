@@ -1,3 +1,6 @@
+/** `area` on add/edit habit and goals (one text for six tools; rule in src/tools/lifeAreas.ts applyColourChoice). */
+const AREA_PARAM = { type: "string", description: "Life area (name or id from read_life_areas): the item shows the area's colour. '' = Auto (no area, no own colour). Prefer an area over a colour; never invent a colour outside the user's areas." };
+
 export interface ToolDefinition {
     type: "function";
     function: {
@@ -68,6 +71,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     name: { type: "string", description: "Name of the life goal" },
                     desc: { type: "string", description: "Optional description of the life goal" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "Optional color code (e.g. #3498db)" },
                     cost: { type: "number", description: "Optional target amount or cost" },
                     isPublic: { type: "boolean", description: "Whether this goal is visible in Public Mode (default false)" }
@@ -87,6 +91,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     noteLink: { type: "string", description: "Vault-relative path of the note that holds this goal's why and plan, e.g. 'wiki/goals/Hajj.md' ('' unlinks). The app keeps status and amounts; the note keeps the story: never copy one into the other." },
                     name: { type: "string", description: "Name of the routine goal" },
                     desc: { type: "string", description: "Description of the routine goal" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "Optional color code (e.g. #3498db)" },
                     duration: { type: "string", description: "Estimated duration (e.g. '45 min')" },
                     cost: { type: "number", description: "Target amount or cost" },
@@ -109,6 +114,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     name: { type: "string", description: "The name of the money goal" },
                     cost: { type: "number", description: "Target financial amount or cost" },
                     desc: { type: "string", description: "Optional description or note" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "Optional hex color code (e.g. #8AC926)" },
                     isPublic: { type: "boolean", description: "Whether this goal is visible in Public Mode (default false)" }
                 },
@@ -129,6 +135,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     name: { type: "string", description: "The name of the habit" },
                     desc: { type: "string", description: "Optional description of the habit" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "Optional hex color code (e.g. #3498db). If omitted and linked to a goal, inherits goal color." },
                     duration: { type: "string", description: "Duration of the habit (e.g. '15 min', '30m', or minutes)" },
                     time: { type: "string", description: "Optional duration string (e.g. '15m', '1:15')" },
@@ -463,6 +470,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     newName: { type: "string", description: "New name for the goal" },
                     cost: { type: "number", description: "New cost/target amount" },
                     desc: { type: "string", description: "New description" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["routine", "life", "money", "any"], description: "Goal category (default 'any')" }
                 }
@@ -500,6 +508,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     duration: { type: "string", description: "New duration (e.g. '30m', '1h', 45)" },
                     time: { type: "string", description: "New time display string" },
                     desc: { type: "string", description: "New description" },
+                    area: AREA_PARAM,
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
                     carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
@@ -879,6 +888,53 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
                     id: { type: "string", description: "Entry id" }
                 },
                 required: ["id"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "read_life_areas",
+            description: "Reads the user's life areas (name + colour, e.g. Fajr #00BFFF or Health #FF595E) with how many habits and goals sit in each. Habits and goals in an area show its colour. If there are none, ask the user once which areas of life they want to track and add them with set_life_area.",
+            parameters: { type: "object", properties: {} }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "set_life_area",
+            description: "Adds a life area (a new name + a colour), or renames/recolours one (by id or name). Recolouring an area recolours every habit, goal and block in it. 'assign' puts habits or goals (names or ids, active routine and goals) in the area. Areas are the user's own: any name, any colour.",
+            parameters: {
+                type: "object",
+                properties: {
+                    id: { type: "string", description: "Area id (to edit one)" },
+                    name: { type: "string", description: "Area name (finds an existing one, else adds it)" },
+                    newName: { type: "string", description: "New name when renaming" },
+                    color: { type: "string", description: "Colour as #RRGGBB (needed for a new area)" },
+                    assign: { type: "array", items: { type: "string" }, description: "Habits or goals to put in this area (names or ids)" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "add_suggested_life_areas",
+            description: "Adds the suggested life areas (Faith, Health, Work, Learning, Family, Money, Rest), skipping names the user already has. Only when the user agrees; their own areas always come first.",
+            parameters: { type: "object", properties: {} }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "delete_life_area",
+            description: "Deletes a life area. Its habits and goals keep the area's colour as their own, so nothing on screen changes.",
+            parameters: {
+                type: "object",
+                properties: {
+                    id: { type: "string", description: "Area id" },
+                    name: { type: "string", description: "Area name" }
+                }
             }
         }
     },

@@ -50,6 +50,8 @@ export interface Habit {
     name: string;
     cadence?: 'daily' | 'weekly' | string;
     color?: string;
+    /** Life area (utils/lifeAreas): when set, the colour comes from the area. */
+    areaId?: string;
     routineGoalId?: string | null;
     routineGoalIds?: string[];
     lifeGoalIds?: string[];
@@ -80,6 +82,7 @@ export interface RoutineGoal {
     id: string;
     name: string;
     color?: string;
+    areaId?: string;
     cost?: number;
     isPublic?: boolean;
     notes?: string;

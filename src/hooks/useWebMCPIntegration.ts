@@ -30,7 +30,9 @@ import { datesBetween, todayYmd } from '../utils/localDate';
 import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
-import { timelogTools } from '../tools/timelog';
+import { applyTool } from '../services/sharedTools';
+import { isSharedTool } from '../tools';
+import { applyColourChoice } from '../tools/lifeAreas';
 import { journalMonths, journalReadResult } from '../tools/journal';
 import { startsPublic } from '../utils/publicItems';
 import { findByNameOrId, indexByNameOrId } from '../utils/lookup';
@@ -362,7 +364,7 @@ export function useWebMCPIntegration({
     const handleAddLifeGoal = useCallback(async (inputs: any) => {
         const goalName = inputs.name;
         if (!goalName) throw new Error("Invalid parameters: name is required");
-        setLifeGoals((prev: any[]) => [...prev, {
+        const goal = applyColourChoice(storageManager.getState(), {
             id: crypto.randomUUID(),
             name: goalName,
             desc: inputs.desc || '',
@@ -371,7 +373,8 @@ export function useWebMCPIntegration({
             isPublic: Boolean(inputs.isPublic),
             completed: false,
             createdAt: new Date().toISOString()
-        }]);
+        }, inputs);
+        setLifeGoals((prev: any[]) => [...prev, goal]);
         return {success: true, message: `Life goal '${goalName}' created.`};
     }, [setLifeGoals]);
 
@@ -388,7 +391,7 @@ export function useWebMCPIntegration({
         const goalName = inputs.name;
         if (!goalName) throw new Error("Invalid parameters: name is required");
         updateActiveRoutine({
-            routineGoals: [...(Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : []), {
+            routineGoals: [...(Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : []), applyColourChoice(storageManager.getState(), {
                 id: crypto.randomUUID(),
                 name: goalName,
                 desc: inputs.desc || '',
@@ -399,7 +402,7 @@ export function useWebMCPIntegration({
                 isPublic: Boolean(inputs.isPublic),
                 completed: false,
                 createdAt: new Date().toISOString()
-            }]
+            }, inputs)]
         });
         return {success: true, message: `Routine goal '${goalName}' created in active routine.`};
     }, [activeRoutine, updateActiveRoutine]);
@@ -418,7 +421,7 @@ export function useWebMCPIntegration({
         if (!goalName) throw new Error("Invalid parameters: name is required");
         if (inputs.cost === undefined) throw new Error("Invalid parameters: cost is required");
         if (setMoneyGoals) {
-            setMoneyGoals((prev: any[]) => [...(prev || []), {
+            const goal = applyColourChoice(storageManager.getState(), {
                 id: crypto.randomUUID(),
                 name: goalName,
                 desc: inputs.desc || '',
@@ -427,7 +430,8 @@ export function useWebMCPIntegration({
                 isPublic: Boolean(inputs.isPublic),
                 completed: false,
                 createdAt: new Date().toISOString()
-            }]);
+            }, inputs);
+            setMoneyGoals((prev: any[]) => [...(prev || []), goal]);
         }
         return {success: true, message: `Money goal '${goalName}' created.`};
     }, [setMoneyGoals]);
@@ -478,6 +482,7 @@ export function useWebMCPIntegration({
             moneyGoalIds: inputs.linkedMoneyGoalId ? [inputs.linkedMoneyGoalId] : [],
             isPublic: startsPublic('habit', inputs.isPublic)
         };
+        applyColourChoice(storageManager.getState(), newHabit, inputs);
 
         const currentHabits = activeRoutine?.habits || [];
         const isArray = Array.isArray(currentHabits);
@@ -1370,13 +1375,12 @@ export function useWebMCPIntegration({
         const goalId = inputs.goalId;
         const searchType = inputs.type || 'any';
 
-        const applyEdits = (g: any) => ({
+        const applyEdits = (g: any) => applyColourChoice(storageManager.getState(), {
             ...g,
             name: inputs.newName ? inputs.newName.trim() : g.name,
             cost: inputs.cost !== undefined ? Number(inputs.cost) : g.cost,
-            desc: inputs.desc !== undefined ? inputs.desc : g.desc,
-            color: inputs.color !== undefined ? inputs.color : g.color
-        });
+            desc: inputs.desc !== undefined ? inputs.desc : g.desc
+        }, inputs);
 
         if (searchType === 'any' || searchType === 'routine') {
             const rGoals = Array.isArray(activeRoutine?.routineGoals) ? activeRoutine.routineGoals : [];
@@ -1461,20 +1465,19 @@ export function useWebMCPIntegration({
         const applyEdits = (h: any) => {
             const durMin = inputs.duration ? parseDuration(inputs.duration) : (inputs.time ? parseDuration(inputs.time) : h.duration);
             const timeStr = inputs.time || (inputs.duration ? String(inputs.duration) : h.time);
-            return {
+            return applyColourChoice(storageManager.getState(), {
                 ...h,
                 name: inputs.newName ? inputs.newName.trim() : h.name,
                 duration: durMin,
                 time: timeStr,
                 desc: inputs.desc !== undefined ? inputs.desc : h.desc,
-                color: inputs.color !== undefined ? inputs.color : h.color,
                 type: inputs.type || h.type,
                 // default (true) is stored as absent
                 carryOver: inputs.carryOver === undefined ? h.carryOver : (inputs.carryOver === false || inputs.carryOver === 'false' ? false : undefined),
                 // same rule as the MCP: YYYY-MM-DD sets the first day it counts, '' clears it (routine start)
                 startDate: inputs.startDate === undefined ? h.startDate : (/^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate)) ? inputs.startDate : undefined),
                 tags: inputs.tags === undefined ? h.tags : (parseTags(inputs.tags).length ? parseTags(inputs.tags) : undefined)
-            };
+            }, inputs);
         };
 
         if (Array.isArray(currentHabits)) {
@@ -2102,17 +2105,12 @@ export function useWebMCPIntegration({
     });
 
     // 43-45. Timelog: the shared tools (src/tools/timelog.ts), same code as the MCP server.
-    const runTimelogTool = useCallback(async (name: string, inputs: any) => {
-        const out = timelogTools[name]!(storageManager.getState(), inputs || {});
-        if (out.state) storageManager.updateState(() => out.state!);
-        return out.result;
-    }, []);
 
     useWebMCP({
         name: 'read_timelogs',
         description: getToolDescription('read_timelogs'),
         inputSchema: getToolSchema('read_timelogs'),
-        execute: (inputs: any) => runTimelogTool('read_timelogs', inputs),
+        execute: async (inputs: any) => applyTool('read_timelogs', inputs),
         annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
     });
 
@@ -2120,7 +2118,7 @@ export function useWebMCPIntegration({
         name: 'add_timelog',
         description: getToolDescription('add_timelog'),
         inputSchema: getToolSchema('add_timelog'),
-        execute: (inputs: any) => runTimelogTool('add_timelog', inputs),
+        execute: async (inputs: any) => applyTool('add_timelog', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
@@ -2128,7 +2126,7 @@ export function useWebMCPIntegration({
         name: 'edit_timelog',
         description: getToolDescription('edit_timelog'),
         inputSchema: getToolSchema('edit_timelog'),
-        execute: (inputs: any) => runTimelogTool('edit_timelog', inputs),
+        execute: async (inputs: any) => applyTool('edit_timelog', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: true, consequentialHint: false}
     });
 
@@ -2136,7 +2134,40 @@ export function useWebMCPIntegration({
         name: 'delete_timelog',
         description: getToolDescription('delete_timelog'),
         inputSchema: getToolSchema('delete_timelog'),
-        execute: (inputs: any) => runTimelogTool('delete_timelog', inputs),
+        execute: async (inputs: any) => applyTool('delete_timelog', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
+    });
+
+    // Life Areas: the shared tools (src/tools/lifeAreas.ts), same code as the MCP server.
+    useWebMCP({
+        name: 'read_life_areas',
+        description: getToolDescription('read_life_areas'),
+        inputSchema: getToolSchema('read_life_areas'),
+        execute: async (inputs: any) => applyTool('read_life_areas', inputs),
+        annotations: {readOnlyHint: true, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    useWebMCP({
+        name: 'set_life_area',
+        description: getToolDescription('set_life_area'),
+        inputSchema: getToolSchema('set_life_area'),
+        execute: async (inputs: any) => applyTool('set_life_area', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    useWebMCP({
+        name: 'add_suggested_life_areas',
+        description: getToolDescription('add_suggested_life_areas'),
+        inputSchema: getToolSchema('add_suggested_life_areas'),
+        execute: async (inputs: any) => applyTool('add_suggested_life_areas', inputs),
+        annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
+    });
+
+    useWebMCP({
+        name: 'delete_life_area',
+        description: getToolDescription('delete_life_area'),
+        inputSchema: getToolSchema('delete_life_area'),
+        execute: async (inputs: any) => applyTool('delete_life_area', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: true}
     });
 
@@ -2144,7 +2175,7 @@ export function useWebMCPIntegration({
         name: 'start_timer',
         description: getToolDescription('start_timer'),
         inputSchema: getToolSchema('start_timer'),
-        execute: (inputs: any) => runTimelogTool('start_timer', inputs),
+        execute: async (inputs: any) => applyTool('start_timer', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
 
@@ -2152,7 +2183,7 @@ export function useWebMCPIntegration({
         name: 'stop_timer',
         description: getToolDescription('stop_timer'),
         inputSchema: getToolSchema('stop_timer'),
-        execute: (inputs: any) => runTimelogTool('stop_timer', inputs),
+        execute: async (inputs: any) => applyTool('stop_timer', inputs),
         annotations: {readOnlyHint: false, untrustedContentHint: false, consequentialHint: false}
     });
 
@@ -2643,6 +2674,7 @@ export function useWebMCPIntegration({
 
     // Universal Tool Executor (Used by in-app AI agent via BroadcastChannel and external callers)
     const executeTool = useCallback(async (tool: string, args: any = {}) => {
+        if (isSharedTool(tool)) return applyTool(tool, args);
         switch (tool) {
             case 'navigate_app':
                 return await handleNavigate(args);
@@ -2794,13 +2826,8 @@ export function useWebMCPIntegration({
             case 'delete_milestone':
             case 'remove_milestone':
                 return await handleDeleteMilestone(args);
-            case 'read_timelogs':
-            case 'add_timelog':
-            case 'edit_timelog':
-            case 'delete_timelog':
-                return await runTimelogTool(tool, args);
             case 'log_time':
-                return await runTimelogTool('add_timelog', args);
+                return applyTool('add_timelog', args);
             case 'read_habit_bundles':
                 return await handleReadHabitBundles();
             case 'toggle_habit_bundle':
@@ -2878,7 +2905,6 @@ export function useWebMCPIntegration({
         handleReadMilestones,
         handleSetMilestone,
         handleDeleteMilestone,
-        runTimelogTool,
         handleReadHabitBundles,
         handleToggleHabitBundle,
         handleReadDispatch,
@@ -2943,7 +2969,6 @@ export function useWebMCPIntegration({
         handleReadMilestones,
         handleSetMilestone,
         handleDeleteMilestone,
-        runTimelogTool,
         handleReadHabitBundles,
         handleToggleHabitBundle,
         handleReadDispatch,
