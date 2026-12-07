@@ -163,8 +163,8 @@ export default function BaseModal({
             tabIndex={-1}
             onClick={e => e.stopPropagation()}
             style={{
-                maxWidth, touchAction: 'auto', transform: dragY > 0 ? `translateY(${dragY}px)` : undefined
-            }}
+                '--modal-max-width': maxWidth, touchAction: 'auto', transform: dragY > 0 ? `translateY(${dragY}px)` : undefined
+            } as React.CSSProperties}
         >
             <div
                 className="mobile-drag-handle"

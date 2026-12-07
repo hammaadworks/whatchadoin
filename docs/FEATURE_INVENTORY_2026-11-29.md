@@ -198,7 +198,7 @@ Deleting a habit/goal does not cascade (dangling ids stay in logs and links).
 | `/api/sync-config` | GET/POST | GET returns only `{configured,gistId,gistFilename}`; POST **writes the Gist token to `.sync_config.json`** (gitignored) | same-origin |
 | `/api/health` | GET | file path and existence | same-origin |
 | `/api/launch-chrome` | GET | `open -n -a "Google Chrome" --profile-directory=...` | same-origin, regex on profile, http(s) URL only |
-`allowedHosts` is hard-coded to one machine name.
+`allowedHosts`: this Mac's LocalHostName (`<name>.local`, phone testing on the same Wi-Fi) plus any hosts in `WHATCHADOIN_ALLOWED_HOSTS` (comma separated); never `true`, since the dev server serves the real data file.
 
 ### 3.3 In-app AI and voice
 | Piece | Size | Depends on | Depended on by |

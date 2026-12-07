@@ -127,12 +127,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
 
         <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
                 <div style={{flex: 1}}>
-                    <label style={{
-                        display: 'block',
-                        fontSize: '12px',
-                        marginBottom: '8px',
-                        color: 'var(--text-secondary)'
-                    }}>Active Profile</label>
+                    <label className="form-label form-label--loose">Active Profile</label>
                     <select name="auto_field_3"
                         value={config.activeProfileId}
                         onChange={e => setConfig({...config, activeProfileId: e.target.value})}
@@ -180,12 +175,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                 gap: '16px'
             }}>
                 <div>
-                    <label style={{
-                        display: 'block',
-                        fontSize: '12px',
-                        marginBottom: '8px',
-                        color: 'var(--text-secondary)'
-                    }}>Profile Name</label>
+                    <label className="form-label form-label--loose">Profile Name</label>
                     <input name="auto_field_4"
                         type="text"
                         value={activeProfile?.name}
@@ -202,12 +192,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                     />
                 </div>
                 <div>
-                    <label style={{
-                        display: 'block',
-                        fontSize: '12px',
-                        marginBottom: '8px',
-                        color: 'var(--text-secondary)'
-                    }}>Provider</label>
+                    <label className="form-label form-label--loose">Provider</label>
                     <select name="auto_field_5"
                         value={activeProfile?.provider}
                         onChange={e => updateActiveProfile({provider: e.target.value})}
@@ -230,12 +215,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                 </div>
 
                 {activeProfile?.provider === 'custom' && (<div>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '12px',
-                            marginBottom: '8px',
-                            color: 'var(--text-secondary)'
-                        }}>Custom Endpoint URL</label>
+                        <label className="form-label form-label--loose">Custom Endpoint URL</label>
                         <input name="auto_field_6"
                             type="text"
                             value={activeProfile?.customEndpoint || ''}
@@ -253,12 +233,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                     </div>)}
 
                 <div>
-                    <label style={{
-                        display: 'block',
-                        fontSize: '12px',
-                        marginBottom: '8px',
-                        color: 'var(--text-secondary)'
-                    }}>API Key</label>
+                    <label className="form-label form-label--loose">API Key</label>
                     <input name="auto_field_8"
                         type="password"
                         value={activeProfile?.apiKey}

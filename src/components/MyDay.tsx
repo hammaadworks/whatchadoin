@@ -1,528 +1,24 @@
-import {confirmThen} from './askConfirm';
 import {TimerButton} from './timelog/HabitTimer';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import * as React from 'react';
 import {useEffect, useRef, useState} from 'react';
-import {Clock, Target, X, ZoomIn, ZoomOut, Package, ChevronDown, ChevronUp, Check} from 'lucide-react';
+import {Clock, Target, X, ZoomIn, ZoomOut, Package} from 'lucide-react';
 import BaseModal from './BaseModal';
 import MyDayMaker from './MyDayMaker';
-import type {Habit, TemplateBlock} from '../types/routine';
+import MyDayTimeline from './myday/MyDayTimeline';
+import {formatTime} from './myday/timeFormat';
+import type {RoutineUpdate, Template} from './myday/types';
+import type {Habit} from '../types/routine';
 
-import {bundleSubBlocks, getGoalColor, parseDuration} from '../utils';
+import {getGoalColor} from '../utils';
 import {storageManager} from '../services/storageManager';
-import {buildTimelineScale} from '../utils/timelineScale';
-import {readableInk} from '../utils/colors';
+import {DAYS_OF_WEEK} from '../utils/time';
+import {useTemplateActions} from '../hooks/useTemplateActions';
 
 const cleanBlockName = (name?: string) => (name || '').replace(/^\[(.*)\]$/, '$1').trim() || 'Untitled';
 
-const formatTime = (minutes: number) => {
-    const h = Math.floor(minutes / 60);
-    const m = (minutes % 60).toString().padStart(2, '0');
-    const ampm = h >= 12 && h < 24 ? 'PM' : 'AM';
-    const displayH = h % 12 === 0 ? 12 : h % 12;
-    return `${displayH}:${m} ${ampm}`;
-};
-
-/** "4:30 – 5:00 PM": the meridiem once when both ends share it, so names keep their room on narrow screens. */
-const formatRange = (start: number, end: number) => {
-    const a = formatTime(start), b = formatTime(end);
-    return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)} – ${b}` : `${a} – ${b}`;
-};
-
-const formatTime24 = (minutes: number) => {
-    const h = Math.floor(minutes / 60).toString().padStart(2, '0');
-    const m = (minutes % 60).toString().padStart(2, '0');
-    return `${h}:${m}`;
-};
-
-const parseTime = (timeStr: string, referenceMins?: number): number | null => {
-    if (!timeStr || typeof timeStr !== 'string') return null;
-    const raw = timeStr.trim().toLowerCase();
-    if (!raw) return null;
-
-    const hasPM = raw.includes('pm') || raw.includes('p');
-    const hasAM = raw.includes('am') || raw.includes('a');
-
-    // Remove letters and whitespace to extract numeric time parts
-    const clean = raw.replace(/[apm\s]/g, '');
-    if (!clean) return null;
-
-    let h = 0;
-    let m = 0;
-
-    if (clean.includes(':')) {
-        const parts = clean.split(':');
-        if (parts[0] === undefined || parts[1] === undefined) return null;
-        h = parseInt(parts[0], 10);
-        m = parseInt(parts[1], 10);
-    } else if (clean.includes('.')) {
-        const parts = clean.split('.');
-        if (parts[0] === undefined || parts[1] === undefined) return null;
-        h = parseInt(parts[0], 10);
-        m = parseInt(parts[1], 10);
-    } else if (clean.length === 3 || clean.length === 4) {
-        // Handle military / compact time like "930", "1030", "1100"
-        const splitIdx = clean.length === 3 ? 1 : 2;
-        const candidateH = parseInt(clean.slice(0, splitIdx), 10);
-        const candidateM = parseInt(clean.slice(splitIdx), 10);
-        if (!isNaN(candidateH) && !isNaN(candidateM) && candidateM >= 0 && candidateM <= 59 && candidateH <= 24) {
-            h = candidateH;
-            m = candidateM;
-        } else {
-            h = parseInt(clean, 10);
-            m = referenceMins !== undefined ? (referenceMins % 60) : 0;
-        }
-    } else {
-        h = parseInt(clean, 10);
-        // If minutes were not entered (e.g. user just typed or changed the hour "11" or "9"),
-        // preserve the existing minutes from referenceMins instead of wiping them out
-        m = referenceMins !== undefined ? (referenceMins % 60) : 0;
-    }
-
-    if (isNaN(h) || isNaN(m)) return null;
-    if (m < 0 || m > 59) return null;
-
-    if (hasPM) {
-        if (h < 12) h += 12;
-    } else if (hasAM) {
-        if (h === 12) h = 0;
-    } else if (referenceMins !== undefined) {
-        // If AM/PM wasn't explicitly typed, check context of reference time (e.g. block is PM)
-        const refH = Math.floor(referenceMins / 60);
-        if (refH >= 12 && refH < 24) {
-            if (h < 12) h += 12;
-        } else if (refH === 0 && h === 12) {
-            h = 0;
-        }
-    }
-
-    if (h < 0 || h > 24) return null;
-    if (h === 24) h = 0;
-
-    return h * 60 + m;
-};
-
-interface BlockTimeInputsProps {
-    block: any;
-    onUpdate: (blockId: string, newStartTime: number, newDuration: number) => void;
-}
-
-const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate}) => {
-    const actualStart = block.actualStartTime ?? block.startTime;
-    const actualDuration = block.actualDuration ?? block.duration;
-
-    const [startVal, setStartVal] = useState(formatTime(actualStart));
-    const [endVal, setEndVal] = useState(formatTime((actualStart + actualDuration) % 1440));
-    const isEditingRef = React.useRef(false);
-    const hiddenPickerStartRef = React.useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        if (!isEditingRef.current) {
-            setStartVal(formatTime(actualStart));
-            setEndVal(formatTime((actualStart + actualDuration) % 1440));
-        }
-    }, [actualStart, actualDuration]);
-
-    const handleCommitStart = (newStartStr: string) => {
-        isEditingRef.current = false;
-        const sMins = parseTime(newStartStr, actualStart);
-        if (sMins === null) {
-            setStartVal(formatTime(actualStart));
-            return;
-        }
-
-        // Maintain duration when shifting start time
-        const currentDur = actualDuration;
-        const newEndMins = (sMins + currentDur) % 1440;
-        setStartVal(formatTime(sMins));
-        setEndVal(formatTime(newEndMins));
-
-        if (sMins !== actualStart) {
-            onUpdate(block.originalId || block.id, sMins, currentDur);
-        }
-    };
-
-    const handleCommitEnd = (newEndStr: string) => {
-        isEditingRef.current = false;
-        const currentStartMins = parseTime(startVal, actualStart) ?? actualStart;
-        const currentEndMins = (currentStartMins + actualDuration) % 1440;
-        const eMins = parseTime(newEndStr, currentEndMins);
-
-        if (eMins === null) {
-            setEndVal(formatTime((currentStartMins + actualDuration) % 1440));
-            return;
-        }
-
-        let newDuration = eMins - currentStartMins;
-
-        if (newDuration <= 0) {
-            // Check for overnight wrap (e.g. 11:00 PM to 12:00 AM midnight or 1:00 AM)
-            if (currentStartMins >= 12 * 60 && eMins <= 12 * 60) {
-                newDuration = (1440 - currentStartMins) + eMins;
-            } else {
-                newDuration = 15;
-            }
-        }
-
-        if (newDuration > 1440) newDuration = 1440;
-
-        const committedEndMins = (currentStartMins + newDuration) % 1440;
-        setStartVal(formatTime(currentStartMins));
-        setEndVal(formatTime(committedEndMins));
-
-        if (currentStartMins !== actualStart || newDuration !== actualDuration) {
-            onUpdate(block.originalId || block.id, currentStartMins, newDuration);
-        }
-    };
-
-    return (<div
-        className="time-block-meta no-drag"
-        draggable={false}
-        onDragStart={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-        }}
-        onMouseDown={(e) => e.stopPropagation()}
-        onTouchStart={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-            color: 'inherit', // the block's ink, readable on its solid colour
-            fontSize: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '3px',
-            flexShrink: 0,
-            cursor: 'default',
-            userSelect: 'none',
-            position: 'relative'
-        }}
-    >
-        <Clock
-            size={11}
-            color="currentColor"
-            style={{cursor: 'pointer', flexShrink: 0, opacity: 0.85}}
-            onClick={(e) => {
-                e.stopPropagation();
-                if (hiddenPickerStartRef.current && (hiddenPickerStartRef.current as any).showPicker) {
-                    try {
-                        (hiddenPickerStartRef.current as any).showPicker();
-                    } catch {
-                    }
-                }
-            }}
-        />
-        {/* Hidden native time picker input for Clock icon trigger */}
-        <input
-            ref={hiddenPickerStartRef}
-            type="time"
-            value={formatTime24(actualStart)}
-            onChange={(e) => {
-                handleCommitStart(e.target.value);
-            }}
-            aria-hidden="true"
-            style={{
-                position: 'absolute', opacity: 0, pointerEvents: 'none', width: 0, height: 0
-            }}
-            tabIndex={-1}
-        />
-        <input
-            name={`start_time_${block.id}`}
-            aria-label="Start time"
-            type="text"
-            value={startVal}
-            draggable={false}
-            onDragStart={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            onFocus={() => {
-                isEditingRef.current = true;
-            }}
-            onChange={(e) => {
-                setStartVal(e.target.value);
-            }}
-            onBlur={(e) => {
-                handleCommitStart(e.target.value);
-            }}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                    (e.target as HTMLInputElement).blur();
-                } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    const cur = parseTime(startVal, actualStart) ?? actualStart;
-                    const step = e.shiftKey ? 15 : 60;
-                    const next = (cur + step) % 1440;
-                    setStartVal(formatTime(next));
-                    setEndVal(formatTime((next + actualDuration) % 1440));
-                    onUpdate(block.originalId || block.id, next, actualDuration);
-                } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    const cur = parseTime(startVal, actualStart) ?? actualStart;
-                    const step = e.shiftKey ? 15 : 60;
-                    const prev = (cur - step + 1440) % 1440;
-                    setStartVal(formatTime(prev));
-                    setEndVal(formatTime((prev + actualDuration) % 1440));
-                    onUpdate(block.originalId || block.id, prev, actualDuration);
-                }
-            }}
-            style={{
-                background: 'color-mix(in srgb, currentColor 12%, transparent)',
-                border: '1px solid color-mix(in srgb, currentColor 30%, transparent)',
-                borderRadius: '4px',
-                color: 'inherit',
-                fontSize: '12px',
-                fontFamily: 'inherit',
-                padding: '2px 2px',
-                minHeight: '24px',
-                outline: 'none',
-                cursor: 'text',
-                width: '70px',
-                textAlign: 'center',
-                boxSizing: 'border-box',
-                flexShrink: 0
-            }}
-            title="Edit start time (e.g. 11pm, 10:30am, 23:00). Arrow keys adjust hour."
-        />
-        <span aria-hidden="true" style={{opacity: 0.7}}>-</span>
-        {block.isBundle ? (
-            <span
-                style={{
-                    background: 'color-mix(in srgb, currentColor 12%, transparent)',
-                    border: '1px solid color-mix(in srgb, currentColor 30%, transparent)',
-                    borderRadius: '4px',
-                    color: 'inherit',
-                    fontSize: '12px',
-                    fontFamily: 'inherit',
-                    padding: '2px 4px',
-                    minHeight: '24px',
-                    width: '70px',
-                    textAlign: 'center',
-                    boxSizing: 'border-box',
-                    flexShrink: 0,
-                    cursor: 'default'
-                }}
-                title={`Bundle duration is strictly set to ${actualDuration}m by its habits`}
-            >
-                {endVal}
-            </span>
-        ) : (
-            <input
-                name={`end_time_${block.id}`}
-                aria-label="End time"
-                type="text"
-                value={endVal}
-                draggable={false}
-                onDragStart={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                }}
-                onMouseDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-                onFocus={() => {
-                    isEditingRef.current = true;
-                }}
-                onChange={(e) => {
-                    setEndVal(e.target.value);
-                }}
-                onBlur={(e) => {
-                    handleCommitEnd(e.target.value);
-                }}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                    (e.target as HTMLInputElement).blur();
-                } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    const currentStartMins = parseTime(startVal, actualStart) ?? actualStart;
-                    const currentEndMins = parseTime(endVal, (currentStartMins + actualDuration) % 1440) ?? ((currentStartMins + actualDuration) % 1440);
-                    const step = e.shiftKey ? 15 : 60;
-                    const nextEnd = (currentEndMins + step) % 1440;
-                    let newDur = nextEnd - currentStartMins;
-                    if (newDur <= 0) newDur = (1440 - currentStartMins) + nextEnd;
-                    if (newDur > 1440) newDur = 1440;
-                    setEndVal(formatTime((currentStartMins + newDur) % 1440));
-                    onUpdate(block.originalId || block.id, currentStartMins, newDur);
-                } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    const currentStartMins = parseTime(startVal, actualStart) ?? actualStart;
-                    const currentEndMins = parseTime(endVal, (currentStartMins + actualDuration) % 1440) ?? ((currentStartMins + actualDuration) % 1440);
-                    const step = e.shiftKey ? 15 : 60;
-                    const prevEnd = (currentEndMins - step + 1440) % 1440;
-                    let newDur = prevEnd - currentStartMins;
-                    if (newDur <= 0 && currentStartMins >= 12 * 60) newDur = (1440 - currentStartMins) + prevEnd;
-                    if (newDur < 15) newDur = 15;
-                    setEndVal(formatTime((currentStartMins + newDur) % 1440));
-                    onUpdate(block.originalId || block.id, currentStartMins, newDur);
-                }
-            }}
-            style={{
-                background: 'color-mix(in srgb, currentColor 12%, transparent)',
-                border: '1px solid color-mix(in srgb, currentColor 30%, transparent)',
-                borderRadius: '4px',
-                color: 'inherit',
-                fontSize: '12px',
-                fontFamily: 'inherit',
-                letterSpacing: '-0.2px',
-                padding: '2px 2px',
-                minHeight: '24px',
-                outline: 'none',
-                cursor: 'text',
-                width: '70px',
-                textAlign: 'center',
-                boxSizing: 'border-box',
-                flexShrink: 0
-            }}
-            title="Edit end time (e.g. 11pm, 12am, 23:00). Arrow keys adjust hour."
-        />
-        )}
-    </div>);
-};
-
-const calculateNextStartTime = (blocks: TemplateBlock[]) => {
-    let startMinutes;
-    if (blocks.length > 0) {
-        const lastBlock = blocks.reduce((prev, current) => (prev.startTime + prev.duration > current.startTime + current.duration) ? prev : current);
-        startMinutes = lastBlock.startTime + lastBlock.duration;
-        startMinutes = Math.ceil(startMinutes / 15) * 15;
-    } else {
-        const now = new Date();
-        startMinutes = Math.floor((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
-    }
-    if (startMinutes > 1440 - 15) startMinutes = 1440 - 15;
-    return startMinutes;
-};
-
-export interface LaidOutBlock extends TemplateBlock {
-    originalId?: string;
-    actualStartTime?: number;
-    actualDuration?: number;
-    isWrapFirst?: boolean;
-    isWrapSecond?: boolean;
-    colIndex?: number;
-    width?: number;
-    left?: number;
-}
-
-/** Shortest a block is ever drawn, in px; also used for overlap so short blocks never draw over their neighbours. */
-const MIN_BLOCK_PX = 32; // one readable line: title + time (D60 elastic scale)
-
-function getLayout(blocks: TemplateBlock[], zoom = 1): LaidOutBlock[] {
-    if (!blocks || blocks.length === 0) return [];
-
-    const processedBlocks: LaidOutBlock[] = [];
-    blocks.forEach(b => {
-        if (b.startTime + b.duration > 1440) {
-            processedBlocks.push({
-                ...b,
-                originalId: b.id,
-                duration: 1440 - b.startTime,
-                actualStartTime: b.startTime,
-                actualDuration: b.duration,
-                isWrapFirst: true
-            });
-            processedBlocks.push({
-                ...b,
-                id: b.id + '_wrap',
-                originalId: b.id,
-                startTime: 0,
-                duration: b.startTime + b.duration - 1440,
-                actualStartTime: b.startTime,
-                actualDuration: b.duration,
-                isWrapSecond: true
-            });
-        } else {
-            processedBlocks.push({...b, originalId: b.id, actualStartTime: b.startTime, actualDuration: b.duration});
-        }
-    });
-
-    const sorted = [...processedBlocks].sort((a, b) => a.startTime - b.startTime || b.duration - a.duration);
-    // The elastic scale (utils/timelineScale) gives every block its minimum height inside its own minutes,
-    // so columns are needed only for blocks that really overlap in time; touching blocks stack.
-    void zoom;
-    const drawnEnd = (b: LaidOutBlock) => b.startTime + b.duration;
-    const groups: LaidOutBlock[][] = [];
-    let currentGroup: LaidOutBlock[] = [];
-    let currentGroupEnd = 0;
-
-    sorted.forEach(block => {
-        if (currentGroup.length === 0) {
-            currentGroup.push(block);
-            currentGroupEnd = drawnEnd(block);
-        } else if (block.startTime < currentGroupEnd) {
-            currentGroup.push(block);
-            currentGroupEnd = Math.max(currentGroupEnd, drawnEnd(block));
-        } else {
-            groups.push(currentGroup);
-            currentGroup = [block];
-            currentGroupEnd = drawnEnd(block);
-        }
-    });
-    if (currentGroup.length > 0) groups.push(currentGroup);
-
-    const laidOutBlocks: LaidOutBlock[] = [];
-    groups.forEach(group => {
-        const columns: LaidOutBlock[][] = [];
-        group.forEach(block => {
-            let placed = false;
-            for (let i = 0; i < columns.length; i++) {
-                const col = columns[i];
-                if (!col) continue;
-                const lastBlock = col[col.length - 1];
-                if (!lastBlock || drawnEnd(lastBlock) <= block.startTime) {
-                    col.push(block);
-                    block.colIndex = i;
-                    placed = true;
-                    break;
-                }
-            }
-            if (!placed) {
-                block.colIndex = columns.length;
-                columns.push([block]);
-            }
-        });
-
-        const numCols = columns.length;
-        group.forEach(block => {
-            block.width = 100 / numCols;
-            block.left = (block.colIndex || 0) * block.width;
-            laidOutBlocks.push(block);
-        });
-    });
-
-    return laidOutBlocks;
-}
-
-
-export interface Block {
-    id: string;
-    originalId?: string;
-    name: string;
-    startTime: number;
-    duration: number;
-    actualStartTime?: number;
-    actualDuration?: number;
-    color?: string;
-    habitId?: string;
-    isWrapFirst?: boolean;
-    isWrapSecond?: boolean;
-    colIndex?: number;
-    width?: number;
-    left?: number;
-    isPublic?: boolean;
-
-    [key: string]: any;
-}
-
-export interface Template {
-    id: string;
-    name: string;
-    blocks: Block[];
-}
+const days: string[] = [...DAYS_OF_WEEK];
 
 export interface MyDayProps {
     isPublicView?: boolean;
@@ -532,15 +28,12 @@ export interface MyDayProps {
     setActiveTemplateId: React.Dispatch<React.SetStateAction<string>>;
     dayMapping: Record<string, string>;
     setDayMapping: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-    updateActiveRoutine?: (updates: Partial<{
-        templates: Template[], activeTemplateId: string, dayMapping: Record<string, string>, habits: Habit[]
-    }>) => void;
+    updateActiveRoutine?: (updates: RoutineUpdate) => void;
     habits: Habit[];
     routineGoals?: any[];
     lifeGoals?: any[];
     activeRoutine?: any;
 }
-
 
 export default function MyDay({
                                   isPublicView,
@@ -557,11 +50,7 @@ export default function MyDay({
                                   activeRoutine
                               }: MyDayProps) {
     const [newTemplateName, setNewTemplateName] = useState('');
-    const [expandedBundleIds, setExpandedBundleIds] = useState<Record<string, boolean>>({});
     // Inline editing for blocks now, no block modal needed
-
-    // Track scroll position of timeline container
-    const [dragHoverMins, setDragHoverMins] = useState<number | null>(null);
     const [isEditingTemplateName, setIsEditingTemplateName] = useState(false);
     const [editingTemplateName, setEditingTemplateName] = useState('');
     const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
@@ -581,17 +70,6 @@ export default function MyDay({
         return () => clearInterval(interval);
     }, []);
 
-    // Open on what matters now: bring the current time about a third of the way down the pane.
-    const timelineScrollRef = useRef<HTMLDivElement>(null);
-    const hasAutoScrolled = useRef(false);
-    useEffect(() => {
-        const el = timelineScrollRef.current;
-        if (!el || hasAutoScrolled.current) return;
-        hasAutoScrolled.current = true;
-        const target = scale.y(currentTimeMins) + 12 - el.clientHeight / 3;
-        el.scrollTop = Math.max(0, target);
-    }, [currentTimeMins, zoomLevel]);
-
     const handleZoomIn = () => {
         setZoomLevel(prev => Math.min(prev + 0.25, 3));
     };
@@ -601,8 +79,6 @@ export default function MyDay({
     };
 
     const activeTemplate = templates.find((t: Template) => t.id === activeTemplateId);
-    const laidOutBlocks = activeTemplate ? getLayout(activeTemplate.blocks, zoomLevel) : [];
-    const scale = buildTimelineScale(laidOutBlocks, zoomLevel, MIN_BLOCK_PX);
     // Now / past / done read only for today's own template (another day's template has no "now").
     const todayDate = new Date();
     const todayKey = ymdLocal(todayDate);
@@ -619,7 +95,6 @@ export default function MyDay({
         if (!current && !next && blocks.length === 0) return null;
         return {current, next};
     })();
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
     // Open on today's template (and switch again when the date rolls over). Picking another template is a
     // preview: it holds until the next open or the next day, so a past preview never hides today's plan.
@@ -635,40 +110,15 @@ export default function MyDay({
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only on open and on a new day, never on a manual preview
     }, [fileReady, todayName, todaysTemplateId]);
 
-    const createAndSetTemplate = (newTemplate: Template) => {
-        const newId = newTemplate.id;
-        const updates: any = {};
-        updates.templates = [...templates, newTemplate];
-
-        // Assign unassigned days to the newly created/duplicated template
-        const updatedMapping = {...dayMapping};
-        let mappingChanged = false;
-        days.forEach(day => {
-            if (!updatedMapping[day] || updatedMapping[day] === '') {
-                updatedMapping[day] = newId;
-                mappingChanged = true;
-            }
-        });
-        if (mappingChanged) {
-            updates.dayMapping = updatedMapping;
-        }
-
-        updates.activeTemplateId = newId;
-
-        if (updateActiveRoutine) {
-            updateActiveRoutine(updates);
-        } else {
-            setTemplates(updates.templates);
-            if (updates.dayMapping) setDayMapping(updates.dayMapping);
-            setActiveTemplateId(updates.activeTemplateId);
-        }
-    };
+    const {createTemplate, renameTemplate, duplicateTemplate, deleteTemplate, updateBlockTime, deleteBlock, dropBlock, addHabitBlock, addBundleBlock} = useTemplateActions({
+        templates, setTemplates, activeTemplateId, setActiveTemplateId, activeTemplate, dayMapping, setDayMapping, updateActiveRoutine, habits
+    });
 
     const addTemplate = (e: React.SyntheticEvent) => {
         e.preventDefault();
         if (!newTemplateName.trim()) return;
         const cleanName = newTemplateName.trim();
-        createAndSetTemplate({id: Date.now().toString(), name: cleanName, blocks: []});
+        createTemplate(cleanName);
         setNewTemplateName('');
     };
 
@@ -692,226 +142,14 @@ export default function MyDay({
             setIsEditingTemplateName(false);
             return;
         }
-        const cleanName = editingTemplateName.trim();
-        const updatedTemplates = templates.map((t: Template) => t.id === activeTemplateId ? {
-            ...t, name: cleanName
-        } : t);
-        if (updateActiveRoutine) {
-            updateActiveRoutine({templates: updatedTemplates});
-        } else {
-            setTemplates(updatedTemplates);
-        }
+        renameTemplate(editingTemplateName.trim());
         setIsEditingTemplateName(false);
     };
 
-    const duplicateTemplate = () => {
-        if (!activeTemplate) return;
-        createAndSetTemplate({...activeTemplate, id: Date.now().toString(), name: `${activeTemplate.name} (Copy)`});
-    };
-
-    const deleteTemplate = () => {
-        confirmThen({
-            title: 'Delete Template',
-            message: `do you wanna delete ${activeTemplate?.name}?`,
-            isDanger: true,
-            onConfirm: () => {
-                const newTemplates = templates.filter((t: Template) => t.id !== activeTemplateId);
-
-                let finalTemplates;
-                let newActiveId;
-
-                if (newTemplates.length === 0) {
-                    newActiveId = Date.now().toString();
-                    finalTemplates = [{id: newActiveId, name: 'Vanilla whatchadoin', blocks: []}];
-                } else {
-                    finalTemplates = newTemplates;
-                    newActiveId = newTemplates[0]!.id;
-                }
-
-                const updates: any = {};
-                updates.templates = finalTemplates;
-                updates.activeTemplateId = newActiveId;
-
-                // Remove references in dayMapping
-                const updatedMapping = {...dayMapping};
-                let mappingChanged = false;
-                Object.keys(updatedMapping).forEach(day => {
-                    if (updatedMapping[day] === activeTemplateId) {
-                        updatedMapping[day] = newTemplates.length === 0 ? newActiveId : '';
-                        mappingChanged = true;
-                    }
-                });
-                if (mappingChanged) {
-                    updates.dayMapping = updatedMapping;
-                }
-
-                // Clean up habits pointing to the deleted template
-                if (habits && habits.length > 0) {
-                    const updatedHabits = habits.map(h => {
-                        const curTIds = Array.isArray(h.templateIds) && h.templateIds.length > 0
-                            ? h.templateIds
-                            : (h.templateId ? [h.templateId] : ['all']);
-
-                        if (curTIds.includes(activeTemplateId)) {
-                            const filteredTIds = curTIds.filter(id => id !== activeTemplateId);
-                            const nextTIds = filteredTIds.length > 0 ? filteredTIds : ['all'];
-                            return {
-                                ...h,
-                                templateIds: nextTIds,
-                                templateId: nextTIds[0] || 'all'
-                            };
-                        }
-                        return h;
-                    });
-                    updates.habits = updatedHabits;
-                }
-
-                if (updateActiveRoutine) {
-                    updateActiveRoutine(updates);
-                } else {
-                    setTemplates(updates.templates);
-                    setActiveTemplateId(updates.activeTemplateId);
-                    if (updates.dayMapping) setDayMapping(updates.dayMapping);
-                }
-            },
-        });
-    };
-
-    const timelineGridRef = React.useRef<HTMLDivElement>(null);
-
-    const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-    };
-
-    const updateBlockTime = (blockId: string, newStartTime: number, newDuration: number) => {
-        let updatedTemplates = templates.map((t: Template) => {
-            if (t.id === activeTemplateId) {
-                return {
-                    ...t, blocks: t.blocks.map((b: Block) => b.id === blockId ? {
-                        ...b, startTime: newStartTime, duration: newDuration
-                    } : b)
-                };
-            }
-            return t;
-        });
-
-        if (updateActiveRoutine) {
-            updateActiveRoutine({templates: updatedTemplates});
-        } else {
-            setTemplates(updatedTemplates);
-        }
-    };
-
-    const getSnappedMinutes = (y: number) => {
-        let mins = Math.floor(scale.minAt(y) / 15) * 15;
-        if (mins < 0) return 0;
-        if (mins > 1440 - 15) return 1440 - 15;
-        return mins;
-    };
-
-    const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        setDragHoverMins(null);
+    const handleTimelineDrop = (dataTransfer: DataTransfer, startMinutes: number) => {
         setShowMobileGoals(false);
         if (!activeTemplateId) return;
-
-        const gridEl = timelineGridRef.current || e.currentTarget;
-        const rect = gridEl.getBoundingClientRect();
-        const clientY = (typeof e.clientY === 'number' && e.clientY !== 0) ? e.clientY : ((e.nativeEvent as any)?.clientY ?? (e.nativeEvent as any)?.changedTouches?.[0]?.clientY ?? (e.nativeEvent as any)?.touches?.[0]?.clientY ?? 0);
-        const y = clientY - rect.top;
-
-        const startMinutes = getSnappedMinutes(y);
-
-        const source = e.dataTransfer.getData('source');
-
-        let updatedTemplates = templates.map((t: Template) => {
-            if (t.id === activeTemplateId) {
-                let newBlocks = [...t.blocks];
-                if (source === 'sidebar') {
-                    const habitId = e.dataTransfer.getData('habitId');
-                    const duration = parseDuration(e.dataTransfer.getData('time'));
-                    // name, colour and Public switch come from the habit (filled by the loader, utils/templateBlocks)
-                    newBlocks.push({id: Date.now().toString(), habitId, name: e.dataTransfer.getData('task'), startTime: startMinutes, duration});
-                } else if (source === 'bundle') {
-                    const rawPayload = e.dataTransfer.getData('bundlePayload');
-                    if (rawPayload) {
-                        try {
-                            const bundleData = JSON.parse(rawPayload);
-                            const {subBlocks, duration: totalDuration} = bundleSubBlocks(bundleData);
-                            const isPublicBlock = e.dataTransfer.getData('isPublic') === 'true';
-
-                            newBlocks.push({
-                                id: Date.now().toString(),
-                                name: bundleData.name,
-                                startTime: startMinutes,
-                                duration: totalDuration,
-                                color: bundleData.color || subBlocks[0]?.color || 'var(--accent)',
-                                isBundle: true,
-                                bundleId: bundleData.id,
-                                subBlocks: subBlocks,
-                                isPublic: isPublicBlock
-                            });
-                        } catch (err) {
-                            console.error('Failed to parse bundle drop', err);
-                        }
-                    }
-                } else if (source === 'timeline') {
-                    const blockId = e.dataTransfer.getData('blockId');
-                    const blockIndex = newBlocks.findIndex(b => b.id === blockId);
-                    if (blockIndex !== -1 && newBlocks[blockIndex]) {
-                        newBlocks[blockIndex] = {...newBlocks[blockIndex]!, startTime: startMinutes};
-                    }
-                }
-                return {...t, blocks: newBlocks};
-            }
-            return t;
-        });
-
-        if (updateActiveRoutine) {
-            updateActiveRoutine({templates: updatedTemplates});
-        } else {
-            setTemplates(updatedTemplates);
-        }
-    };
-
-    const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        const gridEl = timelineGridRef.current || e.currentTarget;
-        const rect = gridEl.getBoundingClientRect();
-        const clientY = (typeof e.clientY === 'number' && e.clientY !== 0) ? e.clientY : ((e.nativeEvent as any)?.clientY ?? (e.nativeEvent as any)?.changedTouches?.[0]?.clientY ?? (e.nativeEvent as any)?.touches?.[0]?.clientY ?? 0);
-        const y = clientY - rect.top;
-        let startMinutes = Math.floor(scale.minAt(y) / 15) * 15;
-        if (startMinutes < 0) startMinutes = 0;
-        if (startMinutes > 1440 - 15) startMinutes = 1440 - 15;
-        setDragHoverMins(startMinutes);
-    };
-
-    useEffect(() => {
-        const handleGlobalDragEnd = () => setDragHoverMins(null);
-        window.addEventListener('dragend', handleGlobalDragEnd);
-        window.addEventListener('touchend', handleGlobalDragEnd); // Catch touch ends too for polyfill safety
-        return () => {
-            window.removeEventListener('dragend', handleGlobalDragEnd);
-            window.removeEventListener('touchend', handleGlobalDragEnd);
-        };
-    }, []);
-
-
-    const deleteBlock = (id: string) => {
-        let updatedTemplates = templates.map((t: Template) => {
-            if (t.id === activeTemplateId) {
-                return {...t, blocks: t.blocks.filter((b: Block) => b.id !== id)};
-            }
-            return t;
-        });
-
-        if (updateActiveRoutine) {
-            updateActiveRoutine({templates: updatedTemplates});
-        } else {
-            setTemplates(updatedTemplates);
-        }
+        dropBlock(dataTransfer, startMinutes);
     };
 
     const sortedMobileGoals = (habits || []).filter(visibleIn(isPublicView));
@@ -957,395 +195,18 @@ export default function MyDay({
             </div>
         )}
 
-        <div
-            ref={timelineScrollRef}
-            className="timeline-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label="Day timeline"
-            onDragEnter={handleDragEnter}
-            onDragOver={handleDragOver}
-            onDrop={handleDrop}
-        >
-            <div
-                ref={timelineGridRef}
-                className="timeline-grid"
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragEnter={handleDragEnter}
-                style={{'--zoom': zoomLevel, minHeight: `${scale.height}px`} as React.CSSProperties}
-            >
-                {/* Hours Grid (12 AM to 11 PM) */}
-                {Array.from({length: 24}).map((_, idx) => {
-                    const i = idx;
-                    const isNoon = i === 12;
-                    const displayTime = i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`;
-                    return (<div key={i} className="time-slot" style={{height: `${scale.y(i * 60 + 60) - scale.y(i * 60)}px`}}>
-                        <div className="time-label" style={{
-                            fontWeight: isNoon ? 'bold' : 'normal',
-                            color: isNoon ? 'var(--accent)' : 'var(--text-secondary)'
-                        }}>
-                            {displayTime}
-                        </div>
-                        {/* Day split into 4-hour quarters (4, 8, 12, 16, 20): quiet neutral dashes, noon a little stronger.
-                            No colour or glow, so they never read as a status or an event. */}
-                        {i % 4 === 0 && i !== 0 && (<div aria-hidden="true" style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: '1px',
-                            backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--ink) ${isNoon ? 28 : 16}%, transparent) 40%, transparent 40%)`,
-                            backgroundSize: '10px 1px',
-                            backgroundRepeat: 'repeat-x',
-                            zIndex: 1
-                        }}/>)}
-                        {/* Subtle 30m grid line */}
-                        <div style={{
-                            position: 'absolute',
-                            top: `${scale.y(i * 60 + 30) - scale.y(i * 60)}px`,
-                            left: 0,
-                            right: 0,
-                            borderBottom: '1px dotted color-mix(in srgb, var(--ink) 3%, transparent)'
-                        }}/>
-                    </div>);
-                })}
-
-                {/* Current Time Indicator */}
-                {currentTimeMins >= 0 && currentTimeMins <= 1440 && (<div
-                    style={{
-                        position: 'absolute',
-                        top: `${scale.y(currentTimeMins)}px`,
-                        left: '-60px',
-                        right: 0,
-                        borderBottom: '2px solid var(--accent)',
-                        zIndex: 15,
-                        pointerEvents: 'none'
-                    }}
-                >
-                    <div style={{
-                        position: 'absolute',
-                        left: 0,
-                        top: '-4px',
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '50%',
-                        background: 'var(--accent)'
-                    }}/>
-                    <div style={{
-                        position: 'absolute',
-                        left: '12px',
-                        top: '-8px',
-                        fontSize: '10px',
-                        fontWeight: 'bold',
-                        color: 'var(--on-accent)',
-                        background: 'var(--accent)',
-                        padding: '1px 4px',
-                        borderRadius: '4px',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
-                        whiteSpace: 'nowrap'
-                    }}>
-                        {formatTime(currentTimeMins)}
-                    </div>
-                </div>)}
-
-                {/* Hover Phantom Indicator */}
-                {dragHoverMins !== null && (<div
-                    style={{
-                        position: 'absolute',
-                        top: `${scale.y(dragHoverMins)}px`,
-                        left: '10px',
-                        right: '20px',
-                        height: `${Math.max(scale.y(dragHoverMins + 30) - scale.y(dragHoverMins), MIN_BLOCK_PX)}px`,
-                        background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-                        border: '2px dashed var(--accent)',
-                        borderRadius: '6px',
-                        zIndex: 20,
-                        pointerEvents: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        padding: '0 12px'
-                    }}
-                >
-                    <span style={{
-                        fontSize: '13px', fontWeight: 'bold', color: 'var(--accent)'
-                    }}>Drop to schedule at {formatTime(dragHoverMins)}</span>
-                </div>)}
-
-                {/* Overlapping GCal-style Blocks */}
-                {laidOutBlocks.map(block => {
-                    const hex = block.color || 'var(--text-strong)';
-                    const isBundleBlock = !!block.isBundle;
-                    const subBlocks = block.subBlocks || [];
-                    const isExpanded = isBundleBlock && !!expandedBundleIds[block.originalId || block.id];
-
-                    let isMasked = false;
-                    if (isPublicView) {
-                        if (isBundleBlock) {
-                            const hasPublicSubs = subBlocks.some(isPublicItem);
-                            isMasked = !hasPublicSubs && subBlocks.length > 0;
-                        } else {
-                            const linkedHabit = habits?.find((h: any) => h.id === block.habitId);
-                            const isBlockPublic = isPublicItem(block) || isPublicItem(linkedHabit);
-                            isMasked = !isBlockPublic;
-                        }
-                    }
-
-                    // A bundle's fill shows each member's share of the time, top to bottom, in its own colour.
-                    let bundleFill: string | undefined = undefined;
-                    if (isBundleBlock && subBlocks.length > 1) {
-                        const totalDur = block.duration || 1;
-                        let accum = 0;
-                        const stops: string[] = [];
-                        subBlocks.forEach((sub: any) => {
-                            const subColor = sub.color || 'var(--accent)';
-                            const startPct = ((accum / totalDur) * 100).toFixed(1);
-                            accum += (sub.duration || 0);
-                            const endPct = ((accum / totalDur) * 100).toFixed(1);
-                            stops.push(`${subColor} ${startPct}% ${endPct}%`);
-                        });
-                        bundleFill = `linear-gradient(to bottom, ${stops.join(', ')})`;
-                    }
-
-                    // Solid blocks in the habit's own colour, ink picked for contrast (no tint, no "now" glow; past blocks grey a little, see data-past).
-                    const ink = readableInk(block.color);
-                    const isDone = isTodayTemplate && !isBundleBlock && (todayLog[String(block.habitId)] === true || !!todayLog[`instance_${block.originalId || block.id}`]);
-                    // Once the clock passes a block's end it greys a little (his ask 2026-12-07); colour still reads.
-                    const isPast = isTodayTemplate && block.startTime + block.duration <= currentTimeMins;
-                    const blockTop = scale.y(block.startTime);
-                    const blockPx = scale.y(block.startTime + block.duration) - blockTop;
-                    const minH = isExpanded ? Math.max(blockPx, 60 + subBlocks.length * 24) : blockPx;
-
-                    return (<div
-                        key={block.id}
-                        className={`time-block ${isBundleBlock ? 'bundle-container-block' : ''}`}
-                        tabIndex={0}
-                        role="group"
-                        aria-label={isMasked ? 'Private block' : `${block.name}, ${formatTime(block.startTime)}`}
-                        data-compact={!isExpanded && (blockPx < 56 || (block.width ?? 100) < 60) ? 'true' : undefined}
-                        data-done={isDone ? 'true' : undefined}
-                        data-past={isPast ? 'true' : undefined}
-                        data-crowded={!isExpanded && (block.width ?? 100) < 60 ? 'true' : undefined}
-                        draggable={!isMasked}
-                        onDragStart={isMasked ? undefined : (e) => {
-                            e.dataTransfer.setData('source', 'timeline');
-                            e.dataTransfer.setData('blockId', block.originalId || block.id);
-                            e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        style={{
-                            top: `${blockTop}px`,
-                            height: isExpanded ? 'auto' : `${blockPx - 2}px`, // 2px air between stacked blocks
-                            minHeight: `${minH}px`,
-                            left: `calc(10px + ${block.left}%)`,
-                            width: `calc(${block.width}% - 14px)`,
-                            backgroundColor: hex,
-                            backgroundImage: bundleFill,
-                            color: ink,
-                            border: `1px solid color-mix(in srgb, ${hex} 75%, #000)`,
-                            boxShadow: isExpanded ? '0 10px 28px rgba(0,0,0,0.45)' : undefined, // CSS owns rest + hover elevation
-                            position: 'absolute',
-                            padding: (block.duration <= 30 && !isExpanded) ? '2px 30px 2px 6px' : '6px 30px 6px 8px',
-                            borderRadius: '4px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            justifyContent: 'flex-start',
-                            gap: '4px',
-                            touchAction: 'pan-y',
-                            opacity: block.isWrapSecond && !isPast ? 0.9 : undefined, // past opacity lives in CSS (data-past)
-                            zIndex: isExpanded ? 35 : (block.colIndex || 1)
-                        }}
-                    >
-                        {!isMasked && (<>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                width: '100%',
-                                gap: '6px',
-                                flexWrap: (block.duration <= 30 && !isExpanded) ? 'nowrap' : 'wrap',
-                                minWidth: 0
-                            }}>
-                                <div className="time-block-title" style={{
-                                    color: 'inherit',
-                                    fontWeight: '600',
-                                    fontSize: '13px',
-                                    marginBottom: '0',
-                                    paddingRight: '4px',
-                                    whiteSpace: (block.duration <= 30 && !isExpanded) ? 'nowrap' : 'normal',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '5px',
-                                    flex: (block.duration <= 30 && !isExpanded) ? 1 : 'none',
-                                    minWidth: 0
-                                }}>
-                                    {isBundleBlock && <Package size={13} style={{ flexShrink: 0 }} />}
-                                    {isDone && <Check size={13} strokeWidth={3} aria-label="done" style={{ flexShrink: 0 }} />}
-                                    <span style={{overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0}}>{isBundleBlock ? `[${block.name}]` : block.name}</span>
-                                </div>
-
-                                <span className="time-block-range">
-                                    {formatRange(block.startTime, (block.startTime + block.duration) % 1440)}
-                                </span>
-
-                                {/* Accordion toggle for bundle */}
-                                {isBundleBlock && subBlocks.length > 0 && (
-                                    <button
-                                        type="button"
-                                        className="no-drag"
-                                        draggable={false}
-                                        onMouseDown={(e) => e.stopPropagation()}
-                                        onTouchStart={(e) => e.stopPropagation()}
-                                        onPointerDown={(e) => e.stopPropagation()}
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            const bId = block.originalId || block.id;
-                                            setExpandedBundleIds(prev => ({
-                                                ...prev,
-                                                [bId]: !prev[bId]
-                                            }));
-                                        }}
-                                        style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: '3px',
-                                            background: `color-mix(in srgb, currentColor ${isExpanded ? 22 : 12}%, transparent)`,
-                                            border: '1px solid color-mix(in srgb, currentColor 30%, transparent)',
-                                            borderRadius: '12px',
-                                            padding: '2px 8px',
-                                            minHeight: '24px',
-                                            fontSize: '12px',
-                                            color: 'inherit',
-                                            cursor: 'pointer',
-                                            fontWeight: 600,
-                                            transition: 'all 0.15s ease',
-                                            flexShrink: 0
-                                        }}
-                                        title={isExpanded ? "Collapse habits list" : "Show habits in bundle"}
-                                    >
-                                        {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                                        <span>{isExpanded ? 'Hide' : `${subBlocks.length} habits`}</span>
-                                    </button>
-                                )}
-
-                                <BlockTimeInputs block={block} onUpdate={updateBlockTime}/>
-                            </div>
-
-                            {/* YouTube Comments-Style Accordion Reveal */}
-                            {isBundleBlock && isExpanded && (
-                                <div
-                                    className="no-drag"
-                                    onMouseDown={(e) => e.stopPropagation()}
-                                    onTouchStart={(e) => e.stopPropagation()}
-                                    onPointerDown={(e) => e.stopPropagation()}
-                                    style={{
-                                        marginTop: '4px',
-                                        padding: '6px',
-                                        borderRadius: '4px',
-                                        background: 'var(--surface)', // theme text inside stays readable on the solid fill
-                                        color: 'var(--text-primary)',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '4px',
-                                        width: '100%',
-                                        cursor: 'default',
-                                        userSelect: 'none'
-                                    }}
-                                >
-                                    {subBlocks.map((sub: any, sIdx: number) => {
-                                        if (isPublicView && !isPublicItem(sub)) {
-                                            return null;
-                                        }
-                                        const subStart = block.startTime + (sub.startTimeOffset || 0);
-                                        const subEnd = subStart + (sub.duration || 0);
-                                        const isSubCompleted = activeRoutine?.dailyLogs?.[todayKey]?.[sub.habitId] || false;
-
-                                        return (
-                                            <div
-                                                key={sub.id || sIdx}
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '6px',
-                                                    fontSize: '11px',
-                                                    color: 'var(--text-secondary)',
-                                                    padding: '2px 0'
-                                                }}
-                                            >
-                                                <span style={{ opacity: 0.5, fontSize: '10px', fontFamily: 'monospace' }}>↳</span>
-                                                <span
-                                                    style={{
-                                                        width: '6px',
-                                                        height: '6px',
-                                                        borderRadius: '50%',
-                                                        background: sub.color || hex,
-                                                        flexShrink: 0
-                                                    }}
-                                                />
-                                                <span
-                                                    style={{
-                                                        color: isSubCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
-                                                        fontWeight: 500,
-                                                        textDecoration: isSubCompleted ? 'line-through' : 'none',
-                                                        flex: 1,
-                                                        whiteSpace: 'nowrap',
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis'
-                                                    }}
-                                                >
-                                                    {sub.name}
-                                                </span>
-                                                <span style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
-                                                    {sub.duration}m ({formatTime(subStart)} - {formatTime(subEnd)})
-                                                </span>
-                                                {isSubCompleted && (
-                                                    <Check size={11} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-
-                            <button
-                                className="no-drag"
-                                aria-label="Delete time block"
-                                draggable={false}
-                                onDragStart={(e) => {
-                                    e.stopPropagation();
-                                    e.preventDefault();
-                                }}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteBlock(block.originalId || block.id);
-                                }}
-                                style={{
-                                    position: 'absolute',
-                                    top: '2px',
-                                    right: '2px',
-                                    background: 'transparent',
-                                    border: 'none',
-                                    color: 'inherit',
-                                    cursor: 'pointer',
-                                    width: '24px',
-                                    height: '24px',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    padding: 0
-                                }}
-                            >
-                                <X size={16}/>
-                            </button>
-                        </>)}
-                    </div>);
-                })}
-            </div>
-        </div>
+        <MyDayTimeline
+            blocks={activeTemplate ? activeTemplate.blocks : []}
+            zoomLevel={zoomLevel}
+            currentTimeMins={currentTimeMins}
+            isPublicView={isPublicView}
+            habits={habits}
+            isTodayTemplate={isTodayTemplate}
+            todayLog={todayLog}
+            onUpdateBlockTime={updateBlockTime}
+            onDeleteBlock={deleteBlock}
+            onDrop={handleTimelineDrop}
+        />
 
 
         {/* Footer */}
@@ -1461,8 +322,7 @@ export default function MyDay({
             className="mobile-drawer-overlay hide-on-desktop"
             onClick={() => setShowMobileGoals(false)}
         />)}
-        <div className={`panel pane right-pane hide-on-desktop ${showMobileGoals ? 'drawer-open' : ''}`}
-             style={{display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', minHeight: 0}}>
+        <div className={`panel pane right-pane hide-on-desktop myday-goals-pane ${showMobileGoals ? 'drawer-open' : ''}`}>
             <div className="panel-header" style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1516,32 +376,7 @@ export default function MyDay({
                                 }}
                                 onClick={() => {
                                     if (!activeTemplateId) return;
-                                    let updatedTemplates = templates.map((t: Template) => {
-                                        if (t.id === activeTemplateId) {
-                                            let newBlocks = [...t.blocks];
-                                            const startMinutes = calculateNextStartTime(newBlocks);
-                                            const {subBlocks} = bundleSubBlocks(bundle);
-
-                                            newBlocks.push({
-                                                id: Date.now().toString(),
-                                                name: bundle.name,
-                                                startTime: startMinutes,
-                                                duration: totalDur,
-                                                color: bundleColor,
-                                                isBundle: true,
-                                                bundleId: bundle.id,
-                                                subBlocks: subBlocks,
-                                                isPublic: true
-                                            });
-                                            return { ...t, blocks: newBlocks };
-                                        }
-                                        return t;
-                                    });
-                                    if (updateActiveRoutine) {
-                                        updateActiveRoutine({ templates: updatedTemplates });
-                                    } else {
-                                        setTemplates(updatedTemplates);
-                                    }
+                                    addBundleBlock(bundle, totalDur, bundleColor);
                                     setShowMobileGoals(false);
                                 }}
                                 style={{
@@ -1593,26 +428,7 @@ export default function MyDay({
                             }}
                             onClick={() => {
                                 if (!activeTemplateId) return;
-
-                                // Tap to add logic for mobile (and desktop as shortcut)
-                                const duration = parseDuration(habit.time || '30m');
-
-                                let updatedTemplates = templates.map((t: Template) => {
-                                    if (t.id === activeTemplateId) {
-                                        let newBlocks = [...t.blocks];
-                                        const startMinutes = calculateNextStartTime(newBlocks);
-
-                                        newBlocks.push({id: Date.now().toString(), habitId: habit.id, name: habit.name, startTime: startMinutes, duration});
-                                        return {...t, blocks: newBlocks};
-                                    }
-                                    return t;
-                                });
-
-                                if (updateActiveRoutine) {
-                                    updateActiveRoutine({templates: updatedTemplates});
-                                } else {
-                                    setTemplates(updatedTemplates);
-                                }
+                                addHabitBlock(habit);
                                 setShowMobileGoals(false);
                             }}
                             style={{

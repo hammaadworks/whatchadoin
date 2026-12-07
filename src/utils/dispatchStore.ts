@@ -1,11 +1,10 @@
 import {dispatchAppEvent} from './events';
-import type {ContentDispatchStorage, CreatorPersona, PlatformConfig, CompactDayRecord} from '../types/dispatch';
+import type {ContentDispatchStorage, CreatorPersona, PlatformConfig} from '../types/dispatch';
 
 import { storageManager } from '../services/storageManager';
-import { DEFAULT_PERSONAS, dispatchDataOf, pruneOldDays, withAdHocSlot, withSlotToggled } from './dispatchModel';
+import { dispatchDataOf, pruneOldDays, withAdHocSlot, withSlotToggled } from './dispatchModel';
 export * from './dispatchModel';
 import { addDays, todayYmd } from './localDate';
-
 
 export function getMinAllowedDateStr(referenceDateStr = todayYmd()): string {
     return addDays(referenceDateStr, -14);
@@ -76,56 +75,6 @@ export function deleteSlot(
     return updated;
 }
 
-export function mergeDispatchData(
-    currentData: ContentDispatchStorage | null,
-    incomingData: Partial<ContentDispatchStorage>
-): ContentDispatchStorage {
-    const base = currentData || { personas: DEFAULT_PERSONAS, days: {} };
-    if (!incomingData || typeof incomingData !== 'object') return base;
-
-    // Merge personas non-destructively: preserve existing personas, add new incoming ones
-    const existingPersonaMap = new Map((base.personas || []).map(p => [p.id, p]));
-    const mergedPersonas = [...(base.personas || [])];
-
-    for (const incPersona of incomingData.personas || []) {
-        if (!incPersona || !incPersona.id) continue;
-        if (!existingPersonaMap.has(incPersona.id)) {
-            mergedPersonas.push(incPersona);
-            existingPersonaMap.set(incPersona.id, incPersona);
-        }
-    }
-
-    // Merge day records
-    const mergedDays: Record<string, CompactDayRecord> = { ...(base.days || {}) };
-    for (const [dateStr, incDay] of Object.entries(incomingData.days || {})) {
-        if (!incDay) continue;
-        const curDay = mergedDays[dateStr];
-        if (!curDay) {
-            mergedDays[dateStr] = incDay;
-        } else {
-            const completedSet = new Set([...(curDay.completedSlotIds || []), ...(incDay.completedSlotIds || [])]);
-            const existingAdHocIds = new Set((curDay.adHocSlots || []).map(s => s.id));
-            const mergedAdHoc = [...(curDay.adHocSlots || [])];
-            for (const slot of incDay.adHocSlots || []) {
-                if (slot && !existingAdHocIds.has(slot.id)) {
-                    mergedAdHoc.push(slot);
-                    existingAdHocIds.add(slot.id);
-                }
-            }
-            mergedDays[dateStr] = {
-                completedSlotIds: Array.from(completedSet),
-                adHocSlots: mergedAdHoc
-            };
-        }
-    }
-
-    return {
-        personas: mergedPersonas,
-        days: mergedDays,
-        selectedPersonaId: base.selectedPersonaId || incomingData.selectedPersonaId
-    };
-}
-
 export function addOrUpdatePlatform(
     data: ContentDispatchStorage,
     personaId: string,
@@ -194,35 +143,3 @@ export function deletePersona(
     return updated;
 }
 
-/**
- * Designated Chrome Profile Launcher:
- * Attempts to hit the local Vite endpoint `/api/launch-chrome`.
- * If running on remote/offline or on error, falls back to `window.open(url, '_blank')`.
- */
-export async function launchChromeProfile(profileName: string, targetUrl: string): Promise<{ success: boolean; fallbackUsed?: boolean }> {
-    if (!targetUrl) return { success: false };
-
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 600);
-
-        const response = await fetch(
-            `/api/launch-chrome?profile=${encodeURIComponent(profileName)}&url=${encodeURIComponent(targetUrl)}`,
-            { signal: controller.signal }
-        );
-        clearTimeout(timeoutId);
-
-        if (response.ok) {
-            const data = await response.json();
-            if (data.success) {
-                return { success: true };
-            }
-        }
-    } catch {
-        // Endpoint not running or fetch timed out / remote host
-    }
-
-    // Fallback: open URL directly in browser
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    return { success: true, fallbackUsed: true };
-}

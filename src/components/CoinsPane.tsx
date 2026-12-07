@@ -1128,14 +1128,7 @@ export default function CoinsPane({
             `}</style>
 
             {/* Mobile Wallet Banner */}
-            {walletTotal !== undefined && onNavigateToMoneyGoals && (<div className="hide-on-desktop coins-wallet-banner" style={{
-                    background: "var(--surface-2)",
-                    borderBottom: "1px solid var(--panel-border)",
-                    padding: "12px 16px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center"
-                }}>
+            {walletTotal !== undefined && onNavigateToMoneyGoals && (<div className="hide-on-desktop coins-wallet-banner">
                     <div style={{display: "flex", alignItems: "center", gap: 8}}>
                         <Wallet size={16} color="var(--money)"/>
                         <span style={{fontSize: 13, color: "var(--text-secondary)"}}>

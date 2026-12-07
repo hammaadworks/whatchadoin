@@ -563,16 +563,6 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                     <button
                         className="primary counters-add-btn"
                         onClick={handleOpenAddCounter}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '7px 14px',
-                            borderRadius: '8px',
-                            fontWeight: '600',
-                            fontSize: '13px',
-                            whiteSpace: 'nowrap'
-                        }}
                     >
                         <Plus size={16} />
                         <span>Add Counter</span>
@@ -938,7 +928,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                 <form onSubmit={handleSaveCounterForm} className="modal-form-layout">
                     <div className="modal-form-content">
                         <div>
-                            <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                            <label className="form-label form-label--tight form-label--bold">
                                 Name *
                             </label>
                             <input
@@ -953,7 +943,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     Cadence
                                 </label>
                                 <select
@@ -968,7 +958,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             </div>
 
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     {counterForm.cadence === 'total' ? 'Target to Reach' : counterForm.cadence === 'weekly' ? 'Weekly Target Count' : 'Daily Target Count'}
                                 </label>
                                 <input
@@ -986,7 +976,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     Unit Label
                                 </label>
                                 <input
@@ -999,7 +989,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             </div>
 
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     Default Step
                                 </label>
                                 <input
@@ -1017,7 +1007,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                         </div>
 
                         <div>
-                            <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                            <label className="form-label form-label--tight form-label--bold">
                                 Quick Step Buttons (comma separated)
                             </label>
                             <input
@@ -1030,14 +1020,14 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                         </div>
 
                         <div>
-                            <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                            <label className="form-label form-label--bold">
                                 Accent Color
                             </label>
                             <ColorSwatchPicker value={counterForm.color || ''} onChange={color => setCounterForm(prev => ({ ...prev, color }))}/>
                         </div>
 
                         <div>
-                            <label htmlFor="counter-steps-input" style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                            <label htmlFor="counter-steps-input" className="form-label form-label--tight form-label--bold">
                                 Steps in order (optional, one per line, count after x)
                             </label>
                             <textarea
@@ -1069,7 +1059,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                         </div>
 
                         <div>
-                            <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                            <label className="form-label form-label--tight form-label--bold">
                                 Notes / Intention (optional)
                             </label>
                             <input
@@ -1237,7 +1227,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
                             {/* 2. Accept New Target */}
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                                <label className="form-label form-label--bold">
                                     New Target ({targetChangeModal.counter.unit || 'reps'}) *
                                 </label>
                                 <input
@@ -1276,7 +1266,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                 </div>
                             ) : (
                                 <div>
-                                    <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>
+                                    <label className="form-label form-label--loose form-label--bold">
                                         Target Application Scope
                                     </label>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1494,7 +1484,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                     <form onSubmit={handleSaveReasonDelta} className="modal-form-layout">
                         <div className="modal-form-content">
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     Amount to add
                                 </label>
                                 <input
@@ -1507,7 +1497,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             </div>
 
                             <div>
-                                <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                                <label className="form-label form-label--tight form-label--bold">
                                     Why / Trigger Reason (optional)
                                 </label>
                                 <input

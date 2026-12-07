@@ -257,18 +257,13 @@ button.gist-chip.is-done {
     font-weight: 400;
 }
 
-/* money, journal, close */
-.gist-money-row,
+/* journal, close */
 .gist-journal-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: var(--s-2) var(--s-3);
-}
-
-.gist-money-row .gist-meta {
-    font-size: var(--fs-sm);
 }
 
 button.gist-action {
@@ -352,7 +347,9 @@ button.gist-action:disabled {
     color: var(--text-2);
 }
 
-@media (min-width: 600px) {
+/* two columns when the Gist itself is wide (it is a sheet or a modal, not the window) */
+.gist-fold-body { container-type: inline-size; }
+@container (min-width: 600px) {
     .gist-list.gist-habits {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -392,7 +389,7 @@ button.gist-action:disabled {
     background: var(--bg);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-popover);
 }
 .mention-menu li {
     display: flex;

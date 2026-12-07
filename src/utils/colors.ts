@@ -16,13 +16,6 @@ function luminance([r, g, b]: [number, number, number]): number {
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
-export function contrastRatio(a: string, b: string): number {
-    const ra = parseHex(a), rb = parseHex(b);
-    if (!ra || !rb) return 1;
-    const la = luminance(ra), lb = luminance(rb);
-    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
 /** Dark or white ink, whichever reads better on a solid user colour (used for a checkmark or a label on that colour). */
 export function readableInk(bgHex: string | undefined): string {
     const rgb = parseHex(bgHex);

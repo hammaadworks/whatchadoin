@@ -1,16 +1,16 @@
 import {confirmThen} from './askConfirm';
-import {randomPresetColor} from '../utils/colors';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import {getContainerWidth} from '../hooks/useContainerWidth';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {Activity, Plus, Rocket, Target} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
 import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
 import {moveItemRelativeTo} from '../hooks/useDragReorder';
-import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
+import type {GoalCategory} from '../utils/goalTransfer';
+import {useGoalPaneForm} from '../hooks/useGoalPaneForm';
 import type {Habit, RoutineGoal} from '../types/routine';
 import type {LifeGoal} from '../types/goals';
 import GoalInfoModal from './GoalInfoModal';
@@ -46,90 +46,26 @@ export default function RoutineGoalPane({
                                             setActiveLeftTab,
                                             milestones,
                                         }: RoutineGoalPaneProps) {
-    const [showRoutineGoalModal, setShowRoutineGoalModal] = useState(false);
-    const [editingRoutineGoalId, setEditingRoutineGoalId] = useState<string | null>(null);
-    const [routineGoalForm, setRoutineGoalForm] = useState<{
-        name: string;
-        color: string;
-        areaId?: string;
-        desc: string;
-        cost: string;
-        isPublic?: boolean;
-        category?: GoalCategory;
-        noteLink?: string
-    }>({name: '', color: '', desc: '', cost: '', isPublic: false, category: 'routine', noteLink: ''});
-    const [colorError, setColorError] = useState('');
+    // blocks follow their habit, which follows this goal's colour (utils/templateBlocks): saving copies nothing to them
+    const routineGoalForm = useGoalPaneForm<RoutineGoal>({
+        category: 'routine',
+        fabEvent: 'fab:add-routine-goal',
+        findGoal: id => routineGoals.find(g => g.id === id),
+        transfer: {setLifeGoals, setMoneyGoals, setRoutineGoals, setActiveLeftTab},
+        mapFormData: data => ({
+            name: data.name,
+            color: data.color,
+            areaId: data.areaId,
+            desc: data.desc,
+            cost: String(data.cost ?? ''),
+            isPublic: data.isPublic,
+            category: data.category,
+            noteLink: data.noteLink
+        })
+    });
+    const {openAdd: openAddRoutineGoal, openEdit: openEditRoutineGoal, editingId: editingRoutineGoalId} = routineGoalForm;
     const [drawerRoutineGoalId, setDrawerRoutineGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
-
-    const openAddRoutineGoal = () => {
-        setEditingRoutineGoalId(null);
-        const randomColor = randomPresetColor();
-        setRoutineGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', desc: '', cost: '', category: 'routine', noteLink: ''});
-        setShowRoutineGoalModal(true);
-    };
-
-    useEffect(() => {
-        const handleFab = () => openAddRoutineGoal();
-        window.addEventListener('fab:add-routine-goal', handleFab);
-        return () => window.removeEventListener('fab:add-routine-goal', handleFab);
-    }, []);
-
-    const openEditRoutineGoal = (goal: RoutineGoal) => {
-        setEditingRoutineGoalId(goal.id);
-        setColorError('');
-        const goalColor = goal.color || randomPresetColor();
-        const goalName = goal.name || '';
-        setRoutineGoalForm({
-            name: goalName,
-            color: goalColor,
-            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
-            desc: (goal.desc as string) || '',
-            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
-            cost: goal.cost ? String(goal.cost) : '',
-            isPublic: !!goal.isPublic,
-            category: 'routine'
-        });
-        setShowRoutineGoalModal(true);
-    };
-
-    const saveRoutineGoal = (e: React.SyntheticEvent) => {
-        e.preventDefault();
-        const originalGoal = editingRoutineGoalId ? routineGoals.find(g => g.id === editingRoutineGoalId) : undefined;
-
-        // blocks follow their habit, which follows this goal's colour (utils/templateBlocks): nothing to copy here
-        moveOrSaveGoal({
-            goalId: editingRoutineGoalId,
-            sourceCategory: 'routine',
-            targetCategory: routineGoalForm.category || 'routine',
-            isDuplicate: false,
-            formData: routineGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals: setRoutineGoals as any,
-            setActiveLeftTab,
-            onSuccess: () => setShowRoutineGoalModal(false)
-        });
-    };
-
-    const handleDuplicateRoutineGoal = () => {
-        if (!editingRoutineGoalId) return;
-        const originalGoal = routineGoals.find(g => g.id === editingRoutineGoalId);
-        moveOrSaveGoal({
-            goalId: editingRoutineGoalId,
-            sourceCategory: 'routine',
-            targetCategory: routineGoalForm.category || 'routine',
-            isDuplicate: true,
-            formData: routineGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals: setRoutineGoals as any,
-            setActiveLeftTab,
-            onSuccess: () => setShowRoutineGoalModal(false)
-        });
-    };
 
     const toggleRoutineGoal = (id: string) => {
         const now = new Date().toISOString();
@@ -182,15 +118,7 @@ export default function RoutineGoalPane({
 
     return (
         <div style={{display: 'flex', flexDirection: 'column', flex: 1, padding: 0, overflow: 'hidden', minHeight: 0}}>
-            <div className="goals-pane-content" style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '24px',
-                paddingTop: '16px',
-                overflow: 'hidden',
-                minHeight: 0
-            }}>
+            <div className="goals-pane-content">
                 {headerTabs}
 
                 <button
@@ -343,8 +271,8 @@ export default function RoutineGoalPane({
 
             {/* Routine Goal Modal */}
             <BaseModal
-                isOpen={showRoutineGoalModal}
-                onClose={() => setShowRoutineGoalModal(false)}
+                isOpen={routineGoalForm.showModal}
+                onClose={routineGoalForm.closeModal}
                 title={<span style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
                     <Target size={18} color="var(--accent)"/>
                     {editingRoutineGoalId ? 'Edit Routine Goal' : 'New Routine Goal'}
@@ -352,27 +280,18 @@ export default function RoutineGoalPane({
                 bodyClassName="modal-body-fixed-footer"
             >
                 <GoalForm
-                    formData={routineGoalForm}
-                    setFormData={(data) => setRoutineGoalForm({
-                        name: data.name,
-                        color: data.color,
-                        areaId: data.areaId,
-                        desc: data.desc,
-                        cost: String(data.cost ?? ''),
-                        isPublic: data.isPublic,
-                        category: data.category,
-                        noteLink: data.noteLink
-                    })}
-                    onSubmit={saveRoutineGoal}
-                    onCancel={() => setShowRoutineGoalModal(false)}
+                    formData={routineGoalForm.form}
+                    setFormData={routineGoalForm.setFormData}
+                    onSubmit={routineGoalForm.save}
+                    onCancel={routineGoalForm.closeModal}
                     onDelete={editingRoutineGoalId ? () => {
-                        deleteRoutineGoal(editingRoutineGoalId, routineGoalForm.name);
-                        setShowRoutineGoalModal(false);
+                        deleteRoutineGoal(editingRoutineGoalId, routineGoalForm.form.name);
+                        routineGoalForm.closeModal();
                     } : undefined}
-                    onDuplicate={editingRoutineGoalId ? handleDuplicateRoutineGoal : undefined}
+                    onDuplicate={editingRoutineGoalId ? routineGoalForm.duplicate : undefined}
                     isEditing={!!editingRoutineGoalId}
-                    colorError={colorError}
-                    setColorError={setColorError}
+                    colorError={routineGoalForm.colorError}
+                    setColorError={routineGoalForm.setColorError}
                     currentCategory="routine"
                 />
             </BaseModal>

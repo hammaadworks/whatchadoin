@@ -125,7 +125,7 @@ export default function RoutineModal({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
-            <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Routine Name</label>
+            <label className="form-label form-label--tight form-label--bold">Routine Name</label>
             <input name="auto_field_24" type="text" value={editRoutine.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ name: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => { const n = e.target.value.trim(); handleUpdate({ name: isReservedRoutineName(n) ? `${n} routine` : n }); }} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
             {isReservedRoutineName(editRoutine.name) && (
               <div role="status" style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -134,12 +134,12 @@ export default function RoutineModal({
             )}
           </div>
           <div>
-            <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Description (optional)</label>
+            <label className="form-label form-label--tight form-label--bold">Description (optional)</label>
             <input name="auto_field_25" type="text" value={editRoutine.desc || ''} onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value })} onBlur={(e: React.FocusEvent<HTMLInputElement>) => handleUpdate({ desc: e.target.value.trim() })} style={{ width: '100%', padding: '10px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', border: '1px solid var(--panel-border)', borderRadius: '8px', color: 'var(--text-strong)', fontSize: '14px' }} />
           </div>
           <div style={{ display: 'flex', gap: '12px' }}>
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>Start Date</label>
+              <label className="form-label form-label--tight form-label--bold">Start Date</label>
               <input name="auto_field_26" 
                 type="date" 
                 value={editRoutine.start || ''} 
@@ -159,7 +159,7 @@ export default function RoutineModal({
               />
             </div>
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>End Date</label>
+              <label className="form-label form-label--tight form-label--bold">End Date</label>
               <input name="auto_field_27" 
                 type="date" 
                 min={editRoutine.start || ''}

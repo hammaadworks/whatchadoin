@@ -54,10 +54,6 @@ export function counterStepsTotal(steps: unknown): number {
     return parseCounterSteps(steps).reduce((sum, s) => sum + s.target, 0);
 }
 
-export function isAnyOrder(c: Pick<CounterItem, 'steps' | 'stepOrder'>): boolean {
-    return c.stepOrder === 'any' && parseCounterSteps(c.steps).length > 0;
-}
-
 /** In-order split of a running total across items: [100, 100, 37, 0, ...]. Any extra beyond the total goes on the last item. */
 function splitInOrder(list: CounterStep[], count: number): number[] {
     let left = Math.max(0, count);

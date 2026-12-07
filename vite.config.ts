@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
@@ -191,6 +192,12 @@ function chromeLauncherPlugin() {
 }
 
 // https://vite.dev/config/
+/** macOS: '<LocalHostName>.local' (what a phone on the same Wi-Fi opens); elsewhere none. */
+function localHostName(): string[] {
+    if (process.platform !== 'darwin') return []
+    try { return [`${execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: 1000 }).trim().toLowerCase()}.local`] } catch { return [] }
+}
+
 export default defineConfig({
     plugins: [react(), localDevBridgePlugin(), chromeLauncherPlugin()],
     resolve: {
@@ -204,7 +211,7 @@ export default defineConfig({
                     if (id.includes('node_modules')) {
                         if (id.includes('recharts') || id.includes('d3-')) return 'recharts';
                         if (id.includes('lucide-react')) return 'lucide';
-                        if (id.includes('@uiw') || id.includes('react-md-editor') || id.includes('react-markdown')) return 'markdown-editor';
+                        if (id.includes('react-markdown')) return 'markdown-editor';
                         return 'vendor';
                     }
                 }
@@ -212,6 +219,8 @@ export default defineConfig({
         }
     },
     server: {
-        allowedHosts: ["alhamdulillahs-macbook-pro.local"]
+        // this Mac's Bonjour name (phone testing on the local network), plus any hosts in WHATCHADOIN_ALLOWED_HOSTS;
+        // never `true`: the dev server serves the real data file, so other hosts stay refused (DNS rebinding)
+        allowedHosts: [...localHostName(), ...(process.env.WHATCHADOIN_ALLOWED_HOSTS || '').split(',').map(h => h.trim()).filter(Boolean)]
     }
 })

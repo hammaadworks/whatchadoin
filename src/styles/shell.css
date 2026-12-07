@@ -166,12 +166,9 @@ input, textarea {
     }
 }
 
-/* routine selector */
+/* routine selector (its size and alignment: .header.hv2 > .header-center-wrapper below) */
 .header-center-wrapper {
-    flex: 1;
-    min-width: 0;
     display: flex;
-    justify-content: center;
 }
 
 .routine-selector {
@@ -181,12 +178,6 @@ input, textarea {
     gap: var(--s-3);
     min-width: 0;
     max-width: 100%;
-}
-
-.routine-date {
-    font-size: var(--fs-xs);
-    color: var(--text-2);
-    white-space: nowrap;
 }
 
 .routine-pill {
@@ -378,15 +369,10 @@ input, textarea {
         font-size: var(--fs-xs);
         color: var(--text-3);
     }
-
-    .app-footer .quotes-widget {
-        max-width: 60ch;
-    }
 }
 
 @container app (max-width: 1179px) {
     .hide-on-mobile,
-    .mobile-hidden,
     .desktop-only-btn,
     .app-footer {
         display: none !important;
@@ -503,10 +489,6 @@ input, textarea {
     .left-pane > .panel-header,
     .accordion-icon {
         display: none;
-    }
-
-    .goals-pane-content {
-        padding: var(--s-3) var(--s-4) 96px;
     }
 
     /* tab bar, bottom, thumb reach */
@@ -711,10 +693,6 @@ input, textarea {
         animation: fadeIn var(--dur-med) ease both;
     }
 
-    .mobile-only-flex {
-        display: flex;
-    }
-
     .ai-dock-container {
         order: 4;
         width: 100%;
@@ -811,8 +789,7 @@ input, textarea {
 }
 
 @container app (max-width: 480px) {
-    .header-wordmark,
-    .routine-date {
+    .header-wordmark {
         display: none;
     }
 
@@ -949,6 +926,12 @@ input, textarea {
     animation: fadeIn var(--dur-med) var(--ease-out) both;
 }
 
+/* My Day's habits drawer (MyDay.tsx): flush edges, its list scrolls inside; display/flex come from .panel */
+.pane.right-pane.myday-goals-pane {
+    padding: 0;
+    overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1040,11 +1023,11 @@ input, textarea {
 
 @container app (max-width: 1179px) {
     .order-controls {
-        display: none !important;
+        display: none;
     }
 
     .layout[data-reorder] .order-controls {
-        display: inline-flex !important;
+        display: inline-flex;
     }
 
     .layout[data-reorder] .order-controls .order-btn {
@@ -1320,7 +1303,15 @@ input, textarea {
 
 /* ---------- goals pane (Life / Routine / Money) ---------- */
 .goals-pane-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
     min-height: 0;
+    overflow: hidden;
+    padding: 16px 24px 24px;
+}
+@container app (max-width: 768px) {
+    .goals-pane-content { padding: 12px 14px 6px; }
 }
 
 .tabs {
@@ -1392,10 +1383,21 @@ input, textarea {
     flex-direction: column;
 }
 
+.counters-add-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
 @container app (max-width: 1179px) {
-    /* the + button adds a counter on the phone; !important beats the button's inline display */
+    /* the + button adds a counter on the phone */
     .counters-add-btn {
-        display: none !important;
+        display: none;
     }
 
     .counters-toolbar > div:first-child {
@@ -2178,7 +2180,6 @@ button > svg {
 .header.hv2 > .header-primary-actions { margin-left: auto; }
 .header.hv2 > .header-menu-btn { flex: none; }
 .routine-pill-range { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); white-space: nowrap; }
-.routine-date { display: none; }
 
 .header-primary-actions {
     display: flex;

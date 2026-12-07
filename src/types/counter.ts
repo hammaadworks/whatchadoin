@@ -46,9 +46,3 @@ export interface CounterItem {
     todayEvents?: CounterEvent[]; // Audit trail for current active period
 }
 
-// Kept for backward compatibility if needed
-export interface CounterDayLog {
-    count: number;
-    events: CounterEvent[];
-}
-export type CounterLogsMap = Record<string, Record<string, CounterDayLog>>;

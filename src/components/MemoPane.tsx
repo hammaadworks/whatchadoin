@@ -1502,19 +1502,6 @@ export default function MemoPane({
                             }
                         }}
                         className="obsidian-wikilink"
-                        style={{
-                            color: 'var(--accent, var(--accent))',
-                            background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-                            padding: '1px 6px',
-                            borderRadius: '4px',
-                            cursor: 'pointer',
-                            fontWeight: 500,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-                            transition: 'all 0.15s ease'
-                        }}
                         title={`Open note: ${target}`}
                     >
                         <FileText size={12} />
@@ -1785,8 +1772,7 @@ export default function MemoPane({
     const routineNotesCount = visibleNotes.filter(n => !n.isLife).length - needsRoutineCount;
     const smallBtn: React.CSSProperties = {padding: '6px', minWidth: '32px', minHeight: '32px'};
 
-    return (<div className="memos-pane-container"
-                 style={{display: 'flex', flexDirection: 'row', width: '100%', height: '100%'}}>
+    return (<div className="memos-pane-container">
             <style>{`
         .tree-item-actions { opacity: 0; transition: opacity 0.2s; }
         .tree-item:hover .tree-item-actions, .tree-item.active .tree-item-actions { opacity: 1; }
@@ -1794,12 +1780,7 @@ export default function MemoPane({
       `}</style>
 
             {/* Sidebar for Memos */}
-            {showSidebar && (<div className="memos-sidebar" style={{
-                    borderRight: '1px solid var(--panel-border)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    flexShrink: 0
-                }}>
+            {showSidebar && (<div className="memos-sidebar">
                     <div style={{
                         padding: '14px 16px',
                         borderBottom: '1px solid var(--panel-border)',
@@ -2161,13 +2142,7 @@ export default function MemoPane({
                 </div>)}
 
             {/* Editor Area */}
-            {showEditor && (<div className={`memos-editor-wrapper ${!activeNote ? 'empty-state' : ''}`} style={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'hidden',
-                    minWidth: 0
-                }}>
+            {showEditor && (<div className={`memos-editor-wrapper ${!activeNote ? 'empty-state' : ''}`}>
 
                     {activeNote ? (<>
                             {/* Editor Top Navigation Bar: Clean, Minimal & Distraction-Free */}
@@ -2388,21 +2363,6 @@ export default function MemoPane({
                                         }}
                                         onKeyDown={e => { if (vault && e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                                         placeholder="Untitled Memo"
-                                        style={{
-                                            width: '100%',
-                                            background: 'transparent',
-                                            border: 'none',
-                                            borderBottom: '1px solid color-mix(in srgb, var(--ink) 8%, transparent)',
-                                            color: 'var(--text-strong)',
-                                            fontSize: isMobile ? '24px' : '28px',
-                                            fontWeight: 700,
-                                            lineHeight: 1.25,
-                                            padding: '0 0 12px 0',
-                                            marginBottom: '20px',
-                                            outline: 'none',
-                                            boxShadow: 'none',
-                                            fontFamily: 'inherit'
-                                        }}
                                     />
                                     {!bodyReady && <div role="status" style={{color: 'var(--text-secondary)', fontSize: '14px'}}>Opening the note…</div>}
                                     {bodyReady && (activeNote.content || '').split('\n\n').map((block, idx) => {

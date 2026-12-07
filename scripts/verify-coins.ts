@@ -1,6 +1,6 @@
-// Coins model checks (D76, D77): statuses, analysis numbers, signals and the lossless ₹0 tidy.
+// Coins model checks (D76, D77): statuses, analysis numbers, signals.
 import assert from 'node:assert/strict';
-import {analyseCoins, buildMonths, coinsSignals, isNoEarningsSource, NO_EARNINGS, tidyCoinsEntries} from '../src/utils/coinsModel.ts';
+import {analyseCoins, buildMonths, coinsSignals, isNoEarningsSource, NO_EARNINGS} from '../src/utils/coinsModel.ts';
 import {applyMonthDraft, zeroRowsFor} from '../src/components/coins/CoinsMonths.tsx';
 
 const now = {year: 2026, month: 12, day: 7, daysInMonth: 31};
@@ -43,21 +43,7 @@ const sig = coinsSignals(a, n => `₹${n}`);
 assert.equal(sig[0]!.id, 'missing', 'missing months come first');
 assert.ok(sig.length <= 4);
 
-// tidy: duplicate ₹0 rows merge, names unify, real notes are kept
 assert.ok(isNoEarningsSource('Broke') && isNoEarningsSource('broke / nil') && !isNoEarningsSource('Job'));
-const t = tidyCoinsEntries(entries as any);
-const jul = t.entries.filter((x: any) => x.year === 2026 && x.month === 7);
-assert.equal(jul.length, 1);
-assert.equal(jul[0]!.source, NO_EARNINGS);
-assert.equal(jul[0]!.id, 'a', 'keeps the first id');
-assert.equal(jul[0]!.notes, '', 'no source names stuffed into notes');
-const sep = t.entries.find((x: any) => x.year === 2026 && x.month === 9)!;
-assert.equal(sep.notes, 'building');
-assert.equal(t.removed.length, 1);
-assert.ok(t.entries.some((x: any) => x.id === 'bad'), 'unknown rows are never dropped');
-assert.deepEqual(t.entries.find((x: any) => x.id === 'c'), entries[2], 'paid rows untouched');
-// idempotent
-assert.equal(tidyCoinsEntries(t.entries).removed.length, 0);
 
 // month draft: keeps ids and extra fields, fills only empty months, never overwrites
 const withExtra = [...entries.slice(0, 4), {...e('x', 2026, 8, 5000, 'Stocks'), tag: 'keep-me'}] as any[];

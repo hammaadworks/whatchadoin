@@ -117,7 +117,7 @@ export default function ChannelModal({
             <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {/* Platform Preset Buttons */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                    <label className="form-label form-label--loose form-label--bold">
                         Platform Type
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
@@ -149,7 +149,7 @@ export default function ChannelModal({
 
                 {/* Channel Label */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Channel Label / Name
                     </label>
                     <input
@@ -173,7 +173,7 @@ export default function ChannelModal({
 
                 {/* Compose URL */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Compose / Direct URL
                     </label>
                     <input
@@ -200,7 +200,7 @@ export default function ChannelModal({
 
                 {/* Chrome Profile Override */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Chrome Profile Name
                     </label>
                     <input

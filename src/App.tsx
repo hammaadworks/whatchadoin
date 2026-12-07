@@ -1,4 +1,7 @@
 import TabBar from './components/TabBar';
+import GoalsPane from './components/GoalsPane';
+import {safeLazy} from './utils/safeLazy';
+import {useSyncSettings} from './hooks/useSyncSettings';
 import {storedState} from './utils/templateBlocks';
 import {dispatchAppEvent} from './utils/events';
 import {askConfirm, confirmThen} from './components/askConfirm';
@@ -11,7 +14,7 @@ import {getContainerWidth} from './hooks/useContainerWidth';
 import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import MyDay from './components/MyDay';
-import {saveSyncConfig, normalizeRemotePayload, granularUnionMerge} from './sync';
+import {normalizeRemotePayload, granularUnionMerge} from './sync';
 import {storageManager} from './services/storageManager';
 import {AI_CONFIG_EVENT, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig} from './services/aiConfigStore';
 import {BookOpen, Calendar, ChevronDown, Clock, Hash, ListTodo, PanelLeftClose, PanelLeftOpen, Star, TrendingUp} from 'lucide-react';
@@ -26,26 +29,11 @@ import type {CalendarSubTab} from './types/ui';
 import {addAppEventListener} from './utils/events';
 import {todayYmd} from './utils/localDate';
 
-const GOAL_TABS = [{id: 'life', label: 'Life'}, {id: 'routine', label: 'Routine'}, {id: 'money', label: 'Money'}] as const;
-type GoalTab = typeof GOAL_TABS[number]['id'];
 const CENTER_TABS = [
     {id: 'tasks', label: 'Tasks', icon: ListTodo}, {id: 'myday', label: 'My Day', icon: Clock}, {id: 'calendar', label: 'Calendar', icon: Calendar},
     {id: 'coins', label: 'Coins', icon: TrendingUp}, {id: 'memo', label: 'Memo', icon: BookOpen}, {id: 'counters', label: 'Counters', icon: Hash}
 ] as const;
 type CenterTab = typeof CENTER_TABS[number]['id'];
-
-function safeLazy<T extends React.ComponentType<any>>(factory: () => Promise<{ default: T }>) {
-    return React.lazy(async () => {
-        try {
-            return await factory();
-        } catch (err) {
-            console.warn('Dynamic chunk load failed, retrying once...', err);
-            await new Promise(r => setTimeout(r, 200));
-            return await factory();
-        }
-    });
-}
-
 
 class TabErrorBoundary extends React.Component<{ tabName: string; children: React.ReactNode }, {
     hasError: boolean; error: Error | null
@@ -90,16 +78,12 @@ class TabErrorBoundary extends React.Component<{ tabName: string; children: Reac
     }
 }
 
-const RoutineGoalPane = safeLazy(() => import('./components/RoutineGoalPane'));
-
 const MemoPane = safeLazy(() => import('./components/MemoPane'));
 const CoinsPane = safeLazy(() => import('./components/CoinsPane'));
 const CalendarPane = safeLazy(() => import('./components/CalendarPane'));
 const TasksPane = safeLazy(() => import('./components/TasksPane'));
 
-const LifePane = safeLazy(() => import('./components/LifePane'));
 const HabitsPane = safeLazy(() => import('./components/HabitsPane'));
-const MoneyPane = safeLazy(() => import('./components/MoneyPane'));
 const AIAgentApp = safeLazy(() => import('./components/AIAgentApp'));
 const CountersPane = safeLazy(() => import('./components/CountersPane'));
 
@@ -352,11 +336,7 @@ export default function App() {
         window.addEventListener('open_global_settings', handleOpenSettings);
         return () => window.removeEventListener('open_global_settings', handleOpenSettings);
     }, []);
-    const [syncForm, setSyncForm] = useState({
-        token: localStorage.getItem('whatchadoin_gist_token') || '',
-        id: localStorage.getItem('whatchadoin_gist_id') || '',
-        filename: localStorage.getItem('whatchadoin_gist_filename') || 'whatchadoin_data.json'
-    });
+    const {syncForm, setSyncForm, saveSyncConfig} = useSyncSettings();
     const fileInputRef = useRef<any>(null);
 
     useEffect(() => {
@@ -503,8 +483,8 @@ export default function App() {
 
         return () => channel.close();
     }, []); // Run only once on mount
-    const setRoutineGoals = (goals: any[]) => updateActiveRoutine({routineGoals: goals});
-    const setHabits = (goals: any[]) => updateActiveRoutine({habits: goals});
+    const setRoutineGoals = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({routineGoals: goals});
+    const setHabits = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({habits: goals});
     const setTemplates = (templates: any[]) => updateActiveRoutine({templates: templates});
     const setActiveTemplateId = (id: string) => updateActiveRoutine({activeTemplateId: id});
     const setDayMapping = (mapping: any) => updateActiveRoutine({dayMapping: mapping});
@@ -686,68 +666,23 @@ export default function App() {
                                     </button>
                                 </div>
                             </div>
-                    <div style={{
-                        display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0
-                    }}>
-                        {(() => {
-                            const headerTabs = (<TabBar label="Goal type" tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
-                                                       style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
-
-                            if (activeLeftTab === 'routine') {
-                                return (<React.Suspense
-                                    fallback={<PaneSkeleton/>}>
-                                    <RoutineGoalPane isPublicView={isPublicView}
-                                                     routineGoals={routineGoals}
-                                                     setRoutineGoals={setRoutineGoals as any}
-                                                     habits={habits} setHabits={setHabits as any}
-                                                     activeTemplateId={activeTemplateId}
-                                                     onRoutineGoalBadgeClick={(id) => setHabitFilterRoutineGoalId(id)}
-                                                     lifeGoals={lifeGoals}
-                                                     setLifeGoals={setLifeGoals}
-                                                     moneyGoals={moneyGoals}
-                                                     setMoneyGoals={setMoneyGoals as any}
-                                                     setActiveLeftTab={setActiveLeftTab}
-                                                     headerTabs={headerTabs}
-                                                     milestones={milestones}
-                                    />
-                                </React.Suspense>);
-                            }
-                            if (activeLeftTab === 'money') {
-                                return (<React.Suspense
-                                    fallback={<PaneSkeleton/>}>
-                                    <MoneyPane isPublicView={isPublicView}
-                                               moneyGoals={moneyGoals} setMoneyGoals={setMoneyGoals as any}
-                                               habits={habits}
-                                               headerTabs={headerTabs}
-                                               allWalletGoals={allWalletGoals}
-                                               lifeGoals={lifeGoals}
-                                               routineGoals={routineGoals}
-                                               setLifeGoals={setLifeGoals}
-                                               setRoutineGoals={setRoutineGoals as any}
-                                               setActiveLeftTab={setActiveLeftTab}
-                                               milestones={milestones}
-                                               onNavigateToCoins={() => {
-                                                   setActiveCenterTab('coins');
-                                                   setMobileTab('coins');
-                                               }}
-                                    />
-                                </React.Suspense>);
-                            }
-                            return (<React.Suspense
-                                fallback={<PaneSkeleton/>}>
-                                <LifePane isPublicView={isPublicView}
-                                          lifeGoals={lifeGoals} setLifeGoals={setLifeGoals}
-                                          routineGoals={routineGoals} setRoutineGoals={setRoutineGoals as any}
-                                          moneyGoals={moneyGoals} setMoneyGoals={setMoneyGoals as any}
-                                          habits={habits} setHabits={setHabits as any}
-                                          onLifeGoalBadgeClick={(id) => setHabitFilterLifeGoalId(id)}
-                                          setActiveLeftTab={setActiveLeftTab}
-                                          headerTabs={headerTabs}
-                                          milestones={milestones}
-                                />
-                            </React.Suspense>);
-                        })()}
-                    </div>
+                            <GoalsPane activeLeftTab={activeLeftTab}
+                                       setActiveLeftTab={setActiveLeftTab}
+                                       isPublicView={isPublicView}
+                                       lifeGoals={lifeGoals} setLifeGoals={setLifeGoals}
+                                       routineGoals={routineGoals} setRoutineGoals={setRoutineGoals}
+                                       moneyGoals={moneyGoals} setMoneyGoals={setMoneyGoals}
+                                       habits={habits} setHabits={setHabits}
+                                       allWalletGoals={allWalletGoals}
+                                       activeTemplateId={activeTemplateId}
+                                       milestones={milestones}
+                                       onRoutineGoalBadgeClick={(id) => setHabitFilterRoutineGoalId(id)}
+                                       onLifeGoalBadgeClick={(id) => setHabitFilterLifeGoalId(id)}
+                                       onNavigateToCoins={() => {
+                                           setActiveCenterTab('coins');
+                                           setMobileTab('coins');
+                                       }}
+                            />
                         </>
                     )}
                 </aside>
@@ -1035,17 +970,13 @@ export default function App() {
 
         {/* Docked AI Agent */}
 
-        {aiDockState === 'right' && (<div className="ai-dock-container ai-dock-right" style={{
-            width: '400px', borderLeft: '1px solid var(--panel-border)', flexShrink: 0, height: '100%'
-        }}>
+        {aiDockState === 'right' && (<div className="ai-dock-container ai-dock-right">
             <React.Suspense
                 fallback={<div style={{padding: '20px', color: 'var(--text-secondary)'}}>Loading Assistant...</div>}>
                 <AIAgentApp isDocked={true}/>
             </React.Suspense>
         </div>)}
-        {aiDockState === 'bottom' && (<div className="ai-dock-container ai-dock-bottom" style={{
-            height: '400px', borderTop: '1px solid var(--panel-border)', flexShrink: 0, width: '100%'
-        }}>
+        {aiDockState === 'bottom' && (<div className="ai-dock-container ai-dock-bottom">
             <React.Suspense
                 fallback={<div style={{padding: '20px', color: 'var(--text-secondary)'}}>Loading Assistant...</div>}>
                 <AIAgentApp isDocked={true}/>

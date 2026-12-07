@@ -216,34 +216,29 @@ export default function MyDayMaker({
                         }}>Template Actions</label>
                         <div className="th-actions"
                              style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
-                            <button className="secondary action-btn" onClick={() => {
+                            <button className="secondary action-btn template-action-btn" onClick={() => {
                                 setIsModalOpen(false);
                                 setEditingTemplateName(activeTemplate?.name || '');
                                 setIsEditingTemplateName(true);
-                            }} disabled={!activeTemplateId} style={{padding: '10px', justifyContent: 'center'}}>
+                            }} disabled={!activeTemplateId}>
                                 <Pencil size={16}/> <span style={{marginLeft: '8px'}}>Rename</span>
                             </button>
-                            <button className="secondary action-btn" onClick={() => {
+                            <button className="secondary action-btn template-action-btn" onClick={() => {
                                 setIsModalOpen(false);
                                 handleNewClick();
-                            }} style={{padding: '10px', justifyContent: 'center'}}>
+                            }}>
                                 <Plus size={16}/> <span style={{marginLeft: '8px'}}>New</span>
                             </button>
-                            <button className="secondary action-btn" onClick={() => {
+                            <button className="secondary action-btn template-action-btn" onClick={() => {
                                 setIsModalOpen(false);
                                 duplicateTemplate();
-                            }} disabled={!activeTemplateId} style={{padding: '10px', justifyContent: 'center'}}>
+                            }} disabled={!activeTemplateId}>
                                 <Copy size={16}/> <span style={{marginLeft: '8px'}}>Duplicate</span>
                             </button>
-                            <button className="secondary template-delete-btn action-btn" onClick={() => {
+                            <button className="secondary template-delete-btn action-btn template-action-btn" onClick={() => {
                                 setIsModalOpen(false);
                                 deleteTemplate();
-                            }} disabled={!activeTemplateId} style={{
-                                padding: '10px',
-                                justifyContent: 'center',
-                                color: 'var(--danger)',
-                                borderColor: 'color-mix(in srgb, var(--danger) 30%, transparent)'
-                            }}>
+                            }} disabled={!activeTemplateId}>
                                 <Trash2 size={16}/> <span style={{marginLeft: '8px'}}>Delete</span>
                             </button>
                         </div>

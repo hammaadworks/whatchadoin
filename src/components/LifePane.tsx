@@ -1,18 +1,18 @@
 import {confirmThen} from './askConfirm';
-import {randomPresetColor} from '../utils/colors';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {clearDone, restoreRemoved} from '../utils/clearDone';
 import {toast} from '../utils/toast';
 import {getContainerWidth} from '../hooks/useContainerWidth';
 import * as React from 'react';
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {Activity, Plus, Star} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
 import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
 import {moveItemRelativeTo} from '../hooks/useDragReorder';
-import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
+import type {GoalCategory} from '../utils/goalTransfer';
+import {useGoalPaneForm} from '../hooks/useGoalPaneForm';
 import GoalInfoModal from './GoalInfoModal';
 
 
@@ -61,90 +61,15 @@ export default function LifePane({
                                      setActiveLeftTab,
                                      milestones,
                                  }: LifePaneProps) {
-    const [showLifeGoalModal, setShowLifeGoalModal] = useState(false);
-    const [editingLifeGoalId, setEditingLifeGoalId] = useState<string | null>(null);
-    const [lifeGoalForm, setLifeGoalForm] = useState<{
-        name: string;
-        color: string;
-        areaId?: string;
-        desc: string;
-        cost: string;
-        isPublic?: boolean;
-        category?: GoalCategory;
-        noteLink?: string
-    }>({name: '', color: '', desc: '', cost: '', category: 'life', noteLink: ''});
-    const [colorError, setColorError] = useState('');
+    const lifeGoalForm = useGoalPaneForm<Goal>({
+        category: 'life',
+        fabEvent: 'fab:add-life-goal',
+        findGoal: id => lifeGoals.find(g => g.id === id),
+        transfer: {setLifeGoals, setMoneyGoals, setRoutineGoals, setActiveLeftTab}
+    });
+    const {openAdd: openAddLifeGoal, openEdit: openEditLifeGoal, editingId: editingLifeGoalId} = lifeGoalForm;
     const [drawerLifeGoalId, setDrawerLifeGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
-
-    useEffect(() => {
-        const handleFab = () => openAddLifeGoal();
-        window.addEventListener('fab:add-life-goal', handleFab);
-        return () => {
-            window.removeEventListener('fab:add-life-goal', handleFab);
-        };
-    }, []);
-
-    const openAddLifeGoal = () => {
-        setEditingLifeGoalId(null);
-        const randomColor = randomPresetColor();
-        setLifeGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', desc: '', cost: '', category: 'life', noteLink: ''});
-        setShowLifeGoalModal(true);
-    };
-
-    const openEditLifeGoal = (goal: Goal) => {
-        setEditingLifeGoalId(goal.id);
-        setColorError('');
-        const goalColor = goal.color || randomPresetColor();
-        const goalName = goal.name || '';
-        setLifeGoalForm({
-            name: goalName,
-            color: goalColor,
-            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
-            desc: goal.desc || '',
-            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
-            cost: goal.cost ? String(goal.cost) : '',
-            isPublic: !!goal.isPublic,
-            category: 'life'
-        });
-        setShowLifeGoalModal(true);
-    };
-
-    const saveLifeGoal = (e: React.SyntheticEvent) => {
-        e.preventDefault();
-        const originalGoal = editingLifeGoalId ? lifeGoals.find(g => g.id === editingLifeGoalId) : undefined;
-        moveOrSaveGoal({
-            goalId: editingLifeGoalId,
-            sourceCategory: 'life',
-            targetCategory: lifeGoalForm.category || 'life',
-            isDuplicate: false,
-            formData: lifeGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals,
-            setActiveLeftTab,
-            onSuccess: () => setShowLifeGoalModal(false)
-        });
-    };
-
-    const handleDuplicateLifeGoal = () => {
-        if (!editingLifeGoalId) return;
-        const originalGoal = lifeGoals.find(g => g.id === editingLifeGoalId);
-        moveOrSaveGoal({
-            goalId: editingLifeGoalId,
-            sourceCategory: 'life',
-            targetCategory: lifeGoalForm.category || 'life',
-            isDuplicate: true,
-            formData: lifeGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals,
-            setActiveLeftTab,
-            onSuccess: () => setShowLifeGoalModal(false)
-        });
-    };
 
     const toggleLife = (id: string) => {
         const now = new Date().toISOString();
@@ -206,15 +131,7 @@ export default function LifePane({
 
     return (
         <div style={{display: 'flex', flexDirection: 'column', flex: 1, padding: 0, overflow: 'hidden', minHeight: 0}}>
-            <div className="goals-pane-content" style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '24px',
-                paddingTop: '16px',
-                overflow: 'hidden',
-                minHeight: 0
-            }}>
+            <div className="goals-pane-content">
                 {headerTabs}
 
 
@@ -367,8 +284,8 @@ export default function LifePane({
 
             {/* Life Goal Modal */}
             <BaseModal
-                isOpen={showLifeGoalModal}
-                onClose={() => setShowLifeGoalModal(false)}
+                isOpen={lifeGoalForm.showModal}
+                onClose={lifeGoalForm.closeModal}
                 title={<span style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
             <Star size={18} color="var(--accent)"/>
                     {editingLifeGoalId ? 'Edit Life Goal' : 'What you wanna achieve in life?'}
@@ -376,18 +293,18 @@ export default function LifePane({
                 bodyClassName="modal-body-fixed-footer"
             >
                 <GoalForm
-                    formData={lifeGoalForm}
-                    setFormData={setLifeGoalForm as any}
-                    onSubmit={saveLifeGoal}
-                    onCancel={() => setShowLifeGoalModal(false)}
+                    formData={lifeGoalForm.form}
+                    setFormData={lifeGoalForm.setFormData}
+                    onSubmit={lifeGoalForm.save}
+                    onCancel={lifeGoalForm.closeModal}
                     onDelete={editingLifeGoalId ? () => {
-                        deleteLifeGoal(editingLifeGoalId, lifeGoalForm.name);
-                        setShowLifeGoalModal(false);
+                        deleteLifeGoal(editingLifeGoalId, lifeGoalForm.form.name);
+                        lifeGoalForm.closeModal();
                     } : undefined}
-                    onDuplicate={editingLifeGoalId ? handleDuplicateLifeGoal : undefined}
+                    onDuplicate={editingLifeGoalId ? lifeGoalForm.duplicate : undefined}
                     isEditing={!!editingLifeGoalId}
-                    colorError={colorError}
-                    setColorError={setColorError}
+                    colorError={lifeGoalForm.colorError}
+                    setColorError={lifeGoalForm.setColorError}
                     currentCategory="life"
                 />
             </BaseModal>

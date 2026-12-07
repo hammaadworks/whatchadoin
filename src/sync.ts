@@ -34,7 +34,6 @@ const SYNC_METADATA_KEYS = new Set([
     'whatchadoin_has_unpushed_changes',
     'whatchadoin_last_modified_at',
 ]);
-export const isSyncMetadataKey = (key: string): boolean => SYNC_METADATA_KEYS.has(key);
 
 // Credentials from storage
 let gistToken = typeof localStorage !== 'undefined' ? localStorage.getItem('whatchadoin_gist_token') || '' : '';

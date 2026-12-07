@@ -46,7 +46,6 @@ export function parseDuration(val: string | number | null | undefined): number {
     return parseInt(str, 10) || 0;
 }
 
-
 export function getAllGoalsForMention(routineGoals: RoutineGoal[] | null | undefined, habits: Habit[] | null | undefined, lifeGoals: LifeGoal[] | null | undefined, mentionQuery: string | null | undefined, moneyGoals?: MoneyGoal[] | null | undefined, tasks?: QuickTask[] | null | undefined): {
     allGoals: Array<Record<string, unknown> & { name: string; type: string }>;
     filteredGoals: Array<Record<string, unknown> & { name: string; type: string }>
@@ -150,7 +149,6 @@ export function sanitizeRoutine(routine: unknown): Routine {
     return clean;
 }
 
-
 export function getAllWalletGoals(lifeGoals: LifeGoal[] | null | undefined, routineGoals: RoutineGoal[] | null | undefined, moneyGoals: MoneyGoal[] | null | undefined): WalletGoal[] {
     return [...(Array.isArray(lifeGoals) ? lifeGoals : []).map((g) => ({
         ...g, category: 'Life' as const, type: 'life' as const
@@ -161,16 +159,6 @@ export function getAllWalletGoals(lifeGoals: LifeGoal[] | null | undefined, rout
     }))]
         .filter((g) => typeof g.cost === 'number' && g.cost > 0)
         .sort((a, b) => (b.cost || 0) - (a.cost || 0));
-}
-
-export function hexToRgb(hex: string): { r: number; g: number; b: number } {
-    const defaultRgb = {r: 255, g: 255, b: 255};
-    if (!hex || typeof hex !== 'string') return defaultRgb;
-    const h = hex.startsWith('#') ? hex : '#' + hex;
-    const r = parseInt(h.slice(1, 3), 16);
-    const g = parseInt(h.slice(3, 5), 16);
-    const b = parseInt(h.slice(5, 7), 16);
-    return {r: isNaN(r) ? 255 : r, g: isNaN(g) ? 255 : g, b: isNaN(b) ? 255 : b};
 }
 
 export function getGoalColor(goal: {
@@ -218,23 +206,6 @@ export function getGoalColor(goal: {
     }
 
     return ['#ffffff'];
-}
-
-export function sortHabits<T extends {
-    time?: string | number; completed?: boolean
-}>(habitsList: T[] | null | undefined): T[] {
-    return [...(habitsList || [])].sort((a, b) => {
-        const hasTimeA = !!a.time;
-        const hasTimeB = !!b.time;
-        if (hasTimeA !== hasTimeB) return hasTimeA ? 1 : -1;
-        if (hasTimeA && hasTimeB) {
-            const durA = parseDuration(a.time);
-            const durB = parseDuration(b.time);
-            if (durA !== durB) return durA - durB;
-        }
-        if (a.completed !== b.completed) return a.completed ? 1 : -1;
-        return 0;
-    });
 }
 
 /**
@@ -367,7 +338,6 @@ export function normalizeListNewlines(content: string): string {
     }
     return current;
 }
-
 
 export const calcDurationMinutes = (start: string, end: string) => {
     if (!start || !end) return 0;

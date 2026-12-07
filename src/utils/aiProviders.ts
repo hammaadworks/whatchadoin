@@ -41,8 +41,6 @@ const OPENAI_COMPATIBLE: Record<string, string> = {
     openrouter: 'https://openrouter.ai/api/v1/chat/completions',
 };
 
-export const SUPPORTED_PROVIDERS = ['anthropic', ...Object.keys(OPENAI_COMPATIBLE), 'custom'];
-
 export interface ChatToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
 export interface ChatMessage {
     role: 'system' | 'user' | 'assistant' | 'tool';

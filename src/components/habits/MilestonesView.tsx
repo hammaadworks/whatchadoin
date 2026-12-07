@@ -189,9 +189,7 @@ export default function MilestonesView({
                                 nodeColor = multiColors[0] || '';
                             }
 
-                            return (<div key={dateStr} id={`milestone-block-${dateStr}`} style={{
-                                position: 'relative', marginBottom: '40px', paddingLeft: '24px', borderRadius: '12px', transition: 'all 0.3s ease'
-                            }}>
+                            return (<div key={dateStr} id={`milestone-block-${dateStr}`} className="milestone-block">
                                 <div style={{
                                     position: 'absolute',
                                     left: '-7px',

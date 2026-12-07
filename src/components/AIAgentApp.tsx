@@ -178,8 +178,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
         }
     };
 
-    return (<div
-        style={{display: 'flex', height: '100vh', background: 'var(--bg)', color: 'var(--text-strong)', fontFamily: 'system-ui'}}>
+    return (<div className="ai-agent-app">
         {/* Sidebar Settings */}
         <div style={{
             width: showSettings ? '300px' : '0',
@@ -201,22 +200,14 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
 
         {/* Main Chat Area */}
         <div style={{flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0}}>
-            <header className="ai-panel-header" style={{
-                padding: '16px 24px',
-                gap: '8px',
-                background: 'var(--panel-bg)',
-                borderBottom: '1px solid var(--panel-border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-            }}>
+            <header className="ai-panel-header">
                 <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                     {!isDocked && (<button type="button" aria-label="Assistant settings" onClick={() => setShowSettings(!showSettings)} style={{
                         background: 'transparent', border: 'none', color: 'var(--text-strong)', cursor: 'pointer'
                     }}>
                         <Settings size={20}/>
                     </button>)}
-                    <h1 style={{fontSize: '18px', margin: 0, whiteSpace: 'nowrap'}}>Assistant</h1>
+                    <h1>Assistant</h1>
                     {/* Green only when it can actually answer: planner loaded AND a key on the chosen model. */}
                     {(() => {
                         const status = !appState ? 'Waiting for your planner' : !currentProfile.apiKey ? 'Needs an AI key' : 'Ready';
@@ -329,7 +320,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
                         thinking...</div>}
             </div>
 
-            <div className="ai-panel-compose" style={{padding: '24px', borderTop: '1px solid var(--panel-border)', background: 'var(--bg)'}}>
+            <div className="ai-panel-compose">
                 <div style={{display: 'flex', gap: '12px', maxWidth: '800px', margin: '0 auto', alignItems: 'flex-end'}}>
                     {/* Grows with the question (up to ~6 lines, then scrolls) so a long ask stays readable.
                         Enter sends; Shift+Enter adds a line; an IME composition never sends early. */}

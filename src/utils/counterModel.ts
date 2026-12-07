@@ -6,8 +6,6 @@ import type { CounterItem } from '../types/counter';
 import { clearStepsIfReset } from './counterSteps.ts';
 import { addDays, sundayOf } from './localDate.ts';
 
-export const DEFAULT_PRESET_COUNTERS: CounterItem[] = [];
-
 /**
  * Returns the target count active for the given date, accounting for targetHistory.
  */

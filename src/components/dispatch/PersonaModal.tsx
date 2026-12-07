@@ -91,7 +91,7 @@ export default function PersonaModal({
             <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {/* Persona Name */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Display Name
                     </label>
                     <input
@@ -115,7 +115,7 @@ export default function PersonaModal({
 
                 {/* Handle */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Handle / Username
                     </label>
                     <input
@@ -138,7 +138,7 @@ export default function PersonaModal({
 
                 {/* Chrome Profile Name */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                    <label className="form-label form-label--bold">
                         Default Chrome Profile
                     </label>
                     <input
@@ -161,7 +161,7 @@ export default function PersonaModal({
 
                 {/* Color Badge Palette */}
                 <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                    <label className="form-label form-label--loose form-label--bold">
                         Badge Color
                     </label>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

@@ -71,9 +71,7 @@ export default function GoalForm({
             <div className="modal-form-content">
                 {/* Category Selector */}
                 <div>
-                    <label style={{
-                        fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                    }}>Category</label>
+                    <label className="form-label">Category</label>
                     <div style={{display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px'}}>
                         {([{key: 'life' as const, label: 'Life', icon: Star, color: 'var(--accent)'}, {
                             key: 'routine' as const,
@@ -115,9 +113,7 @@ export default function GoalForm({
                 </div>
 
                 <div>
-                    <label style={{
-                        fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                    }}>Goal Name</label>
+                    <label className="form-label">Goal Name</label>
                     <input name="auto_field_10"
                            type="text" placeholder="e.g. Write a Book" value={formData.name || ''}
                            onChange={(e) => setFormData({...formData, name: e.target.value})}
@@ -126,9 +122,7 @@ export default function GoalForm({
                     />
                 </div>
                 <div>
-                    <label style={{
-                        fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                    }}>
+                    <label className="form-label">
                         {targetCategory === 'money' ? 'Target Cost' : 'Estimated Cost'} ({currencySymbol}) {isCostRequired ? <span style={{color: 'var(--danger)'}}>*</span> :
                         <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span>}
                     </label>
@@ -143,9 +137,7 @@ export default function GoalForm({
                     />
                 </div>
                 <div>
-                    <label style={{
-                        fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'
-                    }}>Goal Description <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span></label>
+                    <label className="form-label">Goal Description <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span></label>
                     <textarea name="auto_field_12"
                               placeholder="Add more details about this goal..." value={formData.desc || ''}
                               onChange={(e) => setFormData({...formData, desc: e.target.value})}
@@ -155,9 +147,7 @@ export default function GoalForm({
                 {formData.noteLink !== undefined && <NoteLinkField value={formData.noteLink}
                                                                   onChange={(noteLink) => setFormData({...formData, noteLink})}/>}
                 <div>
-                    <label style={{
-                        fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '8px'
-                    }}>
+                    <label className="form-label form-label--loose">
                         Colour
                         {colorError && <span style={{color: 'var(--danger)', marginLeft: '8px'}}>{colorError}</span>}
                     </label>
@@ -230,7 +220,7 @@ export default function GoalForm({
 /** The goal's note in the vault: the app keeps status and amounts, the note keeps the why and the plan (one truth each). */
 function NoteLinkField({value, onChange}: { value: string; onChange: (v: string) => void }) {
     const vault = getVaultMemos();
-    const label = <label style={{fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px'}}>
+    const label = <label className="form-label">
         Linked note <span style={{fontWeight: 400}}>(optional: the why and plan live there, not copied here)</span></label>;
     if (!vault) {
         return <div>{label}

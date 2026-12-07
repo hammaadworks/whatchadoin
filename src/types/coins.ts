@@ -12,9 +12,3 @@ export interface CoinsEntry {
     [key: string]: unknown;
 }
 
-export interface CoinsTarget {
-    [year: string]: number;
-}
-
-
-

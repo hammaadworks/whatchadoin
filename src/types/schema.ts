@@ -11,11 +11,6 @@ export type { LifeGoal, MoneyGoal };
 
 export const SCHEMA_VERSION = 1;
 
-export enum SyncMode {
-    LOCAL_ONLY = 'local_only',
-    CLOUD_GIST = 'cloud_gist'
-}
-
 export enum SyncStatus {
     UNCONFIGURED = 'unconfigured',
     IDLE = 'idle',

@@ -1,5 +1,4 @@
 import {confirmThen} from './askConfirm';
-import {randomPresetColor} from '../utils/colors';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import * as React from 'react';
@@ -10,7 +9,8 @@ import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
 import {moveItemRelativeTo} from '../hooks/useDragReorder';
-import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
+import type {GoalCategory} from '../utils/goalTransfer';
+import {useGoalPaneForm} from '../hooks/useGoalPaneForm';
 import GoalInfoModal from './GoalInfoModal';
 
 
@@ -58,107 +58,27 @@ export default function MoneyPane({
                                       onNavigateToCoins,
                                       milestones
                                   }: MoneyPaneProps) {
-    const [showMoneyGoalModal, setShowMoneyGoalModal] = useState(false);
-    const [editingMoneyGoalId, setEditingMoneyGoalId] = useState<string | null>(null);
-    const [editingGoalType, setEditingGoalType] = useState<GoalCategory>('money');
-    const [moneyGoalForm, setMoneyGoalForm] = useState<{
-        name: string,
-        color: string,
-        areaId?: string,
-        cost: string,
-        desc: string,
-        isPublic?: boolean,
-        category?: GoalCategory;
-        noteLink?: string
-    }>({name: '', color: '', cost: '', desc: '', category: 'money', noteLink: ''});
-    const [colorError, setColorError] = useState('');
+    const [isWalletView, setIsWalletView] = useState(false);
+    const moneyGoalForm = useGoalPaneForm<MoneyGoal>({
+        category: 'money',
+        fabEvent: 'fab:add-money',
+        // the wallet view lists goals of every category
+        findGoal: id => (isWalletView && allWalletGoals ? allWalletGoals : moneyGoals).find((g: any) => g.id === id) || moneyGoals.find(g => g.id === id),
+        transfer: {setLifeGoals, setMoneyGoals, setRoutineGoals, setActiveLeftTab},
+        categoryOf: goal => (goal.type as GoalCategory) || 'money',
+        keepZeroCost: true
+    });
+    const {openAdd: openAddMoneyGoal, openEdit: openEditMoneyGoal, editingId: editingMoneyGoalId, editingCategory: editingGoalType} = moneyGoalForm;
     const [drawerMoneyGoalId, setDrawerMoneyGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
-    const [isWalletView, setIsWalletView] = useState(false);
 
     useEffect(() => {
-        const handleFab = () => openAddMoneyGoal();
         const handleOpenWalletView = () => setIsWalletView(true);
-        window.addEventListener('fab:add-money', handleFab);
         window.addEventListener('open-wallet-view', handleOpenWalletView);
         return () => {
-            window.removeEventListener('fab:add-money', handleFab);
             window.removeEventListener('open-wallet-view', handleOpenWalletView);
         }
     }, []);
-
-    const openAddMoneyGoal = () => {
-        setEditingMoneyGoalId(null);
-        setEditingGoalType('money');
-        const randomColor = randomPresetColor();
-        setMoneyGoalForm({name: '', isPublic: true, color: randomColor, areaId: '', cost: '', desc: '', category: 'money', noteLink: ''});
-        setShowMoneyGoalModal(true);
-    };
-
-    const openEditMoneyGoal = (goal: MoneyGoal) => {
-        setEditingMoneyGoalId(goal.id);
-        const cat = (goal.type as GoalCategory) || 'money';
-        setEditingGoalType(cat);
-        setColorError('');
-        const goalColor = goal.color || randomPresetColor();
-        const goalName = goal.name || '';
-        setMoneyGoalForm({
-            name: goalName,
-            color: goalColor,
-            areaId: typeof goal.areaId === 'string' ? goal.areaId : '',
-            cost: goal.cost !== undefined && goal.cost !== null ? String(goal.cost) : '',
-            desc: goal.desc || '',
-            noteLink: typeof goal.noteLink === 'string' ? goal.noteLink : '',
-            isPublic: !!goal.isPublic,
-            category: cat
-        });
-        setShowMoneyGoalModal(true);
-    };
-
-
-    const saveMoneyGoal = (e: React.SyntheticEvent) => {
-        e.preventDefault();
-        const srcCat = editingGoalType || 'money';
-        const targetCat = moneyGoalForm.category || srcCat;
-        const currentGoals = isWalletView && allWalletGoals ? allWalletGoals : moneyGoals;
-        const originalGoal = editingMoneyGoalId ? (currentGoals.find((g: any) => g.id === editingMoneyGoalId) || moneyGoals.find(g => g.id === editingMoneyGoalId)) : undefined;
-
-        moveOrSaveGoal({
-            goalId: editingMoneyGoalId,
-            sourceCategory: srcCat,
-            targetCategory: targetCat,
-            isDuplicate: false,
-            formData: moneyGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals,
-            setActiveLeftTab,
-            onSuccess: () => setShowMoneyGoalModal(false)
-        });
-    };
-
-    const handleDuplicateMoneyGoal = () => {
-        if (!editingMoneyGoalId) return;
-        const srcCat = editingGoalType || 'money';
-        const targetCat = moneyGoalForm.category || srcCat;
-        const currentGoals = isWalletView && allWalletGoals ? allWalletGoals : moneyGoals;
-        const originalGoal = currentGoals.find((g: any) => g.id === editingMoneyGoalId) || moneyGoals.find(g => g.id === editingMoneyGoalId);
-
-        moveOrSaveGoal({
-            goalId: editingMoneyGoalId,
-            sourceCategory: srcCat,
-            targetCategory: targetCat,
-            isDuplicate: true,
-            formData: moneyGoalForm,
-            originalGoal,
-            setLifeGoals,
-            setMoneyGoals,
-            setRoutineGoals,
-            setActiveLeftTab,
-            onSuccess: () => setShowMoneyGoalModal(false)
-        });
-    };
 
     const toggleGoal = (id: string, type?: string) => {
         const now = new Date().toISOString();
@@ -211,15 +131,7 @@ export default function MoneyPane({
 
     return (
         <div style={{display: 'flex', flexDirection: 'column', flex: 1, padding: 0, overflow: 'hidden', minHeight: 0}}>
-            <div className="goals-pane-content" style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '24px',
-                paddingTop: '16px',
-                overflow: 'hidden',
-                minHeight: 0
-            }}>
+            <div className="goals-pane-content">
                 {headerTabs}
 
                 <button
@@ -435,22 +347,22 @@ export default function MoneyPane({
             </div>
 
 
-            {showMoneyGoalModal && (<BaseModal title={editingMoneyGoalId ? "Edit Goal" : "New Money Goal"}
-                                               onClose={() => setShowMoneyGoalModal(false)}
+            {moneyGoalForm.showModal && (<BaseModal title={editingMoneyGoalId ? "Edit Goal" : "New Money Goal"}
+                                               onClose={moneyGoalForm.closeModal}
                                                bodyClassName="modal-body-fixed-footer">
                 <GoalForm
-                    formData={moneyGoalForm}
-                    setFormData={setMoneyGoalForm as any}
-                    onSubmit={saveMoneyGoal}
-                    onCancel={() => setShowMoneyGoalModal(false)}
+                    formData={moneyGoalForm.form}
+                    setFormData={moneyGoalForm.setFormData}
+                    onSubmit={moneyGoalForm.save}
+                    onCancel={moneyGoalForm.closeModal}
                     onDelete={editingMoneyGoalId ? () => {
-                        deleteMoneyGoal(editingMoneyGoalId, moneyGoalForm.name, editingGoalType);
-                        setShowMoneyGoalModal(false);
+                        deleteMoneyGoal(editingMoneyGoalId, moneyGoalForm.form.name, editingGoalType);
+                        moneyGoalForm.closeModal();
                     } : undefined}
-                    onDuplicate={editingMoneyGoalId ? handleDuplicateMoneyGoal : undefined}
+                    onDuplicate={editingMoneyGoalId ? moneyGoalForm.duplicate : undefined}
                     isEditing={!!editingMoneyGoalId}
-                    colorError={colorError}
-                    setColorError={setColorError}
+                    colorError={moneyGoalForm.colorError}
+                    setColorError={moneyGoalForm.setColorError}
                     requireCost={true}
                     currentCategory={editingGoalType || 'money'}
                 />

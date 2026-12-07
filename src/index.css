@@ -248,27 +248,24 @@ body {
     .pc-collapsed-rail:hover .pc-rail-title {
         color: var(--text-strong);
     }
-
-    .hide-on-desktop {
-        display: none !important; /* beats inline display in MyDay.tsx and CoinsPane.tsx */
-    }
 }
 
-.header-controls {
+/* hidden at every width: .hide-on-desktop on a wide app, shell.css on a narrow one */
+.coins-wallet-banner {
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--panel-border);
+    padding: 12px 16px;
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 16px;
-}
-
-@container app (max-width: 768px) {
-    .goals-pane-content {
-        padding: 12px 14px 6px 14px !important; /* beats inline padding in LifePane.tsx, RoutineGoalPane.tsx, MoneyPane.tsx */
-    }
-
 }
 
 .memos-sidebar {
     width: 280px;
+    border-right: 1px solid var(--panel-border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
 }
 
 .myday-area {
@@ -284,7 +281,6 @@ body {
 }
 
 .tasks-pane-container {
-    padding: 24px;
     overflow-y: auto;
     flex: 1;
     min-height: 0;
@@ -375,8 +371,6 @@ input, select, textarea {
 }
 
 .checkbox-square {
-    width: 22px;
-    height: 22px;
     background-color: transparent;
     border-radius: 50%;
     padding: 0;
@@ -403,8 +397,6 @@ input, select, textarea {
 .checkbox-square:checked::after {
     content: '';
     position: absolute;
-    top: 3px;
-    left: 7px;
     width: 5px;
     height: 10px;
     border: solid var(--on-accent);
@@ -435,8 +427,6 @@ input, select, textarea {
 
 .ios-switch input {
     opacity: 0;
-    width: 0;
-    height: 0;
 }
 
 .ios-slider {
@@ -462,23 +452,11 @@ input, select, textarea {
     border-radius: 50%;
 }
 
-.ios-switch input:checked + .ios-slider {
-    background-color: rgba(127, 168, 122, 0.15);
-    border-color: var(--success);
-}
-
 .ios-switch input:checked + .ios-slider:before {
-    background-color: var(--success);
     transform: translateX(20px);
 }
 
-.ios-switch input:not(:checked) + .ios-slider {
-    background-color: rgba(193, 102, 90, 0.15);
-    border-color: var(--danger);
-}
-
 .ios-switch input:not(:checked) + .ios-slider:before {
-    background-color: var(--danger);
     transform: translateX(0px);
 }
 
@@ -642,18 +620,15 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     color: var(--on-accent);
 }
 
-.day-btn.assigned-other {
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    color: var(--accent);
-    opacity: 0.7;
-}
-
 .template-delete-btn {
     padding: 6px 12px;
     font-size: 12px;
+}
+
+/* button.* so it outranks button.secondary's colour and border */
+button.template-delete-btn {
     color: var(--danger);
-    border-color: color-mix(in srgb, var(--danger) 40%, transparent) !important; /* beats inline style in MyDayMaker.tsx */
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
 .template-delete-btn:hover:not(:disabled) {
@@ -665,11 +640,16 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     font-size: 12px;
 }
 
+/* the template menu's Rename / New / Duplicate / Delete buttons (MyDayMaker.tsx) */
+.template-action-btn {
+    padding: 10px;
+    justify-content: center;
+}
+
 .timeline-scroll {
     flex: 1;
     overflow-y: auto;
     position: relative;
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 .timeline-grid {
@@ -682,7 +662,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .time-slot {
     height: calc(60px * var(--zoom, 1));
-    border-bottom: 1px dashed color-mix(in srgb, var(--ink) 5%, transparent);
     position: relative;
 }
 
@@ -690,8 +669,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     position: absolute;
     left: -64px;
     top: -10px;
-    font-size: 12px;
-    color: var(--text-secondary);
     width: 54px;
     text-align: right;
     font-weight: 500;
@@ -704,11 +681,10 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     right: 20px;
     background: var(--block-bg);
     border: 1px solid var(--accent);
-    border-radius: 6px;
     padding: 8px 12px;
     color: var(--text-strong);
     cursor: grab;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-raised);
     transition: box-shadow 0.2s, background 0.2s;
     overflow: hidden;
     contain: content;
@@ -717,7 +693,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .time-block:hover {
     background: color-mix(in srgb, var(--accent) 25%, transparent);
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-hover);
 }
 
 .time-block:active {
@@ -753,11 +729,11 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     border: 1px solid var(--panel-border);
     border-radius: 16px;
     width: 100%;
-    max-width: 400px;
+    max-width: var(--modal-max-width, 400px); /* BaseModal's maxWidth prop */
     max-height: calc(100dvh - 32px);
     display: flex;
     flex-direction: column;
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-modal);
     position: relative;
     overflow: hidden;
 }
@@ -870,30 +846,16 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     display: flex;
     gap: 8px;
     align-items: center;
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--shadow-bar);
     z-index: 10;
 }
 
 .tabs {
-    display: flex;
     margin-bottom: 20px;
-    border-bottom: 1px solid var(--panel-border);
 }
 
 .tab {
-    flex: 1;
-    background: transparent;
     border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--text-primary);
-    padding: 12px;
-    font-size: 15px;
-    border-radius: 0;
-}
-
-.tab.active {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
 }
 
 .accordion-icon,
@@ -933,9 +895,44 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
+/* field labels in forms and modals; modifiers only change the gap below and the weight */
+.form-label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+}
+
+.form-label--tight {
+    margin-bottom: var(--s-1);
+}
+
+.form-label--loose {
+    margin-bottom: var(--s-2);
+}
+
+.form-label--bold {
+    font-weight: 600;
+}
+
 .form-row {
     display: flex;
     gap: 16px;
+}
+
+/* habit form's Duration + Colour row: keeps its 24px gap at every width */
+.form-row.form-row-wide {
+    gap: 24px;
+    flex-wrap: wrap;
+}
+
+/* cell sizes; they sit before the narrow rule below so it can stack them */
+.form-row-fixed {
+    flex: 0 0 140px;
+}
+
+.form-row-grow {
+    flex: 1;
 }
 
 @container app (max-width: 600px) {
@@ -945,7 +942,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 
     .form-row > * {
-        flex: none !important; /* beats inline flex in HabitsPane.tsx */
+        flex: none;
         width: 100%;
     }
 }
@@ -1164,43 +1161,78 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     transition: background-color 0.15s ease;
 }
 
-.obsidian-wikilink:hover {
-    background: color-mix(in srgb, var(--accent) 20%, transparent) !important; /* beats inline style in MemoPane.tsx */
+.obsidian-wikilink {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    padding: 1px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    transition: all 0.15s ease;
 }
 
-/* font-size !important: beats inline font-size in MemoPane.tsx and the coarse-pointer input rule below */
+.obsidian-wikilink:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.memos-pane-container {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    height: 100%;
+}
+
+.memos-editor-wrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* the id outranks every input rule; the coarse-pointer 16px rule below skips this field */
 #memo-note-title-input {
-    font-size: 28px !important;
-    font-weight: 700;
-    border-radius: 0;
+    width: 100%;
     background: transparent;
-    border-top: none;
-    border-left: none;
-    border-right: none;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+    border-radius: 0;
+    color: var(--text-strong);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.25;
     padding: 0 0 12px 0;
+    margin-bottom: 20px;
+    outline: none;
+    box-shadow: none;
+    font-family: inherit;
 }
 
 @container app (max-width: 768px) {
     #memo-note-title-input {
-        font-size: 24px !important;
+        font-size: 24px;
     }
 
     .memos-pane-container {
-        flex-direction: column !important; /* beats inline style in MemoPane.tsx */
+        flex-direction: column;
         position: relative;
     }
 
     .memos-editor-wrapper.empty-state {
-        display: none !important; /* beats inline display in MemoPane.tsx */
+        display: none;
     }
 
     .memos-sidebar {
         width: 100%;
-        border-right: none !important; /* beats inline style in MemoPane.tsx */
+        border-right: none;
         border-bottom: none;
         height: 100%;
         max-height: none;
-        flex: 1 !important; /* beats inline flexShrink in MemoPane.tsx */
+        flex: 1;
     }
 
     /* beat the <style> block rendered by MemoPane.tsx */
@@ -1272,7 +1304,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     .modal-content.drawer-mode-mobile,
     .modal-content.drawer-mode-tablet {
         width: 100%;
-        max-width: 100% !important; /* beats inline maxWidth in BaseModal.tsx */
+        max-width: 100%;
         border-radius: 24px 24px 0 0; /* Round top corners only */
         border-bottom: none;
         border-left: none;
@@ -1321,15 +1353,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 /* MyDayMaker Badge Styles */
-.myday-maker-badge {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-    padding: 6px 16px;
-    border-radius: 24px;
-    border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
-}
 
 .myday-maker-top-row {
     display: flex;
@@ -1338,9 +1361,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 }
 
 .myday-maker-divider {
-    width: 1px;
-    height: 12px;
-    background: color-mix(in srgb, var(--ink) 20%, transparent);
     margin: 0 4px;
 }
 
@@ -1360,10 +1380,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 
 .routine-pane-content {
     padding: 16px 24px 24px;
-    overflow: hidden;
-}
-
-.timelog-tab-container {
     overflow: hidden;
 }
 
@@ -1434,23 +1450,10 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
         border-bottom: 1px solid var(--panel-border);
     }
 
-    .main-content.mobile-tab-calendar .pane.right-pane .timelog-tab-container,
-    .main-content.mobile-tab-calendar .timelog-tab-container {
-        height: auto;
-        min-height: auto !important;
-        max-height: none;
-        flex: none !important;
-        overflow: visible;
-        display: flex;
-        flex-direction: column;
-    }
-
     .main-content.mobile-tab-calendar .pane.right-pane .habits-list-scroll-container,
     .main-content.mobile-tab-calendar .pane.right-pane .milestones-list-scroll-container,
-    .main-content.mobile-tab-calendar .pane.right-pane .timelog-list-scroll-container,
     .main-content.mobile-tab-calendar .habits-list-scroll-container,
-    .main-content.mobile-tab-calendar .milestones-list-scroll-container,
-    .main-content.mobile-tab-calendar .timelog-list-scroll-container {
+    .main-content.mobile-tab-calendar .milestones-list-scroll-container {
         height: auto;
         min-height: auto !important;
         max-height: none;
@@ -1459,9 +1462,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 
     .main-content.mobile-tab-calendar .pane.right-pane .search-sort-bar-container,
-    .main-content.mobile-tab-calendar .pane.right-pane .timelog-inline-form,
-    .main-content.mobile-tab-calendar .search-sort-bar-container,
-    .main-content.mobile-tab-calendar .timelog-inline-form {
+    .main-content.mobile-tab-calendar .search-sort-bar-container {
         flex: none;
         height: auto;
         overflow: visible;
@@ -1473,33 +1474,63 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
-/* Order Controls (Up / Down arrows) */
+/* Order Controls (Up / Down arrows); shell.css hides them on a narrow pane unless "Reorder lists" is on */
 .order-controls {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 0;
+    margin-right: 2px;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: manipulation;
 }
 
+/* button.* so it outranks button:hover's accent background on a disabled arrow */
+button.order-btn {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    opacity: 1;
+    cursor: pointer;
+    transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+    border-radius: 3px;
+    line-height: 1;
+    touch-action: manipulation;
+}
+
+/* plain class on purpose: button:focus-visible still outranks this outline:none */
 .order-btn {
     -webkit-tap-highlight-color: transparent;
     outline: none;
 }
 
-/* order buttons carry inline color/background/opacity/padding (OrderControls.tsx), hence the !important */
+button.order-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 .order-btn:not(:disabled):hover {
-    color: var(--text-primary) !important;
-    background: color-mix(in srgb, var(--ink) 8%, transparent) !important;
-    opacity: 1 !important;
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    opacity: 1;
 }
 
 .order-btn:not(:disabled):active {
     transform: scale(0.85);
-    background: color-mix(in srgb, var(--ink) 15%, transparent) !important;
-    color: var(--accent) !important;
+    background: color-mix(in srgb, var(--ink) 15%, transparent);
+    color: var(--accent);
 }
 
 @container app (max-width: 768px) {
-    .order-btn {
-        padding: 3px 4px !important;
+    button.order-btn {
+        padding: 3px 4px;
     }
 }
 
@@ -1522,11 +1553,13 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     }
 }
 
-.milestone-fly-highlight {
-    animation: milestoneFlyGlow 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important; /* survives the reduced-motion reset in shell.css */
-    border-radius: 8px !important; /* beats inline style in MilestonesView.tsx and .cal-day */
-    z-index: 50;
+/* one date's group in the milestones timeline (MilestonesView.tsx) */
+.milestone-block {
     position: relative;
+    margin-bottom: 40px;
+    padding-left: 24px;
+    border-radius: 12px;
+    transition: all 0.3s ease;
 }
 
 /* both carry inline border/background (LinkedMilestonesSection.tsx).
@@ -1692,6 +1725,14 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .cal-day--done .cal-dot { box-shadow: 0 0 0 1px var(--on-accent); }
 .cal-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 .cal-day.is-today:not(.cal-day--done) .cal-num { color: var(--accent); }
+
+/* the fly-to glow on a milestone block or calendar day; after .milestone-block and .cal-day so its radius wins */
+.milestone-fly-highlight {
+    animation: milestoneFlyGlow 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important; /* survives the reduced-motion reset in shell.css */
+    border-radius: 8px;
+    z-index: 50;
+    position: relative;
+}
 .cal-day.is-selected { box-shadow: 0 0 0 2px var(--text-strong); }
 .cal-day.is-selected:not(.cal-day--done):not(.cal-day--partial) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .cal-day.is-today.is-selected { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2px var(--text-strong); }
@@ -1737,10 +1778,10 @@ input[type="date"]::-webkit-date-and-time-value {
 
 /* iOS zooms the whole page when a field under 16px gets focus; that zoom is what made the app look distorted. */
 @media (pointer: coarse) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(#memo-note-title-input),
     select,
     textarea {
-        font-size: 16px !important; /* iOS zooms into fields under 16px; also beats inline font sizes */
+        font-size: 16px !important; /* iOS zooms into fields under 16px; also beats inline font sizes. The memo title (24px+) sets its own. */
     }
 }
 
@@ -1769,6 +1810,31 @@ input[type="date"]::-webkit-date-and-time-value {
     cursor: pointer;
 }
 .ai-model-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the assistant (AIAgentApp.tsx), docked by App.tsx or standalone */
+.ai-agent-app {
+    display: flex;
+    height: 100vh;
+    background: var(--bg);
+    color: var(--text-strong);
+    font-family: system-ui;
+}
+.ai-panel-header {
+    padding: 16px 24px;
+    gap: 8px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.ai-panel-header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+.ai-panel-compose {
+    padding: 24px;
+    border-top: 1px solid var(--panel-border);
+    background: var(--bg);
+}
+.ai-dock-right { width: 400px; border-left: 1px solid var(--panel-border); flex-shrink: 0; height: 100%; }
+.ai-dock-bottom { height: 400px; border-top: 1px solid var(--panel-border); flex-shrink: 0; width: 100%; }
 /* a narrow assistant (docked panel, phone sheet): the model picker takes its own full-width row so the model name stays readable */
 .ai-dock-container { container: aidock / inline-size; }
 @container aidock (max-width: 520px) {
@@ -1800,23 +1866,25 @@ input[type="date"]::-webkit-date-and-time-value {
     font-size: 16px;
 }
 @container app (max-width: 1179px) {
-    /* phone/tablet: the assistant is a full-screen sheet over the app, closed with its X.
-       The !important ones beat inline styles in App.tsx and AIAgentApp.tsx. */
+    /* phone/tablet: the assistant is a full-screen sheet over the app, closed with its X. */
     .ai-dock-container {
         position: fixed;
         inset: 0;
-        width: auto !important;
-        height: auto !important;
         z-index: 1000;
         background: var(--bg);
-        border: 0 !important;
         padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
     }
-    .ai-dock-container > * { height: 100% !important; }
-    .ai-panel-header { padding: 12px 16px !important; }
+    /* two classes: outranks .ai-dock-right/.ai-dock-bottom and shell.css's narrow .ai-dock-container sizes */
+    .ai-dock-container:is(.ai-dock-right, .ai-dock-bottom) {
+        width: auto;
+        height: auto;
+        border: 0;
+    }
+    .ai-dock-container > * { height: 100%; }
+    .ai-panel-header { padding: 12px 16px; }
     .ai-panel-header .ai-dock-pos { display: none; }
-    .ai-panel-header h1 { font-size: 16px !important; }
-    .ai-panel-compose { padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))) !important; }
+    .ai-panel-header h1 { font-size: 16px; }
+    .ai-panel-compose { padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
     .ai-model-picker { max-width: 190px; }
 }
 

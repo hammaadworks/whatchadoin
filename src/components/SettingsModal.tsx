@@ -525,12 +525,7 @@ export default function SettingsModal({
                             </div>)}
                     </div>
                     <div>
-                        <label style={{
-                            fontSize: '12px',
-                            color: 'var(--text-secondary)',
-                            display: 'block',
-                            marginBottom: '6px'
-                        }}>Filename</label>
+                        <label className="form-label">Filename</label>
                         <input name="auto_field_39"
                             type="text"
                             placeholder="e.g. whatchadoin_data.json"

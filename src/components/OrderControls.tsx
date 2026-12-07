@@ -8,6 +8,9 @@ export interface OrderControlsProps {
     disabled?: boolean;
 }
 
+// Inline on purpose: shell.css's .order-controls .order-btn sizes (28px, --tap) never applied; this keeps them that way.
+const ORDER_BTN_SIZE = {minWidth: '24px', minHeight: '24px'} as const;
+
 export function OrderControls({
     canMoveUp,
     canMoveDown,
@@ -21,17 +24,6 @@ export function OrderControls({
     return (
         <div
             className="order-controls"
-            style={{
-                display: 'inline-flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                gap: 0,
-                marginRight: '2px',
-                userSelect: 'none',
-                touchAction: 'manipulation'
-            }}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
         >
@@ -45,23 +37,7 @@ export function OrderControls({
                 }}
                 title={!isUpDisabled ? 'Move up' : undefined}
                 aria-label="Move up"
-                style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: '2px 4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-secondary)',
-                    opacity: isUpDisabled ? 0.35 : 1,
-                    cursor: isUpDisabled ? 'default' : 'pointer',
-                    transition: 'opacity 0.15s, color 0.15s, background-color 0.15s',
-                    borderRadius: '3px',
-                    minWidth: '24px',
-                    minHeight: '24px',
-                    lineHeight: 1,
-                    touchAction: 'manipulation'
-                }}
+                style={ORDER_BTN_SIZE}
             >
                 <ChevronUp size={13} strokeWidth={2.5} />
             </button>
@@ -75,23 +51,7 @@ export function OrderControls({
                 }}
                 title={!isDownDisabled ? 'Move down' : undefined}
                 aria-label="Move down"
-                style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: '2px 4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-secondary)',
-                    opacity: isDownDisabled ? 0.35 : 1,
-                    cursor: isDownDisabled ? 'default' : 'pointer',
-                    transition: 'opacity 0.15s, color 0.15s, background-color 0.15s',
-                    borderRadius: '3px',
-                    minWidth: '24px',
-                    minHeight: '24px',
-                    lineHeight: 1,
-                    touchAction: 'manipulation'
-                }}
+                style={ORDER_BTN_SIZE}
             >
                 <ChevronDown size={13} strokeWidth={2.5} />
             </button>

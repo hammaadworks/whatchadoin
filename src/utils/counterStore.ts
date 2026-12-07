@@ -1,10 +1,9 @@
 import {dispatchAppEvent} from './events';
-import type {CounterItem, CounterLogsMap, CounterEvent} from '../types/counter';
+import type {CounterItem, CounterEvent} from '../types/counter';
 
 import { storageManager } from '../services/storageManager';
 
 import { recordCounterDelta as recordDelta, resetCounter, withTargetFromToday } from '../tools/counters';
-
 
 export * from './counterModel';
 import { getTargetForDate, rolloverCounterIfNeeded } from './counterModel';
@@ -52,11 +51,6 @@ export function saveCounters(counters: CounterItem[]): void {
     } catch (e) {
         console.error('Failed to save counters', e);
     }
-}
-
-// Backward compatibility stub (all state is stored right on CounterItem now!)
-export function loadCounterLogs(): CounterLogsMap {
-    return {};
 }
 
 /**
