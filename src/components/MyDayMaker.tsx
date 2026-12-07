@@ -146,7 +146,7 @@ export default function MyDayMaker({
                             <CalendarDays size={16} color="var(--accent)"/>
                             <span style={{fontSize: '14px', color: 'var(--text-primary)', fontWeight: '600'}}>Weekly Schedule</span>
                         </div>
-                        <div className="day-btn-container" role="tablist" aria-label="Days of the week"
+                        <div className="day-btn-container" role="group" aria-label="Days of the week"
                              style={{display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', justifyItems: 'center', alignItems: 'center', width: '100%', boxSizing: 'border-box'}}>
                             {days.map(day => {
                                 const isSelected = day === shownDay;
@@ -156,8 +156,7 @@ export default function MyDayMaker({
                                     <button
                                         key={day}
                                         type="button"
-                                        role="tab"
-                                        aria-selected={isSelected}
+                                        aria-pressed={isSelected}
                                         onClick={() => showDay(day)}
                                         className={`day-btn ${isSelected ? 'active' : ''}`}
                                         title={`${day}${isToday ? ' (today)' : ''}: ${isUnscheduled ? 'unscheduled' : templateName(dayMapping[day])}`}

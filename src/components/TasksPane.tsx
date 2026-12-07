@@ -1,6 +1,7 @@
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
 import {isPublicItem} from '../utils/publicItems';
+import {clearDone, restoreRemoved} from '../utils/clearDone';
 import {toast} from '../utils/toast';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
@@ -35,7 +36,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
 
   const toggleTask = (id: string) => {
     const now = new Date().toISOString();
-    setQuickTasks(quickTasks.map(t => {
+    setQuickTasks(prev => prev.map(t => {
       if (t.id !== id) return t;
       const isCompleting = !t.completed;
       return {
@@ -48,7 +49,7 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
 
   const deleteTaskAndEdit = (task: QuickTask) => {
     setNewQuickTask(task.name || '');
-    setQuickTasks(quickTasks.filter(t => t.id !== task.id));
+    setQuickTasks(prev => prev.filter(t => t.id !== task.id));
   };
 
   const confirmDeleteAllCompleted = () => {
@@ -58,10 +59,11 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
       message: 'Clear all finished tasks? You can undo right after.',
       isDanger: true,
       onConfirm: () => {
-        const before = quickTasks;
-        const n = before.filter(t => t.completed).length;
-        setQuickTasks(before.filter(t => !t.completed));
-        toast(`Cleared ${n} finished ${n === 1 ? 'task' : 'tasks'}.`, () => setQuickTasks(before));
+        const before = storageManager.getQuickTasks();
+        const {next, removed} = clearDone(before);
+        setQuickTasks(next);
+        const n = removed.length;
+        toast(`Cleared ${n} finished ${n === 1 ? 'task' : 'tasks'}.`, () => setQuickTasks(prev => restoreRemoved(prev, removed, before)));
       },
     });
   };

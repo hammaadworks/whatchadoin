@@ -88,4 +88,16 @@ ok('one weekday parser for app and MCP');
     ok('one Public Mode rule for items, lists and milestones (the calendar now agrees with the Milestones tab)');
 }
 
+// ---------- Clear completed + Undo while the list changes (review follow-up 3) ----------
+{
+    const { clearDone, restoreRemoved } = await import('../src/utils/clearDone.ts');
+    const before = [{ id: 'a', completed: true }, { id: 'b' }, { id: 'c', completed: true }];
+    const live = [...before, { id: 'new' }]; // added while the dialog was open
+    const { next, removed } = clearDone(live);
+    assert.deepEqual(next.map(x => x.id), ['b', 'new'], 'an item added meanwhile is kept');
+    const later = [...next, { id: 'later' }];
+    assert.deepEqual(restoreRemoved(later, removed, live).map(x => x.id), ['a', 'b', 'c', 'new', 'later'], 'undo restores places and keeps newer items');
+    ok('clear completed: works on the live list; undo puts items back without dropping new ones');
+}
+
 console.log(`\nverify-helpers: ${passedCount()} checks passed`);

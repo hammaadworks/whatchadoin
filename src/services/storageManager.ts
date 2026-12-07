@@ -17,8 +17,12 @@ import type { CounterItem } from '../types/counter';
 import type { CoinsEntry } from '../types/coins';
 import { normalizeMemos, sanitizeRoutine } from '../utils';
 import { hasSecrets, stripSecrets } from './aiConfigStore';
+import { toast } from '../utils/toast';
 
 type StateListener = (state: WhatchadoinState) => void;
+
+/** A legacy key's JSON when it is a list, else undefined: the bridge never stores a non-list where a list belongs. */
+const listOf = (json: string): any[] | undefined => { const v = JSON.parse(json); return Array.isArray(v) ? v : undefined; };
 
 /**
  * Optional file host injected by a shell (e.g. the Obsidian plugin) as window.__WHATCHADOIN_HOST__.
@@ -449,26 +453,26 @@ class StorageManager {
     private setLegacyKeyValue(key: string, value: string): void {
         try {
             if (key === 'whatchadoin_routines') {
-                const parsed = JSON.parse(value);
-                this.updateRoutines(Array.isArray(parsed) ? parsed : []);
+                const v = listOf(value);
+                if (v) this.updateRoutines(v); // never wipe routines with a non-list
             } else if (key === 'whatchadoin_active_routine_id') {
                 this.setActiveRoutineId(value);
             } else if (key === 'whatchadoin_life_goals') {
-                this.updateLifeGoals(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateLifeGoals(v); }
             } else if (key === 'whatchadoin_money_goals') {
-                this.updateMoneyGoals(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateMoneyGoals(v); }
             } else if (key === 'whatchadoin_quick_tasks') {
-                this.updateQuickTasks(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateQuickTasks(v); }
             } else if (key === 'whatchadoin_counters') {
-                this.updateCounters(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateCounters(v); }
             } else if (key === 'whatchadoin_milestones') {
                 this.updateMilestones(JSON.parse(value));
             } else if (key === 'whatchadoin_coins_entries') {
-                this.updateCoinsEntries(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateCoinsEntries(v); }
             } else if (key === 'whatchadoin_coins_targets') {
                 this.updateCoinsTargets(JSON.parse(value));
             } else if (key === 'whatchadoin_quotes') {
-                this.updateQuotes(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateQuotes(v); }
             } else if (key === 'whatchadoin_currency') {
                 this.updateSettings({ currency: value });
             } else if (key === 'whatchadoin_ai_config') {
@@ -476,11 +480,11 @@ class StorageManager {
             } else if (key === 'whatchadoin_content_dispatch') {
                 this.updateContentDispatch(JSON.parse(value));
             } else if (key === 'whatchadoin_life_plans') {
-                this.updateLifeMemos(JSON.parse(value));
+                { const v = listOf(value); if (v) this.updateLifeMemos(v); }
             } else if (key === 'whatchadoin_life_plans_folders') {
                 this.updateState(prev => ({
                     ...prev,
-                    plans: { ...prev.plans, lifeFolders: JSON.parse(value) }
+                    plans: { ...prev.plans, lifeFolders: listOf(value) ?? prev.plans.lifeFolders }
                 }));
             } else if (key.startsWith('whatchadoin_plans_folders_')) {
                 const rId = key.replace('whatchadoin_plans_folders_', '');
@@ -488,12 +492,13 @@ class StorageManager {
                     ...prev,
                     plans: {
                         ...prev.plans,
-                        foldersByRoutine: { ...prev.plans.foldersByRoutine, [rId]: JSON.parse(value) }
+                        foldersByRoutine: { ...prev.plans.foldersByRoutine, [rId]: listOf(value) ?? prev.plans.foldersByRoutine[rId] ?? [] }
                     }
                 }));
             } else if (key.startsWith('whatchadoin_plans_')) {
                 const rId = key.replace('whatchadoin_plans_', '');
-                this.updateMemos(rId, JSON.parse(value));
+                const v = listOf(value);
+                if (v) this.updateMemos(rId, v);
             }
         } catch (e) {
             console.error(`[StorageManager] Failed to apply legacy setItem for "${key}":`, e);
@@ -646,6 +651,9 @@ class StorageManager {
 
     // Localhost Dev Bridge Integration
 
+    /** Revision the file writer refused last (shown once, never retried). */
+    private refusedRevision: number | undefined;
+
     private queueLocalApiWrite(state: WhatchadoinState): void {
         if (!this.hasFileBridge()) return;
 
@@ -662,13 +670,19 @@ class StorageManager {
                 this.adoptDisk(disk, 'file changed underneath a local edit');
                 return;
             }
+            const out = this.state ?? state;
             try {
-                const out = this.state ?? state;
                 if (!out.lineage) out.lineage = disk?.lineage || newLineage();
                 await this.writeDisk(out);
                 this.setBase(out.revision ?? 0, out.updatedAt);
-            } catch {
-                // Bridge down, or the host refused because the file changed underneath: pull now (the file wins, our edit is backed up).
+            } catch (err) {
+                // The file was readable a moment ago, so the writer refused this payload. Say so once and never re-queue
+                // this revision (it looped every 200 ms, silently); the next edit is a new revision and tries again.
+                if (this.refusedRevision !== out.revision) {
+                    this.refusedRevision = out.revision;
+                    toast(`Not saved to the file: ${err instanceof Error ? err.message : String(err)}`);
+                }
+                // If the file changed underneath, this pull adopts it (our edit is backed up).
                 void this.syncFromLocalDiskIfNewer();
             }
         }, SYNC_TIMINGS.LOCAL_API_DEBOUNCE_MS);
@@ -694,7 +708,7 @@ class StorageManager {
         }
         // shortcut: a base saved before updatedAt was tracked learns it from the file once (same revision), so this one read is unguarded.
         if (!this.baseUpdatedAt && disk.updatedAt) this.setBase(disk.revision, disk.updatedAt);
-        if ((current.revision ?? 0) > disk.revision) {
+        if ((current.revision ?? 0) > disk.revision && current.revision !== this.refusedRevision) {
             this.queueLocalApiWrite(current);
         }
         return false;

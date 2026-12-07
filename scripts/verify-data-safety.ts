@@ -10,7 +10,13 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // ---------- browser-side globals: in-memory file host + localStorage ----------
 let diskText: string | null = null;
-const mem = fakeBrowser({ host: { read: async () => diskText, write: async (j: string) => { diskText = j; } } });
+let refuseWrites = 0; // > 0: the host refuses every write (counts attempts), like the plugin's state gate
+const mem = fakeBrowser({ host: { read: async () => diskText, write: async (j: string) => {
+    if (refuseWrites) { refuseWrites++; throw new Error('Refusing to write: payload is not a whatchadoin state (test).'); }
+    diskText = j;
+} } });
+const events: any[] = [];
+(globalThis as any).window.dispatchEvent = (e: any) => { events.push(e); return true; };
 
 const { storageManager } = await import('../src/services/storageManager.ts');
 const { createDefaultState } = await import('../src/types/schema.ts');
@@ -206,6 +212,26 @@ if (base) {
     if (sc.ok) assert(!('gistToken' in await sc.json()), 'live: token returned');
     ok('live server: 400/403/403/403/400 and no token in sync-config');
 }
+
+{ // a refused save says so once and stops (it used to re-queue the same revision every 200 ms, silently)
+    seedFile(201, 'L2');
+    refuseWrites = 1;
+    storageManager.updateQuickTasks(p => [...p, task('refused')]);
+    await sleep(1500);
+    assert.equal(refuseWrites - 1, 1, `one attempt per revision, got ${refuseWrites - 1}`);
+    const toasts = events.filter(e => e.type === 'app:toast');
+    assert.equal(toasts.length, 1, 'one message');
+    assert.match(toasts[0].init.detail.message, /not saved/i);
+    refuseWrites = 0;
+    storageManager.updateQuickTasks(p => [...p, task('after-fix')]); // a new edit (new revision) tries again
+    await settle();
+    assert(JSON.stringify(disk().tasks.quick).includes('after-fix'), 'next edit is written');
+    // the old-key bridge never stores a non-list where a list belongs
+    const before = storageManager.getState().goals.life;
+    (storageManager as any).setLegacyKeyValue('whatchadoin_life_goals', '{"not":"a list"}');
+    assert.deepEqual(storageManager.getState().goals.life, before, 'non-list ignored');
+}
+ok('refused save: one message, no retry loop for that revision; the next edit saves; legacy keys need lists');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nAll ${passedCount()} data-safety checks passed.`);

@@ -177,7 +177,8 @@ sequenceDiagram
         Note over Sync: If localModified vs remoteModified check fails,<br/>or semantic comparison detects mismatch:
         Sync->>LS: importLocalData(staleRemoteData)
         Note over LS: 🚨 DISASTER: Wipes local keys & overwrites localStorage with OLD Gist data!
-        Sync->>App: dispatchEvent("whatchadoin_cloud_sync_applied")
+        Sync->>App: storageManager.setState(remote) notifies subscribers
+        Note over App: (this flow once used a whatchadoin_cloud_sync_applied event; removed 2026-12-07)
         App->>App: State re-initialized from wiped localStorage!
         Note over User: 😱 User sees their checked habits vanish!
     end

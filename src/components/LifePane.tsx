@@ -1,6 +1,7 @@
 import {confirmThen} from './askConfirm';
 import {randomPresetColor} from '../utils/colors';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
+import {clearDone, restoreRemoved} from '../utils/clearDone';
 import {toast} from '../utils/toast';
 import {getContainerWidth} from '../hooks/useContainerWidth';
 import * as React from 'react';
@@ -305,9 +306,9 @@ export default function LifePane({
                                             message: 'Clear all finished life goals? You can undo right after.',
                                             isDanger: true,
                                             onConfirm: () => {
-                                                const before = lifeGoals;
-                                                setLifeGoals(before.filter((g: any) => !g.completed));
-                                                toast('Cleared finished life goals.', () => setLifeGoals(before));
+                                                let removed: Goal[] = [], before: Goal[] = [];
+                                                setLifeGoals(prev => { before = prev; const out = clearDone(prev); removed = out.removed; return out.next; });
+                                                toast('Cleared finished life goals.', () => setLifeGoals(prev => restoreRemoved(prev, removed, before)));
                                             },
                                         });
                                     }}

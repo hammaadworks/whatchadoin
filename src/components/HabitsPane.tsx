@@ -1279,7 +1279,7 @@ export default function HabitsPane({
                     <X size={18}/>
                 </button>
             </div>)}
-            <TabBar tabs={[{id: 'mark_goals', label: isCalendarTab ? 'Mark Habits' : 'Habits'}, {id: 'timelog', label: 'Timelog'}, {id: 'milestones', label: 'Milestones'}]}
+            <TabBar label="Habits view" tabs={[{id: 'mark_goals', label: isCalendarTab ? 'Mark Habits' : 'Habits'}, {id: 'timelog', label: 'Timelog'}, {id: 'milestones', label: 'Milestones'}]}
                     active={calendarSubTab} onSelect={handleTabChange}
                     style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>
 

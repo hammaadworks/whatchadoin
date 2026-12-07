@@ -690,7 +690,8 @@ export default function App() {
                                     <Star size={18} color="var(--accent)"/> Goals
                                 </h2>
                                 <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                    <button className="accordion-icon icon-btn" style={{padding: '4px'}}>
+                                    <button type="button" className="accordion-icon icon-btn" style={{padding: '4px'}}
+                                            aria-label={isLeftPaneExpanded ? 'Collapse Goals' : 'Expand Goals'} aria-expanded={isLeftPaneExpanded}>
                                         <ChevronDown size={16} style={{
                                             transform: isLeftPaneExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                             transition: 'transform 0.2s'
@@ -714,7 +715,7 @@ export default function App() {
                         display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0
                     }}>
                         {(() => {
-                            const headerTabs = (<TabBar tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
+                            const headerTabs = (<TabBar label="Goal type" tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
                                                        style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
 
                             if (activeLeftTab === 'routine') {
@@ -817,11 +818,12 @@ export default function App() {
                             </button>
                         </div>
                     )}
-                    <TabBar className="hide-on-mobile" tabs={CENTER_TABS} active={activeCenterTab as CenterTab}
+                    <TabBar className="hide-on-mobile" label="Main view" tabs={CENTER_TABS} active={activeCenterTab as CenterTab}
                             onSelect={tab => { setActiveCenterTab(tab); setMobileTab(tab); }}
                             onClick={() => setIsMidPaneExpanded(!isMidPaneExpanded)}
                             style={{cursor: 'pointer', marginBottom: '0', borderBottom: '1px solid var(--panel-border)', background: 'var(--panel-bg)', position: 'sticky', top: 0, zIndex: 90}}>
-                        <button className="accordion-icon icon-btn" style={{marginLeft: 'auto', padding: '4px'}}>
+                        <button type="button" className="accordion-icon icon-btn" style={{marginLeft: 'auto', padding: '4px'}}
+                                aria-label={isMidPaneExpanded ? 'Collapse the main pane' : 'Expand the main pane'} aria-expanded={isMidPaneExpanded}>
                             <ChevronDown size={16} style={{
                                 transform: isMidPaneExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.2s'
