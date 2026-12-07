@@ -5,8 +5,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { addDays, todayYmd } from '../src/utils/localDate.ts';
 
-const REAL = path.resolve('data/routine.json');
+// From this file, not the cwd: run from another folder, the guard hashed a missing file and proved nothing.
+const REAL = fileURLToPath(new URL('../data/routine.json', import.meta.url));
 const hashOf = (p: string) => (fs.existsSync(p) ? crypto.createHash('md5').update(fs.readFileSync(p)).digest('hex') : 'missing');
 const realBefore = hashOf(REAL);
 
@@ -15,8 +19,8 @@ const statePath = path.join(tmp, 'routine.json');
 process.env.WHATCHADOIN_STATE_PATH = statePath;
 process.env.WHATCHADOIN_SYNC = 'off';
 
-const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
-const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const today = todayYmd();
+const daysAgo = (n: number) => addDays(today, -n);
 
 const fixture = {
     version: 1, updatedAt: new Date(0).toISOString(), revision: 5, activeRoutineId: 'r1',
@@ -50,7 +54,8 @@ const fixture = {
 fs.writeFileSync(statePath, JSON.stringify(fixture, null, 2));
 
 const { handlers } = await import('../mcp-server/handlers.ts');
-const { store, STATE_FILE_PATH, resolveStatePath, vaultStateRelative, assertStatePayload, normalizeDayName, normalizeLoadedState } = await import('../mcp-server/store.ts');
+const { store, STATE_FILE_PATH, resolveStatePath, vaultStateRelative, assertStatePayload, normalizeLoadedState } = await import('../mcp-server/store.ts');
+const { normalizeDayName } = await import('../src/utils/time.ts');
 assert.equal(STATE_FILE_PATH, statePath, 'store must use the temp state file');
 
 const disk = () => JSON.parse(fs.readFileSync(statePath, 'utf-8'));
@@ -415,6 +420,16 @@ await call('add_quick_task', { name: 'mine', clientId: 'st-mine' });
     assert.ok(['st-race', 'st-retry'].every(id => disk().tasks.quick.some((t: any) => t.id === id)), 'retry works on the fresh copy');
 }
 ok('9 no stale overwrite: older-mtime files reload; a changed file refuses the save');
+
+// The MCP runs under plain `node --experimental-strip-types` (package.json "mcp"), not tsx: a value import of a file with an enum,
+// or an extensionless import, loads fine here and crashes there. Load it the real way.
+{
+    const load = `await import('../mcp-server/handlers.ts'); await import('../mcp-server/sync.ts'); console.log('loaded')`;
+    const out = execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', load],
+        { cwd: fileURLToPath(new URL('.', import.meta.url)), env: { ...process.env, WHATCHADOIN_STATE_PATH: statePath }, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.match(out, /loaded/);
+}
+ok('10 MCP server loads under plain node (its real launch mode)');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 assert.equal(hashOf(REAL), realBefore, 'real planner file must be untouched');

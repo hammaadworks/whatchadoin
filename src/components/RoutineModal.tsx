@@ -1,3 +1,4 @@
+import {confirmThen} from './askConfirm';
 import {storageManager} from '../services/storageManager';
 import * as React from 'react';
 
@@ -18,14 +19,6 @@ export interface Routine {
   dayMapping: Record<string, string>;
 }
 
-export interface ConfirmConfig {
-  title: string;
-  message: string;
-  isDanger?: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}
-
 export interface RoutineModalProps {
   showRoutineModal: boolean;
   setShowRoutineModal: (show: boolean) => void;
@@ -39,7 +32,6 @@ export interface RoutineModalProps {
   setEditingRoutineId: (id: string | null) => void;
   activeRoutine: Routine;
   lifeGoals?: any[];
-  setConfirmConfig: (config: ConfirmConfig | null) => void;
 }
 
 export default function RoutineModal({
@@ -55,7 +47,6 @@ export default function RoutineModal({
   setEditingRoutineId,
   activeRoutine,
   lifeGoals: _lifeGoals,
-  setConfirmConfig
 }: RoutineModalProps) {
   const editRoutine = routines.find((r: Routine) => r.id === (editingRoutineId || activeRoutineId)) || activeRoutine;
   
@@ -218,7 +209,7 @@ export default function RoutineModal({
 
             <button 
               onClick={() => {
-                setConfirmConfig({
+                confirmThen({
                   title: 'Delete Routine',
                   message: 'Are you sure you want to delete this routine?',
                   isDanger: true,
@@ -236,10 +227,8 @@ export default function RoutineModal({
                         if (firstId) setActiveRoutineId(firstId);
                       }
                     }
-                    setConfirmConfig(null);
                     setRoutineModalView('list');
                   },
-                  onCancel: () => setConfirmConfig(null)
                 });
               }} 
               className="secondary" 

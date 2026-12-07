@@ -1,6 +1,11 @@
+import type {AppEventType} from '../types/events';
+import {dispatchAppEvent} from '../utils/events';
 import {useEffect, useRef, useState} from 'react';
 import {BookOpen, Calendar, Clock, Ellipsis, Hash, ListTodo, LucideRepeat, Plus, Sparkles, Star, TrendingUp} from 'lucide-react';
 import type {CalendarSubTab} from '../types/ui';
+
+/** The FAB only fires its own add-something events (all detail-free). */
+type FabEvent = Extract<AppEventType, `fab:${string}`>;
 
 interface MobileTabBarProps {
     activeTab: string;
@@ -25,7 +30,7 @@ const MORE_TABS = [
     {id: 'memo', icon: BookOpen, label: 'Memo', hint: 'Notes you come back to'}
 ];
 
-const FAB_EVENTS: Record<string, string> = {
+const FAB_EVENTS: Record<string, FabEvent> = {
     tasks: 'fab:add-task',
     coins: 'fab:add-coins',
     counters: 'fab:add-counter',
@@ -70,16 +75,16 @@ export default function MobileTabBar({
 
     const handleFabClick = () => {
         if (isRoutineDrawerOpen) {
-            window.dispatchEvent(new CustomEvent('fab:add-habits'));
+            dispatchAppEvent('fab:add-habits');
             return;
         }
         if (activeTab === 'goals') {
-            const ev = activeLeftTab === 'routine' ? 'fab:add-routine-goal' : activeLeftTab === 'money' ? 'fab:add-money' : 'fab:add-life-goal';
-            window.dispatchEvent(new CustomEvent(ev));
+            const ev: FabEvent = activeLeftTab === 'routine' ? 'fab:add-routine-goal' : activeLeftTab === 'money' ? 'fab:add-money' : 'fab:add-life-goal';
+            dispatchAppEvent(ev);
             return;
         }
         const ev = FAB_EVENTS[activeTab];
-        if (ev) window.dispatchEvent(new CustomEvent(ev));
+        if (ev) dispatchAppEvent(ev);
     };
 
     const handleHabitsDrawerClick = () => {
@@ -146,7 +151,7 @@ export default function MobileTabBar({
                     className="more-item"
                     onClick={() => {
                         setMoreOpen(false);
-                        window.dispatchEvent(new CustomEvent('wcd:ai-dock', {detail: 'bottom'}));
+                        dispatchAppEvent('wcd:ai-dock', 'bottom');
                     }}
                 >
                     <Sparkles size={22} strokeWidth={1.75}/>

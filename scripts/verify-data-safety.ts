@@ -3,32 +3,14 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fakeBrowser, ok, passedCount } from './_harness.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-safety-'));
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const results: string[] = [];
-const ok = (name: string) => { results.push(name); console.log('   ok  ' + name); };
 
 // ---------- browser-side globals: in-memory file host + localStorage ----------
-const mem = new Map<string, string>();
 let diskText: string | null = null;
-(globalThis as any).localStorage = {
-    getItem: (k: string) => mem.get(k) ?? null,
-    setItem: (k: string, v: string) => { mem.set(k, String(v)); },
-    removeItem: (k: string) => { mem.delete(k); }
-};
-const listeners: Record<string, Function[]> = {};
-(globalThis as any).window = {
-    location: { hostname: 'plugin.invalid' },
-    __WHATCHADOIN_HOST__: {
-        read: async () => diskText,
-        write: async (j: string) => { diskText = j; }
-    },
-    addEventListener: (e: string, f: Function) => { (listeners[e] ||= []).push(f); },
-    dispatchEvent: () => true
-};
-(globalThis as any).document = { addEventListener() {}, visibilityState: 'hidden' };
-(globalThis as any).CustomEvent = class { constructor(public type: string, public init?: any) {} };
+const mem = fakeBrowser({ host: { read: async () => diskText, write: async (j: string) => { diskText = j; } } });
 
 const { storageManager } = await import('../src/services/storageManager.ts');
 const { createDefaultState } = await import('../src/types/schema.ts');
@@ -89,6 +71,12 @@ storageManager.updateQuickTasks(p => p);
 await settle();
 assert(disk().revision === before, 'no-op bumped revision');
 ok('no-op keeps revision');
+{
+    // The plugin refuses any write that fails the shared state gate, so what the app writes must always pass it.
+    const { stateJsonProblem } = await import('../src/utils/stateShape.ts');
+    assert.strictEqual(stateJsonProblem(diskText), null, 'the app\'s own save fails the plugin gate');
+}
+ok('the app\'s own saves pass the shared state gate');
 
 console.log('Test 2: F2 stale local copy with a higher revision must not overwrite the file');
 seedFile(101, 'NEW');                                   // file re-seeded
@@ -174,7 +162,8 @@ ok('missing file still creates a default (with lineage)');
 
 // ---------- F4 ----------
 console.log('Test 4: F4 launch-chrome and bridge guards');
-const { isSameOrigin, isSafeLaunch, isValidStatePayload } = await import('../vite.config.ts');
+const { isSameOrigin, isSafeLaunch } = await import('../vite.config.ts');
+const { stateProblem, stateJsonProblem } = await import('../src/utils/stateShape.ts');
 assert(!isSafeLaunch('Default', '--renderer-cmd-prefix=calc'), 'flag url accepted');
 assert(!isSafeLaunch('Default', 'file:///etc/passwd'), 'file url accepted');
 assert(!isSafeLaunch('../x', 'https://a.com'), 'bad profile accepted');
@@ -185,8 +174,21 @@ assert(!isSameOrigin({ host: 'localhost:5174', 'sec-fetch-site': 'cross-site' })
 assert(isSameOrigin({ host: 'localhost:5174', origin: 'http://localhost:5174' }), 'same origin rejected');
 assert(isSameOrigin({ host: 'mac.local:5174', origin: 'http://mac.local:5174', 'sec-fetch-site': 'same-origin' }), 'LAN same origin rejected');
 assert(isSameOrigin({ host: 'localhost:5174' }), 'plain no-header request (curl, MCP) rejected');
-assert(!isValidStatePayload({}) && !isValidStatePayload({ revision: 1 }) && isValidStatePayload({ revision: 1, routines: [] }), 'payload check');
 ok('helpers reject flags, bad profiles, cross-origin; accept same-origin and plain clients');
+
+// One gate for every writer (plugin, dev server, MCP): they used to disagree (plugin + dev server took {revision, routines: []}).
+{
+    const whole = { ...createDefaultState(), revision: 1 };
+    assert.equal(stateProblem(whole), null, 'default state is whole');
+    assert.equal(stateProblem({ ...whole, plans: undefined, memos: whole.plans }), null, 'memos key (later rename) accepted');
+    assert.equal(stateProblem({ revision: 1, routines: [] }), 'routines missing or empty');
+    assert.equal(stateProblem({ ...whole, revision: undefined }), 'revision missing');
+    assert.equal(stateProblem({ ...whole, tasks: {} }), 'tasks.quick not an array');
+    assert.equal(stateProblem([]), 'not an object');
+    assert.equal(stateJsonProblem('{"revision":'), 'not valid JSON');
+    assert.equal(stateJsonProblem(JSON.stringify(whole)), null);
+}
+ok('one state gate: partial, empty or foreign payloads refused by every writer');
 const base = process.env.SAFETY_BASE_URL; // optional live check: SAFETY_BASE_URL=http://localhost:5174
 if (base) {
     const host = new URL(base).host;
@@ -206,5 +208,5 @@ if (base) {
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\nAll ${results.length} data-safety checks passed.`);
+console.log(`\nAll ${passedCount()} data-safety checks passed.`);
 process.exit(0);

@@ -1,7 +1,12 @@
-import {ymdLocal} from '../utils/localDate';
-import {colorName} from '../utils/colors';
+import TabBar from './TabBar';
+import {dispatchAppEvent} from '../utils/events';
+import {EMPTY_MILESTONE, type MilestoneForm} from '../utils/milestoneHelpers';
+import {useQuickTasks} from '../hooks/useQuickTasks';
+import {confirmThen} from './askConfirm';
+import {isMilestoneBlockPublic, isPublicItem, visibleIn} from '../utils/publicItems';
+import {ymdLocal, todayYmd} from '../utils/localDate';
+import ColorSwatchPicker from './ColorSwatchPicker';
 import HabitDesc from './habits/HabitDesc';
-import {getTodayDateStr} from '../utils/counterStore';
 import * as React from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -16,7 +21,6 @@ import {
     ListTodo,
     Maximize2,
     Minimize2,
-    Palette,
     PanelRightClose,
     PanelRightOpen,
     Pencil,
@@ -28,7 +32,6 @@ import {
 } from 'lucide-react';
 import getCaretCoordinates from 'textarea-caret';
 import Dropdown from './Dropdown';
-import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
 import SearchSortBar from './SearchSortBar';
 import {
@@ -53,7 +56,6 @@ import { addAppEventListener } from '../utils/events';
 import { habitMatchesQuery, parseTags } from '../utils/habitTags';
 
 
-const COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5', '#E07A5F'];
 
 import type {CalendarSubTab} from '../types/ui';
 interface HabitsPaneProps {
@@ -169,22 +171,9 @@ export default function HabitsPane({
     const [goalCategoryFilter, setGoalCategoryFilter] = useState<'all' | 'routine' | 'life' | 'money' | 'selected'>('all');
     const [sortGoalsByName, setSortGoalsByName] = useState(false);
     const [sortByName, setSortByName] = useState(false);
-    const [confirmConfig, setConfirmConfig] = useState<any>(null);
     const [showMilestoneModal, setShowMilestoneModal] = useState(false);
     const [editingMilestoneIdx, setEditingMilestoneIdx] = useState<any>(null);
-    const [milestoneForm, setMilestoneForm] = useState({
-        date: '',
-        tag: '',
-        name: '',
-        desc: '',
-        done: false,
-        isRepeating: false,
-        repeatInterval: 1,
-        repeatUnit: 'weeks' as 'days' | 'weeks',
-        repeatDay: 4,
-        endDate: '',
-        applyToAllMatching: false
-    });
+    const [milestoneForm, setMilestoneForm] = useState<MilestoneForm>({...EMPTY_MILESTONE});
     const [isMobileExpanded, setIsMobileExpanded] = useState(false);
     const isExpanded = isMobileAccordionOpen !== undefined ? isMobileAccordionOpen : isMobileExpanded;
     const toggleExpanded = onToggleMobileAccordion || (() => setIsMobileExpanded(!isMobileExpanded));
@@ -237,19 +226,7 @@ export default function HabitsPane({
             originalName: name,
             originalTag: tag
         });
-        setMilestoneForm({
-            date: dateStr,
-            tag: tag || '',
-            name: name || '',
-            desc: desc || '',
-            done,
-            isRepeating: false,
-            repeatInterval: 1,
-            repeatUnit: 'weeks',
-            repeatDay: day,
-            endDate: '',
-            applyToAllMatching: false
-        });
+        setMilestoneForm({...EMPTY_MILESTONE, date: dateStr, tag: tag || '', name: name || '', desc: desc || '', done, repeatDay: day});
         setShowMilestoneModal(true);
     };
 
@@ -283,7 +260,7 @@ export default function HabitsPane({
     const confirmDeleteMilestone = () => {
         if (!editingMilestoneIdx) return;
 
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Milestone',
             message: 'Are you sure you want to delete this milestone?',
             isDanger: true,
@@ -309,10 +286,8 @@ export default function HabitsPane({
                 }
 
                 setShowMilestoneModal(false);
-                setConfirmConfig(null);
                 setEditingMilestoneIdx(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -321,7 +296,7 @@ export default function HabitsPane({
         const targetName = (editingMilestoneIdx.originalName || milestoneForm.name).trim();
         const targetTag = (editingMilestoneIdx.originalTag || milestoneForm.tag || '').trim().toLowerCase();
 
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete All Matching Events',
             message: `Are you sure you want to delete all ${matchingOccurrences.length} occurrences of "${targetName}"?`,
             isDanger: true,
@@ -365,10 +340,8 @@ export default function HabitsPane({
                 }
 
                 setShowMilestoneModal(false);
-                setConfirmConfig(null);
                 setEditingMilestoneIdx(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -456,10 +429,7 @@ export default function HabitsPane({
         if (unit === 'days') {
             const cur = new Date(milestoneForm.date + 'T00:00:00');
             while (cur <= end && results.length < 500) {
-                const yyyy = cur.getFullYear();
-                const mm = String(cur.getMonth() + 1).padStart(2, '0');
-                const dd = String(cur.getDate()).padStart(2, '0');
-                results.push(`${yyyy}-${mm}-${dd}`);
+                results.push(ymdLocal(cur));
                 cur.setDate(cur.getDate() + interval);
             }
         } else {
@@ -471,10 +441,7 @@ export default function HabitsPane({
             }
             const stepDays = interval * 7;
             while (cur <= end && results.length < 500) {
-                const yyyy = cur.getFullYear();
-                const mm = String(cur.getMonth() + 1).padStart(2, '0');
-                const dd = String(cur.getDate()).padStart(2, '0');
-                results.push(`${yyyy}-${mm}-${dd}`);
+                results.push(ymdLocal(cur));
                 cur.setDate(cur.getDate() + stepDays);
             }
         }
@@ -587,7 +554,7 @@ export default function HabitsPane({
                 ...activeRoutine, milestones: newMilestones
             });
         }
-        window.dispatchEvent(new CustomEvent('whatchadoin_milestones_updated', { detail: newMilestones }));
+        dispatchAppEvent('whatchadoin_milestones_updated', newMilestones);
 
         const targetDates = isRepeating ? repeatingDates : [dateStr];
 
@@ -602,19 +569,7 @@ export default function HabitsPane({
         }
 
         setShowMilestoneModal(false);
-        setMilestoneForm({
-            date: '',
-            tag: '',
-            name: '',
-            desc: '',
-            done: false,
-            isRepeating: false,
-            repeatInterval: 1,
-            repeatUnit: 'weeks',
-            repeatDay: 4,
-            endDate: '',
-            applyToAllMatching: false
-        });
+        setMilestoneForm({...EMPTY_MILESTONE});
         setEditingMilestoneIdx(null);
         handleTabChange('milestones');
         if (setSelectedTargetDate) setSelectedTargetDate(targetDates[0] || dateStr);
@@ -628,29 +583,9 @@ export default function HabitsPane({
         }
     }, [calendarSubTab]);
 
-    const [quickTasks, setQuickTasks] = useState<any[]>(() => {
-        try {
-            const parsed = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
-    });
+    const quickTasks = useQuickTasks();
 
-    useEffect(() => {
-        const handleUpdate = () => {
-            try {
-                const parsed = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-                setQuickTasks(Array.isArray(parsed) ? parsed : []);
-            } catch {
-                setQuickTasks([]);
-            }
-        };
-        window.addEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
-        return () => window.removeEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
-    }, []);
-
-    const publicFilter = (item: any) => !isPublicView || item.isPublic || (item.name || '').includes('[public]');
+    const publicFilter = (item: any) => !isPublicView || isPublicItem(item);
     const {
         allGoals, filteredGoals
     } = getAllGoalsForMention((routineGoals || []).filter(publicFilter), (habits || []).filter(publicFilter), (lifeGoals || []).filter(publicFilter), mentionQuery, (moneyGoals || []).filter(publicFilter), (quickTasks || []).filter(publicFilter));
@@ -733,14 +668,6 @@ export default function HabitsPane({
         return list;
     }, [allGoals, milestoneForm.tag]);
 
-    const getTodayStr = useCallback(() => {
-        const d = new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-    }, []);
-
     const formatHeaderDate = (dateString: string) => {
         if (!dateString) return '';
         const [y, m, d] = dateString.split('-').map(Number); // local date, not UTC (new Date('YYYY-MM-DD') is UTC midnight)
@@ -751,8 +678,8 @@ export default function HabitsPane({
         return `${getOrdinalNum(day)} ${month}`;
     };
 
-    const effectiveDate = (isCalendarTab && !selectedTargetDate) ? getTodayStr() : selectedTargetDate;
-    const timelogDate = isCalendarTab ? (selectedTargetDate || getTodayStr()) : getTodayStr();
+    const effectiveDate = (isCalendarTab && !selectedTargetDate) ? todayYmd() : selectedTargetDate;
+    const timelogDate = isCalendarTab ? (selectedTargetDate || todayYmd()) : todayYmd();
     const currentTimeLogs: Record<string, any[]> = activeRoutine?.timeLogs || {};
     const dayTimeLogs: any[] = currentTimeLogs[timelogDate] || [];
 
@@ -804,7 +731,7 @@ export default function HabitsPane({
             lifeGoalIds: [],
             moneyGoalIds: [],
             color: '',
-            startDate: getTodayDateStr(),
+            startDate: todayYmd(),
             templateId: defaultTId,
             templateIds: defaultTId === 'all' ? ['all'] : [defaultTId]
         });
@@ -817,19 +744,7 @@ export default function HabitsPane({
                 setEditingMilestoneIdx(null);
                 const curDate = effectiveDate || ymdLocal(new Date());
                 const day = curDate ? new Date(curDate + 'T00:00:00').getDay() : 4;
-                setMilestoneForm({
-                    date: curDate,
-                    tag: '',
-                    name: '',
-                    desc: '',
-                    done: false,
-                    isRepeating: false,
-                    repeatInterval: 1,
-                    repeatUnit: 'weeks',
-                    repeatDay: day,
-                    endDate: '',
-                    applyToAllMatching: false
-                });
+                setMilestoneForm({...EMPTY_MILESTONE, date: curDate, repeatDay: day});
                 setShowMilestoneModal(true);
             } else {
                 openAddHabit();
@@ -881,7 +796,7 @@ export default function HabitsPane({
             ...goal,
             name: '0_' + goalName,
             id: 'rg-' + Date.now(),
-            startDate: getTodayDateStr(),
+            startDate: todayYmd(),
             completed: false,
             templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
             templateIds: tIds
@@ -962,7 +877,7 @@ export default function HabitsPane({
             }
         } else {
             const newGoal = {
-                ...goalData, id: 'rg-' + Date.now(), startDate: goalData.startDate || getTodayDateStr(), completed: false
+                ...goalData, id: 'rg-' + Date.now(), startDate: goalData.startDate || todayYmd(), completed: false
             };
             setHabits([...(habits || []), newGoal]);
         }
@@ -978,7 +893,7 @@ export default function HabitsPane({
         e.dataTransfer.setData('time', goal.time || (typeof goal.duration === 'number' && goal.duration > 0 ? `${goal.duration}m` : '1:15'));
         e.dataTransfer.setData('color', hexes[0] || 'var(--text-strong)');
         e.dataTransfer.setData('routineGoalId', goal.id);
-        e.dataTransfer.setData('isPublic', (goal.isPublic || (goal.name || '').includes('[public]')) ? 'true' : 'false');
+        e.dataTransfer.setData('isPublic', (isPublicItem(goal)) ? 'true' : 'false');
     };
 
     const habitBundles: HabitBundle[] = activeRoutine?.habitBundles || [];
@@ -1010,7 +925,7 @@ export default function HabitsPane({
     };
 
     const confirmDeleteBundle = (bundle: HabitBundle) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Habit Bundle',
             message: `Are you sure you want to delete bundle "${bundle.name}"? Your habits stay, and days that use it keep its habits as separate blocks.`,
             isDanger: true,
@@ -1021,9 +936,7 @@ export default function HabitsPane({
                 if (updateActiveRoutine) {
                     updateActiveRoutine(templates ? { habitBundles: next, templates: syncBundleBlocks(templates, bundle.id, null) } : { habitBundles: next });
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -1073,7 +986,7 @@ export default function HabitsPane({
     };
 
     const confirmDeleteHabit = (id: string, taskName: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Habit',
             message: `Are you sure you want to delete "${taskName}"? This will also remove any calendar blocks linked to it.`,
             isDanger: true,
@@ -1120,9 +1033,7 @@ export default function HabitsPane({
                 }
 
                 setShowHabitModal(false);
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -1138,7 +1049,7 @@ export default function HabitsPane({
 
     // the routine as this pane sees it (its own templates and day mapping), for the one scheduling rule
     const scheduleRoutine = {...(activeRoutine || {}), templates: templates || [], dayMapping: dayMapping || {}} as Routine;
-    const allVisibleHabits = (habits || []).filter(g => (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
+    const allVisibleHabits = (habits || []).filter(visibleIn(isPublicView));
     const templateFilteredHabits = allVisibleHabits.filter(g =>
         habitOnTemplate(g, scheduleRoutine, currentTemplateId)
     );
@@ -1189,19 +1100,7 @@ export default function HabitsPane({
             .map(({g}) => g);
     }
 
-    const isMilestoneBlockPublic = useCallback((block: string) => {
-        if (block.toLowerCase().includes('[public]')) return true;
-        const tagsMatch = block.match(/@([^\s*]+)/g);
-        if (tagsMatch) {
-            return tagsMatch.some((t: string) => {
-                // tags are inserted with hyphens for spaces (@Read-Quran), so compare in that form
-                const slug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-');
-                const tagName = slug(t.slice(1));
-                return allGoals.some((g: any) => slug(g.name || '') === tagName && (g.isPublic || (g.name || '').toLowerCase().includes('[public]')));
-            });
-        }
-        return false;
-    }, [allGoals]);
+    const milestoneIsPublic = useCallback((block: string) => isMilestoneBlockPublic(block, allGoals), [allGoals]);
 
     const currentMilestones = useMemo(() => passedMilestones || activeRoutine?.milestones || {}, [passedMilestones, activeRoutine?.milestones]);
     const milestoneDates = useMemo(() => {
@@ -1228,11 +1127,11 @@ export default function HabitsPane({
 
             if (!isPublicView) return true;
             const blocks = text.split('\n\n');
-            return blocks.some((b: string) => b.trim() && isMilestoneBlockPublic(b));
+            return blocks.some((b: string) => b.trim() && milestoneIsPublic(b));
         });
         dates.sort((a: string, b: string) => new Date(a).getTime() - new Date(b).getTime());
         return dates;
-    }, [currentMilestones, showAllMilestones, activeRoutine?.start, activeRoutine?.end, milestoneSearchQuery, isPublicView, isMilestoneBlockPublic]);
+    }, [currentMilestones, showAllMilestones, activeRoutine?.start, activeRoutine?.end, milestoneSearchQuery, isPublicView, milestoneIsPublic]);
 
     useEffect(() => {
         if (isCalendarTab && calendarSubTab === 'milestones' && effectiveDate) {
@@ -1380,28 +1279,9 @@ export default function HabitsPane({
                     <X size={18}/>
                 </button>
             </div>)}
-            <div className="tabs" style={{
-                marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'
-            }}>
-                <button
-                    className={`tab ${calendarSubTab === 'mark_goals' ? 'active' : ''}`}
-                    onClick={() => handleTabChange('mark_goals')}
-                >
-                    {isCalendarTab ? 'Mark Habits' : 'Habits'}
-                </button>
-                <button
-                    className={`tab ${calendarSubTab === 'timelog' ? 'active' : ''}`}
-                    onClick={() => handleTabChange('timelog')}
-                >
-                    Timelog
-                </button>
-                <button
-                    className={`tab ${calendarSubTab === 'milestones' ? 'active' : ''}`}
-                    onClick={() => handleTabChange('milestones')}
-                >
-                    Milestones
-                </button>
-            </div>
+            <TabBar tabs={[{id: 'mark_goals', label: isCalendarTab ? 'Mark Habits' : 'Habits'}, {id: 'timelog', label: 'Timelog'}, {id: 'milestones', label: 'Milestones'}]}
+                    active={calendarSubTab} onSelect={handleTabChange}
+                    style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>
 
             {calendarSubTab === 'mark_goals' && (
                 habitViewMode === 'pie' ? (
@@ -1446,7 +1326,6 @@ export default function HabitsPane({
                         toggleDailyGoal={toggleDailyGoal}
                         duplicateHabit={duplicateHabit}
                         openEditHabit={openEditHabit}
-                        setConfirmConfig={setConfirmConfig}
                         habits={habits}
                         setHabits={setHabits}
                         onCardClick={(habit) => setInfoHabitId(habit.id)}
@@ -1471,7 +1350,7 @@ export default function HabitsPane({
         currentMilestones={currentMilestones}
         milestoneDates={milestoneDates}
         isPublicView={isPublicView}
-        isMilestoneBlockPublic={isMilestoneBlockPublic}
+        isMilestoneBlockPublic={milestoneIsPublic}
         milestoneSearchQuery={milestoneSearchQuery}
         setMilestoneSearchQuery={setMilestoneSearchQuery}
         setSelectedDate={setSelectedTargetDate}
@@ -1492,7 +1371,6 @@ export default function HabitsPane({
         currentTimeLogs={currentTimeLogs}
         updateActiveRoutine={updateActiveRoutine}
         formatHeaderDate={formatHeaderDate}
-        setConfirmConfig={setConfirmConfig}
     />
 )}
 
@@ -1525,7 +1403,7 @@ export default function HabitsPane({
                             Boolean(val && safeTemplates.some(t => t.id === val))
                         );
                         const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                        const scopedHabits = (habits || []).filter(h => !isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+                        const scopedHabits = (habits || []).filter(visibleIn(isPublicView));
 
                         const weeklyAllocatedCount = scopedHabits.filter(h => {
                             let habitMins = 0;
@@ -1556,7 +1434,7 @@ export default function HabitsPane({
                     }
 
                     let allocatedCount = 0;
-                    const scopedHabits = (habits || []).filter(h => !isPublicView || h.isPublic || (h.name || '').includes('[public]')).filter(g =>
+                    const scopedHabits = (habits || []).filter(visibleIn(isPublicView)).filter(g =>
                         habitOnTemplate(g, scheduleRoutine, currentTemplateId)
                     );
                     if (currentTemplate && currentTemplate.blocks) {
@@ -1768,87 +1646,8 @@ export default function HabitsPane({
                             }}>
                                 Override Color <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span>
                             </label>
-                            <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center'}}>
-                                <div
-                                    onClick={() => setHabitForm({...habitForm, color: ''})}
-                                    style={{
-                                        width: '24px',
-                                        height: '24px',
-                                        borderRadius: '50%',
-                                        cursor: 'pointer',
-                                        border: (!habitForm.color || habitForm.color === '') ? '2px solid white' : '2px solid transparent',
-                                        background: 'var(--panel-bg)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: '9px',
-                                        color: 'var(--text-secondary)',
-                                        transition: 'transform 0.1s',
-                                        transform: (!habitForm.color || habitForm.color === '') ? 'scale(1.1)' : 'scale(1)'
-                                    }}
-                                    title="Auto (inherit from links)"
-                                >
-                                    Auto
-                                </div>
-                                {COLORS.slice(0, 7).map(c => {
-                                    const isSelected = habitForm.color && habitForm.color.toLowerCase() === c.toLowerCase();
-                                    return (<button
-                                        key={c}
-                                        type="button"
-                                        aria-label={`Colour ${colorName(c)}`}
-                                        aria-pressed={!!isSelected}
-                                        onClick={() => setHabitForm({...habitForm, color: c})}
-                                        style={{
-                                            width: '24px',
-                                            height: '24px',
-                                            borderRadius: '50%',
-                                            padding: 0,
-                                            background: c,
-                                            border: `2px solid ${isSelected ? 'var(--text-strong)' : 'transparent'}`,
-                                            cursor: 'pointer',
-                                            transition: 'transform 0.1s',
-                                            transform: isSelected ? 'scale(1.1)' : 'scale(1)'
-                                        }}
-                                    />);
-                                })}
-
-                                <div style={{
-                                    position: 'relative',
-                                    width: '24px',
-                                    height: '24px',
-                                    borderRadius: '50%',
-                                    background: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? habitForm.color : 'color-mix(in srgb, var(--ink) 10%, transparent)',
-                                    border: `2px solid ${(habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'var(--text-strong)' : 'transparent'}`,
-                                    cursor: 'pointer',
-                                    transition: 'all 0.1s',
-                                    transform: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'scale(1.1)' : 'scale(1)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: (habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) ? 'var(--text-strong)' : 'var(--text-secondary)'
-                                }}>
-                                    {!(habitForm.color && !COLORS.some(c => c.toLowerCase() === habitForm.color.toLowerCase())) &&
-                                        <Palette size={12}/>}
-                                    <input name="auto_field_32"
-                                           type="color"
-                                           value={habitForm.color ? habitForm.color.toLowerCase() : 'var(--text-strong)'}
-                                           onChange={(e) => setHabitForm({
-                                               ...habitForm, color: e.target.value
-                                           })}
-                                           style={{
-                                               position: 'absolute',
-                                               top: '-10px',
-                                               left: '-10px',
-                                               width: '44px',
-                                               height: '44px',
-                                               cursor: 'pointer',
-                                               opacity: 0
-                                           }}
-                                           title="Custom colour"
-                                           aria-label="Custom colour"
-                                    />
-                                </div>
-                            </div>
+                            <ColorSwatchPicker value={habitForm.color || ''} autoLabel="Auto (inherit from links)"
+                                               onChange={color => setHabitForm({...habitForm, color})}/>
                         </div>
                     </div>
 
@@ -2968,9 +2767,9 @@ export default function HabitsPane({
                                 </div>
                                 <div className="markdown-preview" style={{background: 'var(--surface-light)', padding: '12px', borderRadius: '8px', fontSize: '14px', lineHeight: 1.5}}>
                                     <HabitDesc text={String(habit.desc || habit.notes)}
-                                               checked={activeRoutine?.descChecks?.[getTodayDateStr()]?.[habit.id] || []}
+                                               checked={activeRoutine?.descChecks?.[todayYmd()]?.[habit.id] || []}
                                                onToggle={(label, i) => {
-                                                   const day = getTodayDateStr();
+                                                   const day = todayYmd();
                                                    const all = activeRoutine?.descChecks || {};
                                                    const cur: Array<string | number> = all[day]?.[habit.id] || [];
                                                    const on = cur.includes(label) || cur.includes(i);
@@ -3106,12 +2905,5 @@ export default function HabitsPane({
         )}
 
         {/* Confirm Modal */}
-        {confirmConfig && (<ConfirmModal
-            title={confirmConfig.title}
-            message={confirmConfig.message}
-            isDanger={confirmConfig.isDanger}
-            onConfirm={confirmConfig.onConfirm}
-            onCancel={confirmConfig.onCancel}
-        />)}
     </aside>);
 }

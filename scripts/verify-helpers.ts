@@ -1,0 +1,91 @@
+// Shared helpers from the 2026-12-07 "one rule, one place" pass. Pure checks, no data file. Run: pnpm test:helpers
+import assert from 'node:assert/strict';
+import { ok, passedCount } from './_harness.ts';
+import { addDays, datesBetween, formatDay, parseYmd, sundayOf, todayYmd, weekdayOf, ymdLocal } from '../src/utils/localDate.ts';
+import { formatMinutesToTime, normalizeDayMapping, normalizeDayName, parseTimeStringToMinutes } from '../src/utils/time.ts';
+
+// ---------- dates ----------
+assert.equal(ymdLocal(new Date(2026, 0, 5, 23, 59)), '2026-01-05', 'local date, not UTC');
+assert.equal(todayYmd(), ymdLocal(new Date()));
+assert.equal(parseYmd('2026-12-07').getHours(), 0, 'local midnight (new Date("YYYY-MM-DD") is UTC midnight)');
+assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+assert.equal(weekdayOf('2026-12-06'), 0, '6 Dec 2026 is a Sunday');
+assert.equal(sundayOf('2026-12-12'), '2026-12-06');
+assert.equal(sundayOf('2026-12-06'), '2026-12-06');
+ok('ymdLocal / parseYmd / addDays / sundayOf are local and roll months and years');
+
+assert.deepEqual(datesBetween('2026-12-30', '2027-01-02'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+assert.deepEqual(datesBetween('2026-12-08', '2026-12-07'), [], 'start after end: none');
+assert.equal(datesBetween('2025-01-01', '2026-12-31').length, 365, 'capped');
+ok('datesBetween: inclusive, empty when reversed, capped at 365 (was a UTC-parsed loop, 4 copies)');
+
+assert.equal(formatDay('2026-12-07', '2026-12-07'), 'Today');
+assert.equal(formatDay('2026-12-06', '2026-12-07'), 'Yesterday', 'compared as dates: late at night it used to say "Sun, Dec 6"');
+assert.equal(formatDay('2026-12-08', '2026-12-07'), 'Tomorrow');
+assert.match(formatDay('2026-12-01', '2026-12-07'), /1/);
+ok('formatDay names today / yesterday / tomorrow by date, not by hours elapsed');
+
+// ---------- times and weekdays ----------
+assert.equal(parseTimeStringToMinutes('2:30 PM'), 870);
+assert.equal(parseTimeStringToMinutes('14:30'), 870);
+assert.equal(parseTimeStringToMinutes('12am'), 0);
+assert.equal(parseTimeStringToMinutes('12:15 pm'), 735);
+assert.equal(parseTimeStringToMinutes('840'), 840);
+assert.equal(parseTimeStringToMinutes(5000), 1439, 'clamped');
+assert.equal(formatMinutesToTime(870), '2:30 PM');
+assert.equal(formatMinutesToTime(0), '12:00 AM');
+ok('time parse/format: 12h, 24h, bare minutes, clamped');
+
+assert.equal(normalizeDayName('mon'), 'Monday');
+assert.equal(normalizeDayName('THURSDAY'), 'Thursday');
+assert.equal(normalizeDayName(0), 'Sunday');
+assert.equal(normalizeDayName('6'), 'Saturday');
+assert.equal(normalizeDayName('t'), null, 'ambiguous; the app copy used to read it as Tuesday');
+assert.deepEqual(normalizeDayMapping({ 1: 'a', Monday: 'b', tue: 'c' }), { Monday: 'b', Tuesday: 'c' }, 'a name key wins over a numeric one');
+ok('one weekday parser for app and MCP');
+
+// ---------- habits ----------
+{
+    const { habitsOf } = await import('../src/utils/dailyGist.ts');
+    const a = { id: 'a', name: 'A' }, b = { id: 'b', name: 'B', type: 'weekly' };
+    assert.deepEqual(habitsOf({ habits: [a, b] } as any), [a, b], 'flat list as is');
+    assert.deepEqual(habitsOf({ habits: { daily: [a], weekly: [b] } } as any), [a, b], 'old daily/weekly split flattened');
+    assert.deepEqual(habitsOf(null), []);
+    assert.deepEqual(habitsOf({} as any), []);
+    ok('habitsOf: one reader for both habit shapes (app hook had 9 inline copies, MCP 1)');
+}
+
+// ---------- journal folder + note path (plugin and MCP each had a rule) ----------
+{
+    const { cleanVaultFolder, journalNotePath, journalTitle } = await import('../src/utils/journal.ts');
+    assert.equal(cleanVaultFolder(' /Notes//Journal/ ', 'd'), 'Notes/Journal');
+    assert.equal(cleanVaultFolder('a\\b', 'd'), 'a/b');
+    for (const bad of ['', '/', '../x', 'a/./b', 5, null]) assert.equal(cleanVaultFolder(bad, 'd'), 'd', `refused: ${String(bad)}`);
+    assert.equal(journalNotePath('whatchadoin_journal', journalTitle('2026-12-07')), 'whatchadoin_journal/Journal — December 2026.md');
+    assert.equal(journalNotePath('../evil', 'a/b: c'), 'whatchadoin_journal/a b c.md', 'unsafe folder and name characters cleaned');
+    ok('journal note path: one folder rule and one file name for plugin and MCP');
+}
+
+// ---------- Public Mode (~45 inline checks disagreed on case and on tagged milestones) ----------
+{
+    const { isPublicItem, visibleIn, hasPublicTag, isMilestoneBlockPublic } = await import('../src/utils/publicItems.ts');
+    assert.equal(isPublicItem({ isPublic: true, name: 'x' }), true);
+    assert.equal(isPublicItem({ name: 'Run [public]' }), true);
+    assert.equal(isPublicItem({ name: 'Run [Public]' }), true, 'any case');
+    assert.equal(isPublicItem({ isPublic: false, name: 'Run [public]' }), true, 'the tag counts even with the switch off (BundleModal used to disagree)');
+    assert.equal(isPublicItem({ name: 'Run' }), false);
+    assert.equal(isPublicItem(undefined), false);
+    assert.equal(hasPublicTag(42), false);
+    const items = [{ name: 'a' }, { name: 'b [public]' }];
+    assert.deepEqual(items.filter(visibleIn(false)), items, 'Public Mode off: everything');
+    assert.deepEqual(items.filter(visibleIn(true)), [items[1]], 'Public Mode on: public only');
+    const goals = [{ name: 'Read Quran', isPublic: true }, { name: 'Secret' }];
+    assert.equal(isMilestoneBlockPublic('**@Read-Quran** - **Khatm**', goals), true, 'tagged to a public goal');
+    assert.equal(isMilestoneBlockPublic('**@Secret** - **x**', goals), false);
+    assert.equal(isMilestoneBlockPublic('**Launch** [PUBLIC]', []), true);
+    assert.equal(isMilestoneBlockPublic('**Launch**', goals), false);
+    ok('one Public Mode rule for items, lists and milestones (the calendar now agrees with the Milestones tab)');
+}
+
+console.log(`\nverify-helpers: ${passedCount()} checks passed`);

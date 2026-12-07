@@ -4,10 +4,3 @@ export type MobileTab = 'tasks' | 'goals' | 'myday' | 'calendar' | 'memo' | 'coi
 export type CalendarSubTab = 'mark_goals' | 'timelog' | 'milestones' | 'journal' | 'target_dates' | 'timelogs';
 export type AIDockState = 'hidden' | 'docked' | 'fullscreen';
 
-export interface ConfirmConfig {
-    title: string;
-    message: string;
-    isDanger?: boolean;
-    onConfirm: () => void;
-}
-

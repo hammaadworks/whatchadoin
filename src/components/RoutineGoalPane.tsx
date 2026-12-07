@@ -1,9 +1,11 @@
+import {confirmThen} from './askConfirm';
+import {randomPresetColor} from '../utils/colors';
+import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import {getContainerWidth} from '../hooks/useContainerWidth';
 import React, {useEffect, useState} from 'react';
 import {Activity, Plus, Rocket, Target} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
-import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
@@ -11,7 +13,6 @@ import {moveItemRelativeTo} from '../hooks/useDragReorder';
 import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
 import type {Habit, RoutineGoal, Template, TemplateBlock} from '../types/routine';
 import type {LifeGoal} from '../types/goals';
-import type {ConfirmConfig} from '../types/ui';
 import GoalInfoModal from './GoalInfoModal';
 
 interface RoutineGoalPaneProps {
@@ -33,7 +34,6 @@ interface RoutineGoalPaneProps {
     milestones?: Record<string, string>;
 }
 
-const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5'];
 
 export default function RoutineGoalPane({
                                             isPublicView,
@@ -61,14 +61,13 @@ export default function RoutineGoalPane({
         category?: GoalCategory;
         noteLink?: string
     }>({name: '', color: '', desc: '', cost: '', isPublic: false, category: 'routine', noteLink: ''});
-    const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerRoutineGoalId, setDrawerRoutineGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
 
     const openAddRoutineGoal = () => {
         setEditingRoutineGoalId(null);
-        const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#1982C4';
+        const randomColor = randomPresetColor();
         setRoutineGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'routine', noteLink: ''});
         setShowRoutineGoalModal(true);
     };
@@ -82,7 +81,7 @@ export default function RoutineGoalPane({
     const openEditRoutineGoal = (goal: RoutineGoal) => {
         setEditingRoutineGoalId(goal.id);
         setColorError('');
-        const goalColor = goal.color || PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#1982C4';
+        const goalColor = goal.color || randomPresetColor();
         const goalName = goal.name || '';
         setRoutineGoalForm({
             name: goalName,
@@ -160,7 +159,7 @@ export default function RoutineGoalPane({
     };
 
     const deleteRoutineGoal = (id: string, name: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Routine Goal',
             message: `Are you sure you want to delete the routine goal: "${name}"? Routine goals and calendar blocks linked to it will be unlinked (turned white).`,
             isDanger: true,
@@ -189,7 +188,6 @@ export default function RoutineGoalPane({
                     }));
                     setTemplates(updatedTemplates);
                 }
-                setConfirmConfig(null);
             }
         });
     };
@@ -199,7 +197,7 @@ export default function RoutineGoalPane({
 
     const getLinkedCount = (goal: RoutineGoal) => {
         const txt = (goal.name || '').toLowerCase().trim();
-        const visibleHabits = (habits || []).filter(g => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
+        const visibleHabits = (habits || []).filter(visibleIn(isPublicView));
         const linkedGoals = visibleHabits.filter(g => {
             const rIds = Array.isArray(g.routineGoalIds) ? g.routineGoalIds : (g.routineGoalId ? [g.routineGoalId] : []);
             return rIds.includes(goal.id) || (txt && (g.name || '').toLowerCase().trim() === txt) || (txt && (g.desc as string | undefined) && (g.desc as string).toLowerCase().trim() === txt);
@@ -207,7 +205,7 @@ export default function RoutineGoalPane({
         return linkedGoals.length;
     };
 
-    const displayedGoals = routineGoals.filter((g: RoutineGoal) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
+    const displayedGoals = routineGoals.filter((g: RoutineGoal) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || isPublicItem(g)));
     if (sortByName) {
         displayedGoals.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }
@@ -310,14 +308,13 @@ export default function RoutineGoalPane({
                                         <div style={{flex: 1, height: '1px', background: 'var(--panel-border)'}}/>
                                         <button
                                             onClick={() => {
-                                                setConfirmConfig({
+                                                confirmThen({
                                                     title: 'Delete All Completed',
                                                     message: 'Clear all finished routine goals? You can undo right after.',
                                                     isDanger: true,
                                                     onConfirm: () => {
                                                         const before = routineGoals;
                                                         setRoutineGoals(before.filter((g) => !g.completed));
-                                                        setConfirmConfig(null);
                                                         toast('Cleared finished routine goals.', () => setRoutineGoals(before));
                                                     }
                                                 });
@@ -367,7 +364,7 @@ export default function RoutineGoalPane({
                 }}>
                     <Activity size={14} color="var(--accent)"/>
                     {(() => {
-                        const visibleRoutineGoals = (routineGoals || []).filter((g: RoutineGoal) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
+                        const visibleRoutineGoals = (routineGoals || []).filter(visibleIn(isPublicView));
                         return <>Routine Goals
                             : {visibleRoutineGoals.filter((g: RoutineGoal) => g.completed).length} / {visibleRoutineGoals.length}</>;
                     })()}
@@ -410,14 +407,6 @@ export default function RoutineGoalPane({
             </BaseModal>
 
             {/* Confirm Modal */}
-            {confirmConfig && (<ConfirmModal
-                    title={confirmConfig.title}
-                    message={confirmConfig.message}
-                    isDanger={confirmConfig.isDanger}
-                    onConfirm={confirmConfig.onConfirm}
-                    onCancel={() => setConfirmConfig(null)}
-                    image={undefined}
-                />)}
 
             {drawerRoutineGoalId && (<BaseModal
                     isOpen={!!drawerRoutineGoalId}
@@ -426,7 +415,7 @@ export default function RoutineGoalPane({
                 >
                     <div style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
                         {(() => {
-                            const linkedHabits = (habits || []).filter(g => ((g.routineGoalIds as string[] | undefined)?.includes(drawerRoutineGoalId) || g.routineGoalId === drawerRoutineGoalId) && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
+                            const linkedHabits = (habits || []).filter(g => ((g.routineGoalIds as string[] | undefined)?.includes(drawerRoutineGoalId) || g.routineGoalId === drawerRoutineGoalId) && (!isPublicView || isPublicItem(g)));
                             if (linkedHabits.length === 0) {
                                 return <div style={{color: 'var(--text-secondary)'}}>No habits linked to this
                                     goal.</div>;
@@ -448,7 +437,7 @@ export default function RoutineGoalPane({
             {(() => {
                 const goal = infoGoalId ? routineGoals.find(g => g.id === infoGoalId) : null;
                 const hex = goal?.color || '#1982C4';
-                const linkedHabits = infoGoalId ? (habits || []).filter(h => ((h.routineGoalIds as string[] | undefined)?.includes(infoGoalId) || h.routineGoalId === infoGoalId) && (!isPublicView || h.isPublic || (h.name || '').includes('[public]'))) : [];
+                const linkedHabits = infoGoalId ? (habits || []).filter(h => ((h.routineGoalIds as string[] | undefined)?.includes(infoGoalId) || h.routineGoalId === infoGoalId) && (!isPublicView || isPublicItem(h))) : [];
 
                 return (
                     <GoalInfoModal

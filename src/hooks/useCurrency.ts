@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {storageManager} from '../services/storageManager';
 
@@ -115,7 +116,7 @@ export function useCurrency() {
     const setCurrency = (newCurrency: string) => {
         storageManager.updateSettings({ currency: newCurrency });
         setCurrencyState(newCurrency);
-        window.dispatchEvent(new CustomEvent('whatchadoin_currency_updated', {detail: newCurrency}));
+        dispatchAppEvent('whatchadoin_currency_updated', newCurrency);
     };
 
     const formatCurrency = useCallback((amount: number, options?: {

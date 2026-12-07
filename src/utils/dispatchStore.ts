@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from './events';
 import type {
     ContentDispatchStorage,
     CreatorPersona,
@@ -9,47 +10,11 @@ import type {
 } from '../types/dispatch';
 
 import { storageManager } from '../services/storageManager';
+import { addDays, todayYmd } from './localDate';
 
 export const CONTENT_DISPATCH_STORAGE_KEY = 'whatchadoin_content_dispatch';
 
-export function getTodayDateStr(): string {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-export function formatDisplayDate(dateStr: string): string {
-    const today = getTodayDateStr();
-    if (dateStr === today) return 'Today';
-
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const targetDate = new Date(y, m - 1, d);
-    const todayDate = new Date();
-    const diffDays = Math.round((targetDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === -1) return 'Yesterday';
-    if (diffDays === 1) return 'Tomorrow';
-
-    return targetDate.toLocaleDateString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric'
-    });
-}
-
-export function addDays(dateStr: string, days: number): string {
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() + days);
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-export function getMinAllowedDateStr(referenceDateStr = getTodayDateStr()): string {
+export function getMinAllowedDateStr(referenceDateStr = todayYmd()): string {
     return addDays(referenceDateStr, -14);
 }
 
@@ -139,7 +104,7 @@ export const DEFAULT_PERSONAS: CreatorPersona[] = [
     }
 ];
 
-export function pruneOldDays(data: ContentDispatchStorage, referenceDateStr = getTodayDateStr()): ContentDispatchStorage {
+export function pruneOldDays(data: ContentDispatchStorage, referenceDateStr = todayYmd()): ContentDispatchStorage {
     // Strictly rolling 14-day window: keep today + past 14 days and any future days
     const cutoffDateStr = addDays(referenceDateStr, -14);
     const updatedDays: Record<string, CompactDayRecord> = {};
@@ -187,7 +152,7 @@ export function saveDispatchData(data: ContentDispatchStorage): void {
         const pruned = pruneOldDays(data);
         storageManager.updateContentDispatch(pruned);
         if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('whatchadoin_dispatch_updated'));
+            dispatchAppEvent('whatchadoin_dispatch_updated');
         }
     } catch (e) {
         console.error('Failed to save content dispatch data:', e);

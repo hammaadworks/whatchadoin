@@ -1,9 +1,11 @@
+import {confirmThen} from './askConfirm';
+import {randomPresetColor} from '../utils/colors';
+import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import * as React from 'react';
 import {useEffect, useState} from 'react';
 import {ArrowRight, Plus, TrendingUp, Wallet} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
-import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
@@ -11,7 +13,6 @@ import {moveItemRelativeTo} from '../hooks/useDragReorder';
 import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
 import GoalInfoModal from './GoalInfoModal';
 
-const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5'];
 
 export interface MoneyGoal {
     id: string;
@@ -43,14 +44,6 @@ interface MoneyPaneProps {
     milestones?: Record<string, string>;
 }
 
-interface ConfirmConfig {
-    title: string;
-    message: string;
-    isDanger?: boolean;
-    onConfirm: () => void;
-    onCancel: () => void;
-}
-
 export default function MoneyPane({
                                       isPublicView,
                                       moneyGoals,
@@ -76,7 +69,6 @@ export default function MoneyPane({
         category?: GoalCategory;
         noteLink?: string
     }>({name: '', color: '', cost: '', desc: '', category: 'money', noteLink: ''});
-    const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerMoneyGoalId, setDrawerMoneyGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
@@ -96,7 +88,7 @@ export default function MoneyPane({
     const openAddMoneyGoal = () => {
         setEditingMoneyGoalId(null);
         setEditingGoalType('money');
-        const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
+        const randomColor = randomPresetColor();
         setMoneyGoalForm({name: '', isPublic: true, color: randomColor, cost: '', desc: '', category: 'money', noteLink: ''});
         setShowMoneyGoalModal(true);
     };
@@ -106,7 +98,7 @@ export default function MoneyPane({
         const cat = (goal.type as GoalCategory) || 'money';
         setEditingGoalType(cat);
         setColorError('');
-        const goalColor = goal.color || PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
+        const goalColor = goal.color || randomPresetColor();
         const goalName = goal.name || '';
         setMoneyGoalForm({
             name: goalName,
@@ -184,7 +176,7 @@ export default function MoneyPane({
     };
 
     const deleteMoneyGoal = (id: string, name: string, type?: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Goal',
             message: `Are you sure you want to delete the goal: "${name}"?`,
             isDanger: true,
@@ -196,9 +188,7 @@ export default function MoneyPane({
                 } else {
                     setMoneyGoals(moneyGoals.filter(g => g.id !== id));
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -206,7 +196,7 @@ export default function MoneyPane({
     const [sortByName, setSortByName] = useState(false);
 
     let baseGoals = isWalletView && allWalletGoals ? allWalletGoals : moneyGoals;
-    let displayedGoals = baseGoals.filter(g => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || (g as any).isPublic || (g.name || '').includes('[public]')));
+    let displayedGoals = baseGoals.filter(g => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || isPublicItem(g)));
 
     if (sortByName) {
         displayedGoals.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -296,7 +286,7 @@ export default function MoneyPane({
                                     const rIds = Array.isArray(h.routineGoalIds) ? h.routineGoalIds : (h.routineGoalId ? [h.routineGoalId] : []);
                                     const lIds = Array.isArray(h.lifeGoalIds) ? h.lifeGoalIds : (h.lifeGoalId ? [h.lifeGoalId] : []);
                                     const isLinked = mIds.includes(goal.id) || (goal.type === 'routine' && rIds.includes(goal.id)) || (goal.type === 'life' && lIds.includes(goal.id));
-                                    return isLinked && (!isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+                                    return isLinked && (!isPublicView || isPublicItem(h));
                                 }).length;
                             }
                             return count;
@@ -342,17 +332,15 @@ export default function MoneyPane({
                                 <div style={{flex: 1, height: '1px', background: 'var(--panel-border)'}}></div>
                                 <button
                                     onClick={() => {
-                                        setConfirmConfig({
+                                        confirmThen({
                                             title: 'Delete All Completed',
                                             message: 'Clear all finished money goals? You can undo right after.',
                                             isDanger: true,
                                             onConfirm: () => {
                                                 const before = moneyGoals;
                                                 setMoneyGoals(before.filter((g: any) => !g.completed));
-                                                setConfirmConfig(null);
                                                 toast('Cleared finished money goals.', () => setMoneyGoals(before));
                                             },
-                                            onCancel: () => setConfirmConfig(null)
                                         });
                                     }}
                                     className="icon-btn"
@@ -400,14 +388,14 @@ export default function MoneyPane({
                     display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)'
                 }}>
                     {isWalletView ? (() => {
-                        const visibleBaseGoals = baseGoals.filter(g => !isPublicView || (g as any).isPublic || (g.name || '').includes('[public]'));
+                        const visibleBaseGoals = baseGoals.filter(visibleIn(isPublicView));
                         return (<>
                             <Wallet size={14} color="var(--accent)"/>
                             Wallet Goals
                             : {visibleBaseGoals.filter(g => g.completed).length} / {visibleBaseGoals.length}
                         </>);
                     })() : (() => {
-                        const visibleMoneyGoals = moneyGoals.filter(g => !isPublicView || (g as any).isPublic || (g.name || '').includes('[public]'));
+                        const visibleMoneyGoals = moneyGoals.filter(visibleIn(isPublicView));
                         return (<>
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
                                  fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round"
@@ -443,13 +431,6 @@ export default function MoneyPane({
                     </button>)}
             </div>
 
-            {confirmConfig && (<ConfirmModal
-                title={confirmConfig.title}
-                message={confirmConfig.message}
-                isDanger={confirmConfig.isDanger}
-                onConfirm={confirmConfig.onConfirm}
-                onCancel={confirmConfig.onCancel}
-            />)}
 
             {showMoneyGoalModal && (<BaseModal title={editingMoneyGoalId ? "Edit Goal" : "New Money Goal"}
                                                onClose={() => setShowMoneyGoalModal(false)}
@@ -480,7 +461,7 @@ export default function MoneyPane({
                     const rIds = Array.isArray(h.routineGoalIds) ? h.routineGoalIds : (h.routineGoalId ? [h.routineGoalId] : []);
                     const lIds = Array.isArray(h.lifeGoalIds) ? h.lifeGoalIds : (h.lifeGoalId ? [h.lifeGoalId] : []);
                     const isLinked = mIds.includes(drawerMoneyGoalId) || (goal.type === 'routine' && rIds.includes(drawerMoneyGoalId)) || (goal.type === 'life' && lIds.includes(drawerMoneyGoalId));
-                    return isLinked && (!isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+                    return isLinked && (!isPublicView || isPublicItem(h));
                 });
                 return (<BaseModal isOpen={true} onClose={() => setDrawerMoneyGoalId(null)} title="Linked Items">
                     <div style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
@@ -516,7 +497,7 @@ export default function MoneyPane({
                         const rIds = Array.isArray(h.routineGoalIds) ? h.routineGoalIds : (h.routineGoalId ? [h.routineGoalId] : []);
                         const lIds = Array.isArray(h.lifeGoalIds) ? h.lifeGoalIds : (h.lifeGoalId ? [h.lifeGoalId] : []);
                         const isLinked = mIds.includes(infoGoalId) || (goal?.type === 'routine' && rIds.includes(infoGoalId)) || (goal?.type === 'life' && lIds.includes(infoGoalId));
-                        return isLinked && (!isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+                        return isLinked && (!isPublicView || isPublicItem(h));
                     })
                     : [];
 

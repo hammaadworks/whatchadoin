@@ -48,3 +48,8 @@ export function colorName(hex: string | undefined): string {
     }
     return best;
 }
+
+/** The swatches every colour picker offers (habits, goals, counters). */
+export const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5', '#E07A5F'] as const;
+
+export const randomPresetColor = (): string => PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)]!;

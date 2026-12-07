@@ -1,10 +1,12 @@
+import {confirmThen} from './askConfirm';
+import {randomPresetColor} from '../utils/colors';
+import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import {getContainerWidth} from '../hooks/useContainerWidth';
 import * as React from 'react';
 import {useEffect, useState} from 'react';
 import {Activity, Plus, Star} from 'lucide-react';
 import SearchSortBar from './SearchSortBar';
-import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
 import GoalCard from './GoalCard';
 import GoalForm from './GoalForm';
@@ -12,7 +14,6 @@ import {moveItemRelativeTo} from '../hooks/useDragReorder';
 import {type GoalCategory, moveOrSaveGoal} from '../utils/goalTransfer';
 import GoalInfoModal from './GoalInfoModal';
 
-const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5'];
 
 interface Goal {
     id: string;
@@ -44,14 +45,6 @@ interface LifePaneProps {
     milestones?: Record<string, string>;
 }
 
-interface ConfirmConfig {
-    title: string;
-    message: string;
-    isDanger?: boolean;
-    onConfirm: () => void;
-    onCancel: () => void;
-}
-
 export default function LifePane({
                                      isPublicView,
                                      lifeGoals,
@@ -77,7 +70,6 @@ export default function LifePane({
         category?: GoalCategory;
         noteLink?: string
     }>({name: '', color: '', desc: '', cost: '', category: 'life', noteLink: ''});
-    const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const [colorError, setColorError] = useState('');
     const [drawerLifeGoalId, setDrawerLifeGoalId] = useState<string | null>(null);
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
@@ -92,7 +84,7 @@ export default function LifePane({
 
     const openAddLifeGoal = () => {
         setEditingLifeGoalId(null);
-        const randomColor = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
+        const randomColor = randomPresetColor();
         setLifeGoalForm({name: '', isPublic: true, color: randomColor, desc: '', cost: '', category: 'life', noteLink: ''});
         setShowLifeGoalModal(true);
     };
@@ -100,7 +92,7 @@ export default function LifePane({
     const openEditLifeGoal = (goal: Goal) => {
         setEditingLifeGoalId(goal.id);
         setColorError('');
-        const goalColor = goal.color || PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)] || '#FF595E';
+        const goalColor = goal.color || randomPresetColor();
         const goalName = goal.name || '';
         setLifeGoalForm({
             name: goalName,
@@ -162,7 +154,7 @@ export default function LifePane({
     };
 
     const deleteLifeGoal = (id: string, name: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Life Goal',
             message: `Are you sure you want to delete the life goal: "${name}"? Routine and habits linked to it will be unlinked.`,
             isDanger: true,
@@ -181,9 +173,7 @@ export default function LifePane({
                     }));
                 }
 
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -193,18 +183,18 @@ export default function LifePane({
     const getLinkedCount = (goal: Goal) => {
         let count = 0;
         if (routineGoals) {
-            count += routineGoals.filter(g => g.lifeGoalId === goal.id && (!isPublicView || g.isPublic || (g.name || '').includes('[public]'))).length;
+            count += routineGoals.filter(g => g.lifeGoalId === goal.id && (!isPublicView || isPublicItem(g))).length;
         }
         if (habits) {
             count += habits.filter(g => {
                 const lIds = Array.isArray(g.lifeGoalIds) ? g.lifeGoalIds : (g.lifeGoalId ? [g.lifeGoalId] : []);
-                return lIds.includes(goal.id) && (!isPublicView || g.isPublic || (g.name || '').includes('[public]'));
+                return lIds.includes(goal.id) && (!isPublicView || isPublicItem(g));
             }).length;
         }
         return count;
     };
 
-    let displayedGoals = lifeGoals.filter((g: any) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
+    let displayedGoals = lifeGoals.filter((g: any) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()) && (!isPublicView || isPublicItem(g)));
     if (sortByName) {
         displayedGoals.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }
@@ -310,17 +300,15 @@ export default function LifePane({
                                 <div style={{flex: 1, height: '1px', background: 'var(--panel-border)'}}></div>
                                 <button
                                     onClick={() => {
-                                        setConfirmConfig({
+                                        confirmThen({
                                             title: 'Delete All Completed',
                                             message: 'Clear all finished life goals? You can undo right after.',
                                             isDanger: true,
                                             onConfirm: () => {
                                                 const before = lifeGoals;
                                                 setLifeGoals(before.filter((g: any) => !g.completed));
-                                                setConfirmConfig(null);
                                                 toast('Cleared finished life goals.', () => setLifeGoals(before));
                                             },
-                                            onCancel: () => setConfirmConfig(null)
                                         });
                                     }}
                                     className="icon-btn"
@@ -366,7 +354,7 @@ export default function LifePane({
                 }}>
                     <Activity size={14} color="var(--accent)"/>
                     {(() => {
-                        const visibleLifeGoals = (lifeGoals || []).filter((g: any) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
+                        const visibleLifeGoals = (lifeGoals || []).filter(visibleIn(isPublicView));
                         return <>Life Goals
                             : {visibleLifeGoals.filter((g: any) => g.completed).length} / {visibleLifeGoals.length}</>;
                     })()}
@@ -400,14 +388,6 @@ export default function LifePane({
                 />
             </BaseModal>
 
-            {confirmConfig && (<ConfirmModal
-                title={confirmConfig.title}
-                message={confirmConfig.message}
-                isDanger={confirmConfig.isDanger}
-                onConfirm={confirmConfig.onConfirm}
-                onCancel={confirmConfig.onCancel}
-                image={undefined}
-            />)}
 
             {drawerLifeGoalId && (<BaseModal
                 isOpen={!!drawerLifeGoalId}
@@ -418,10 +398,10 @@ export default function LifePane({
             >
                 <div style={{display: 'flex', flexDirection: 'column', gap: '12px'}}>
                     {(() => {
-                        const linkedRoutines = (routineGoals || []).filter(g => g.lifeGoalId === drawerLifeGoalId && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')));
+                        const linkedRoutines = (routineGoals || []).filter(g => g.lifeGoalId === drawerLifeGoalId && (!isPublicView || isPublicItem(g)));
                         const linkedHabits = (habits || []).filter(g => {
                             const lIds = Array.isArray(g.lifeGoalIds) ? g.lifeGoalIds : (g.lifeGoalId ? [g.lifeGoalId] : []);
-                            return lIds.includes(drawerLifeGoalId) && (!isPublicView || g.isPublic || (g.name || '').includes('[public]'));
+                            return lIds.includes(drawerLifeGoalId) && (!isPublicView || isPublicItem(g));
                         });
                         if (linkedRoutines.length === 0 && linkedHabits.length === 0) {
                             return <div style={{color: 'var(--text-secondary)'}}>No items linked to this
@@ -467,12 +447,12 @@ export default function LifePane({
                 const goal = infoGoalId ? lifeGoals.find(g => g.id === infoGoalId) : null;
                 const hex = goal?.color || 'var(--accent)';
                 const linkedRoutines = infoGoalId
-                    ? (routineGoals || []).filter(g => g.lifeGoalId === infoGoalId && (!isPublicView || g.isPublic || (g.name || '').includes('[public]')))
+                    ? (routineGoals || []).filter(g => g.lifeGoalId === infoGoalId && (!isPublicView || isPublicItem(g)))
                     : [];
                 const linkedHabits = infoGoalId
                     ? (habits || []).filter(h => {
                         const lIds = Array.isArray(h.lifeGoalIds) ? h.lifeGoalIds : (h.lifeGoalId ? [h.lifeGoalId] : []);
-                        return lIds.includes(infoGoalId) && (!isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+                        return lIds.includes(infoGoalId) && (!isPublicView || isPublicItem(h));
                     })
                     : [];
 

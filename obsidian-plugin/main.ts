@@ -1,6 +1,7 @@
 import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
 import { MEMO_KEY, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
-import { appendEntry, newJournalNote } from '../src/utils/journal';
+import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, newJournalNote } from '../src/utils/journal';
+import { stateJsonProblem } from '../src/utils/stateShape';
 
 /** The whole app (one HTML file), embedded at build time so a release is just main.js + manifest.json + styles.css. */
 declare const __WCD_APP_HTML__: string;
@@ -29,17 +30,18 @@ interface WcdSettings {
     editMemosIn: 'whatchadoin' | 'obsidian';
 }
 const DEFAULT_SETTINGS: WcdSettings = {
-    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: 'whatchadoin_journal', insightsTarget: '', editMemosIn: 'whatchadoin',
+    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: DEFAULT_JOURNAL_FOLDER, insightsTarget: '', editMemosIn: 'whatchadoin',
 };
 
 /** A memo as the app lists it: metadata only, from Obsidian's cache (no file reads). */
 interface MemoMeta { path: string; name: string; scopes: string[]; ctime: number; mtime: number }
 
 /** A vault-relative folder without escaping the vault ('' = vault root). */
-const cleanFolder = (input: string, fallback: string): string => {
-    const p = normalizePath((input || '').trim() || fallback).replace(/^\/+|\/+$/g, '');
-    return p === '/' || p.split('/').some((s) => s === '..' || s === '.') ? fallback : p;
-};
+const cleanFolder = (input: string, fallback: string): string => cleanVaultFolder(normalizePath((input || '').trim() || fallback), fallback);
+
+/** Folder part of a vault path ('' at the vault root) and the file name part. */
+const parentDir = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
+const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 
 /** Runs inside the iframe: exposes the host the app expects and relays calls to the plugin via postMessage. */
 const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[],mcbs=[],ocbs=[],heldOpen=null;
@@ -65,17 +67,6 @@ graph:function(path){return call('memoGraph',path);},pick:function(scopes){retur
 names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalPath:function(t){return call('journalPath',t);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
 onChange:function(cb){return sub(mcbs,cb);},onOpen:function(cb){var u=sub(ocbs,cb);if(heldOpen){var h=heldOpen;heldOpen=null;cb(h);}return u;}}};
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
-
-/** A write must be a whole planner state; anything else (empty, truncated, other JSON) is refused so the file is never blanked. */
-function isStateJson(json: unknown): boolean {
-    if (typeof json !== 'string') return false;
-    try {
-        const p = JSON.parse(json);
-        return !!p && typeof p === 'object' && typeof p.revision === 'number' && Array.isArray(p.routines);
-    } catch {
-        return false;
-    }
-}
 
 /** A vault-relative path to a .json file, without escaping the vault. Returns the normalized path or null. */
 export function cleanStatePath(input: string): string | null {
@@ -362,7 +353,7 @@ export default class WhatchadoinPlugin extends Plugin {
     /** The month note's path in the journal folder (it may not exist yet). */
     journalPath(title: unknown): string {
         if (typeof title !== 'string' || !title.trim()) throw new Error('Journal title missing.');
-        return normalizePath(`${cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder)}/${safeNoteName(title)}.md`);
+        return normalizePath(journalNotePath(cleanFolder(this.settings.journalFolder, DEFAULT_JOURNAL_FOLDER), title));
     }
 
     /** Appends one entry to the month note, creating the folder and note (as a life memo, shared by every routine) when missing. Returns the path. */
@@ -371,7 +362,7 @@ export default class WhatchadoinPlugin extends Plugin {
         if (typeof r.entry !== 'string' || !r.entry.trim()) throw new Error('Journal entry is empty.');
         const entry = r.entry;
         const path = this.journalPath(r.title);
-        const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const dir = parentDir(path);
         if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
         const f = this.app.vault.getAbstractFileByPath(path);
         if (f instanceof TFile) await this.app.vault.process(f, (data) => appendEntry(data, entry));
@@ -391,7 +382,7 @@ export default class WhatchadoinPlugin extends Plugin {
         const raw = await this.readState();
         if (raw === null) throw new Error('There is no data file to back up yet.');
         const base = this.statePath;
-        const dir = normalizePath(`${base.includes('/') ? base.slice(0, base.lastIndexOf('/')) : ''}/backups`);
+        const dir = normalizePath(`${parentDir(base)}/backups`);
         if (!(await this.app.vault.adapter.exists(dir))) await this.app.vault.createFolder(dir);
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const path = normalizePath(`${dir}/routine-${stamp}.json`);
@@ -418,12 +409,12 @@ export default class WhatchadoinPlugin extends Plugin {
                     new Notice(`whatchadoin: ${to} already exists, so it is used as is. Your old file stays at ${from}; delete it once you have checked.`, 12_000);
                 } else {
                     const raw = await a.read(from);
-                    const dir = to.includes('/') ? to.slice(0, to.lastIndexOf('/')) : '';
+                    const dir = parentDir(to);
                     if (dir && !(await a.exists(dir))) await a.mkdir(dir);
                     await a.write(to, raw);
                     if ((await a.read(to)) !== raw) throw new Error('the copy differs from the original; nothing was removed');
                     await a.remove(from);
-                    const oldDir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+                    const oldDir = parentDir(from);
                     // Tidy: drop the old folder only if the move left it completely empty.
                     // Recursive is safe: the folder was just checked empty. Non-recursive rmdir fails on iCloud (EISDIR).
                     if (oldDir) await a.list(oldDir).then((l) => (l.files.length || l.folders.length ? undefined : a.rmdir(oldDir, true))).catch(() => undefined);
@@ -466,7 +457,9 @@ export default class WhatchadoinPlugin extends Plugin {
     }
 
     async writeState(json: string): Promise<void> {
-        if (!isStateJson(json)) throw new Error('Refusing to write: payload is not a whatchadoin state (needs revision and routines).');
+        // A write must be a whole planner state; anything else (empty, truncated, other JSON) is refused so the file is never blanked.
+        const problem = stateJsonProblem(json);
+        if (problem) throw new Error(`Refusing to write: payload is not a whatchadoin state (${problem}).`);
         const expected = this.lastSeen; // the file as the app last read or wrote it
         this.lastSeen = json;
         const existing = this.stateFile();
@@ -488,7 +481,7 @@ export default class WhatchadoinPlugin extends Plugin {
             await this.app.vault.adapter.write(path, json);
             return;
         }
-        const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+        const dir = parentDir(path);
         if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
         await this.app.vault.create(path, json);
     }
@@ -532,13 +525,13 @@ export default class WhatchadoinPlugin extends Plugin {
     async listConflicts(): Promise<string[]> {
         const a = this.app.vault.adapter;
         const base = this.statePath;
-        const dir = base.includes('/') ? base.slice(0, base.lastIndexOf('/')) : '';
+        const dir = parentDir(base);
         if (dir && !(await a.exists(dir))) return [];
         const { files } = await a.list(dir || '/');
         return files
             .map((f) => normalizePath(f))
-            .filter((f) => f !== base && !f.endsWith('.tmp') && CONFLICT_RE.test(f.slice(f.lastIndexOf('/') + 1)))
-            .map((f) => f.slice(f.lastIndexOf('/') + 1));
+            .filter((f) => f !== base && !f.endsWith('.tmp') && CONFLICT_RE.test(baseName(f)))
+            .map(baseName);
     }
 
     onChange(cb: () => void) {

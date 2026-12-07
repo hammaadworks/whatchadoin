@@ -1,3 +1,4 @@
+import {isPublicItem} from './utils/publicItems.ts';
 import type { CSSProperties } from 'react';
 import type {Habit, HabitBundle, QuickTask, Routine, RoutineGoal, Template, TemplateBlock, TemplateSubBlock} from './types/routine';
 import type {LifeGoal, MoneyGoal, WalletGoal} from './types/goals';
@@ -323,7 +324,7 @@ export function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 export function getGoalColor(goal: {
     color?: string;
-    routineGoalId?: string;
+    routineGoalId?: string | null;
     routineGoalIds?: string[];
     lifeGoalId?: string;
     lifeGoalIds?: string[];
@@ -684,7 +685,7 @@ export function getBundleVisibility(
     let privateCount = 0;
     bundle.items.forEach(item => {
         const h = habitMap.get(item.habitId);
-        const isPub = (h && (h.isPublic || (h.name || '').includes('[public]'))) ?? (item.isPublic || (item.name || '').includes('[public]'));
+        const isPub = isPublicItem(h ?? item);
         if (isPub) publicCount++;
         else privateCount++;
     });

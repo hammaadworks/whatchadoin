@@ -1,3 +1,5 @@
+import {dispatchAppEvent} from '../utils/events';
+import {hasPublicTag} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import React, {useEffect, useMemo, useState} from "react";
 import { storageManager } from "../services/storageManager";
@@ -348,7 +350,7 @@ export default function CoinsPane({
         setTargets(next);
         try {
             storageManager.updateCoinsTargets(next);
-            window.dispatchEvent(new Event("whatchadoin_coins_updated"));
+            dispatchAppEvent('whatchadoin_coins_updated');
         } catch {
             // failed
         }
@@ -359,7 +361,7 @@ export default function CoinsPane({
         setSaveState("saving");
         try {
             storageManager.updateCoinsEntries(next);
-            window.dispatchEvent(new Event("whatchadoin_coins_updated"));
+            dispatchAppEvent('whatchadoin_coins_updated');
             setSaveState("saved");
             setTimeout(() => setSaveState("idle"), 1200);
         } catch {
@@ -396,7 +398,7 @@ export default function CoinsPane({
     const startEdit = (en: CoinsEntry) => setSheetKey(monthKey(en.year, en.month));
 
     // Public / Private Visibility
-    const isCoinPublic = (e: CoinsEntry) => (e.notes || "").includes("[public]") || (e.source || "").includes("[public]");
+    const isCoinPublic = (e: CoinsEntry) => hasPublicTag(e.notes) || hasPublicTag(e.source);
     const visibleEntries = useMemo(() => {
         // A malformed row (no year/month) is skipped, never allowed to crash the tab.
         const valid = coinsEntries.filter(isValidEntry);

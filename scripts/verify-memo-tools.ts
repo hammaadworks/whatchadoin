@@ -1,10 +1,9 @@
 // The assistant's memo tools must really save (2026-12-07 audit: they reported success and wrote nothing).
 import assert from 'node:assert/strict';
+import { fakeBrowser } from './_harness.ts';
 
-const mem = new Map<string, string>();
 let disk: string | null = null;
 let vaultNotes: Array<{ path: string; name: string; scopes: string[]; body: string }> | null = null;
-(globalThis as any).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, String(v)); }, removeItem: (k: string) => { mem.delete(k); }, key: () => null, length: 0 };
 const vault = {
     list: async () => vaultNotes!.map(n => ({ path: n.path, name: n.name, scopes: n.scopes, ctime: 0, mtime: 0 })),
     read: async (p: string) => vaultNotes!.find(n => n.path === p)!.body,
@@ -13,12 +12,7 @@ const vault = {
     rename: async (p: string, name: string) => { const n = vaultNotes!.find(x => x.path === p)!; n.name = name; n.path = `m/${name}.md`; return n.path; },
     unlink: async (p: string) => { vaultNotes = vaultNotes!.filter(n => n.path !== p); },
 };
-(globalThis as any).window = {
-    location: { hostname: 'plugin.invalid' }, addEventListener() {}, dispatchEvent: () => true,
-    __WHATCHADOIN_HOST__: { read: async () => disk, write: async (j: string) => { disk = j; }, get memos() { return vaultNotes ? vault : undefined; } }
-};
-(globalThis as any).document = { addEventListener() {}, visibilityState: 'hidden' };
-(globalThis as any).CustomEvent = class { constructor(public type: string) {} };
+fakeBrowser({ host: { read: async () => disk, write: async (j: string) => { disk = j; }, get memos() { return vaultNotes ? vault : undefined; } } });
 
 const { storageManager } = await import('../src/services/storageManager.ts');
 const { createDefaultState } = await import('../src/types/schema.ts');

@@ -3,71 +3,8 @@
  * copy that rolled a counter with no cadence over daily while the app did it weekly). No storage, no browser APIs.
  */
 import type { CounterItem } from '../types/counter';
-import { clearStepsIfReset } from './counterSteps';
-
-export function getTodayDateStr(): string {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-export function formatDisplayDate(dateStr: string): string {
-    const today = getTodayDateStr();
-    if (dateStr === today) return 'Today';
-
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const targetDate = new Date(y, m - 1, d);
-    const todayDate = new Date();
-    const diffDays = Math.round((targetDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === -1) return 'Yesterday';
-    if (diffDays === 1) return 'Tomorrow';
-
-    return targetDate.toLocaleDateString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric'
-    });
-}
-
-export function addDays(dateStr: string, days: number): string {
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() + days);
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-/**
- * Standard week starts on Sunday (day 0 = Sunday).
- * Returns the Sunday date string ('YYYY-MM-DD') for the week containing dateStr.
- */
-export function getSundayDate(dateStr: string): string {
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    const day = date.getDay(); // 0 is Sunday, 1 is Monday ... 6 is Saturday
-    date.setDate(date.getDate() - day);
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-/**
- * Returns 7 date strings (Sunday .. Saturday) for the week containing dateStr.
- */
-export function getWeekDates(dateStr: string): string[] {
-    const sundayStr = getSundayDate(dateStr);
-    const week: string[] = [];
-    for (let i = 0; i < 7; i++) {
-        week.push(addDays(sundayStr, i));
-    }
-    return week;
-}
+import { clearStepsIfReset } from './counterSteps.ts';
+import { addDays, sundayOf } from './localDate.ts';
 
 export const DEFAULT_PRESET_COUNTERS: CounterItem[] = [];
 
@@ -170,8 +107,8 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
         };
     } else {
         // Weekly cadence (starts on Sunday)
-        const lastSun = getSundayDate(counter.lastActiveDate);
-        const todaySun = getSundayDate(todayStr);
+        const lastSun = sundayOf(counter.lastActiveDate);
+        const todaySun = sundayOf(todayStr);
 
         if (lastSun >= todaySun) {
             return {

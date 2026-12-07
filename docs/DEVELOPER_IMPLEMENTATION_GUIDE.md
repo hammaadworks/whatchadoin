@@ -14,7 +14,7 @@ All 8 phases of the unified data flow, canonical file storage, and sync engine a
 
 | Component | Status | Implementation Summary |
 | :--- | :---: | :--- |
-| **Phase 1: Canonical Schema** | ✅ **VERIFIED** | Single source of truth in `src/types/schema.ts` and `mcp-server/types.ts`. Monotonic `revision` counter and strict types. |
+| **Phase 1: Canonical Schema** | ✅ **VERIFIED** | Single source of truth in `src/types/schema.ts` (the MCP server imports it; `tsc -b` checks `mcp-server/` too). Monotonic `revision` counter and strict types. |
 | **Phase 2: Canonical File Storage** | ✅ **VERIFIED** | State anchored to `data/routine.json`. Obsolete root `routine.json` removed. `.gitignore` and `.mcp.json` updated. |
 | **Phase 3: StorageManager Reactive Store** | ✅ **VERIFIED** | `src/services/storageManager.ts` provides a reactive single-key store with legacy key monkeypatching and Ponytail change-detection guard. |
 | **Phase 4: Sync Engine & Rate Limiter** | ✅ **VERIFIED** | 2-minute batch interval, SHA-256 idempotency, Pure Local Mode (0 network calls when unconfigured), mobile keepalive flush (<60KB limit). |

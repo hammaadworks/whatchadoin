@@ -1,3 +1,4 @@
+import {isMilestoneBlockPublic, visibleIn} from '../utils/publicItems';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import type {DayMapping, Habit, Routine, RoutineGoal} from '../types/routine';
@@ -5,6 +6,7 @@ import type {LifeGoal, MoneyGoal} from '../types/goals';
 import type {CalendarSubTab} from '../types/ui';
 import {dueOn} from '../utils/dailyGist';
 import {parseMilestoneBlock} from '../utils/milestoneHelpers';
+import {parseYmd, todayYmd, ymdLocal} from '../utils/localDate';
 
 interface CalendarPaneProps {
     isPublicView?: boolean;
@@ -38,21 +40,13 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                                                        milestones: passedMilestones,
                                                        onDateSelect,
                                                    }) => {
-    const visibleHabits = useMemo(() => {
-        return (habits || []).filter((h) => !isPublicView || h.isPublic || (h.name || '').includes('[public]'));
-    }, [habits, isPublicView]);
-
-    const visibleRoutineGoals = useMemo(() => {
-        return (routineGoals || []).filter((g) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
-    }, [routineGoals, isPublicView]);
-
-    const visibleLifeGoals = useMemo(() => {
-        return (lifeGoals || []).filter((g) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
-    }, [lifeGoals, isPublicView]);
-
-    const visibleMoneyGoals = useMemo(() => {
-        return (moneyGoals || []).filter((g) => !isPublicView || g.isPublic || (g.name || '').includes('[public]'));
-    }, [moneyGoals, isPublicView]);
+    const visibleHabits = useMemo(() => (habits || []).filter(visibleIn(isPublicView)), [habits, isPublicView]);
+    const visibleRoutineGoals = useMemo(() => (routineGoals || []).filter(visibleIn(isPublicView)), [routineGoals, isPublicView]);
+    const visibleLifeGoals = useMemo(() => (lifeGoals || []).filter(visibleIn(isPublicView)), [lifeGoals, isPublicView]);
+    const visibleMoneyGoals = useMemo(() => (moneyGoals || []).filter(visibleIn(isPublicView)), [moneyGoals, isPublicView]);
+    /** What a milestone's @tag can point at (a milestone tagged to a public goal is public, as in the Milestones tab). */
+    const tagTargets = useMemo(() => [...visibleHabits, ...visibleRoutineGoals, ...visibleLifeGoals, ...visibleMoneyGoals],
+        [visibleHabits, visibleRoutineGoals, visibleLifeGoals, visibleMoneyGoals]);
 
     // One month at a time. `viewMonth` is an index into the routine's months; null = follow the selected day (or today).
     const [viewMonth, setViewMonth] = useState<number | null>(null);
@@ -75,13 +69,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         </div>);
     }
 
-    const parseDate = (dateStr: string) => {
-        const [y, m, d] = dateStr.split('-');
-        return new Date(parseInt(y || '0', 10), parseInt(m || '1', 10) - 1, parseInt(d || '1', 10));
-    };
-
-    const startDate = parseDate(activeRoutine.start);
-    const endDate = parseDate(activeRoutine.end);
+    const startDate = parseYmd(activeRoutine.start);
+    const endDate = parseYmd(activeRoutine.end);
 
     if (startDate > endDate) {
         return (<div style={{
@@ -96,13 +85,6 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
             Start date must be before end date.
         </div>);
     }
-
-    const formatDate = (date: Date) => {
-        const y = date.getFullYear();
-        const m = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-    };
 
     const getGoalsForDateStr = (dateStr: string) => {
         const parts = dateStr.split('-');
@@ -156,10 +138,10 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
 
     const milestones = passedMilestones || (activeRoutine.milestones as Record<string, string> | undefined) || {};
 
-    const todayStr = formatDate(new Date());
+    const todayStr = todayYmd();
     const clampIndex = (i: number) => Math.max(0, Math.min(months.length - 1, i));
     const monthIndexOf = (dateStr: string) => {
-        const d = parseDate(dateStr);
+        const d = parseYmd(dateStr);
         return clampIndex((d.getFullYear() - startDate.getFullYear()) * 12 + d.getMonth() - startDate.getMonth());
     };
     const viewIndex = clampIndex(viewMonth ?? monthIndexOf(selectedTargetDate || todayStr));
@@ -172,7 +154,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     let totalDays = 0;
     m.days.forEach((d) => {
         if (!d) return;
-        const dateStr = formatDate(d);
+        const dateStr = ymdLocal(d);
         if (!isDateInRange(dateStr)) return;
         totalDays++;
         if (isDateComplete(dateStr)) doneDays++;
@@ -186,7 +168,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
 
     /** A day's milestones (title, colour, done), public ones only in Public Mode. */
     const milestonesOn = (dateStr: string) => (milestones[dateStr] || '').split('\n\n').map(b => b.trim()).filter(Boolean)
-        .filter(b => !isPublicView || b.toLowerCase().includes('[public]'))
+        .filter(b => !isPublicView || isMilestoneBlockPublic(b, tagTargets))
         .map(b => { const m = parseMilestoneBlock(b, dateStr); return {name: m.cleanName.replace(/\[public\]/gi, '').trim(), done: m.done, color: milestoneColorsFor(b)[0]!}; });
     const focusDate = selectedTargetDate && isDateInRange(selectedTargetDate) ? selectedTargetDate : (todayInRange ? todayStr : null);
     const focusDue = focusDate ? getGoalsForDateStr(focusDate) : [];
@@ -242,7 +224,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
             {m.days.map((d, dIdx) => {
                 if (!d) return <span key={`empty-${dIdx}`} className="cal-day cal-day--blank"/>;
 
-                const dateStr = formatDate(d);
+                const dateStr = ymdLocal(d);
                 const inRange = isDateInRange(dateStr);
                 const isToday = dateStr === todayStr;
                 const isSelected = selectedTargetDate === dateStr;
@@ -263,7 +245,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
                 const hasExperiences = !!(dayExperiences && Object.values(dayExperiences).some((exp: any) => exp && (exp.note || exp.mediaUrl || exp.rating)));
 
                 const dayMilestonesText = milestones[dateStr] || '';
-                const hasMilestone = dayMilestonesText.trim().length > 0 && (!isPublicView || dayMilestonesText.toLowerCase().includes('[public]'));
+                const hasMilestone = dayMilestonesText.trim().length > 0 && (!isPublicView || dayMilestonesText.split('\n\n').some(b => isMilestoneBlockPublic(b, tagTargets)));
                 const milestoneColors = hasMilestone ? milestoneColorsFor(dayMilestonesText) : [];
 
                 const state = completed ? 'done' : isPartialDay ? 'partial' : 'none';
@@ -310,7 +292,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         {focusDate && (
             <section className="cal-dayinfo" aria-label="Selected day">
                 <div className="cal-dayinfo-head">
-                    <h3>{parseDate(focusDate).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h3>
+                    <h3>{parseYmd(focusDate).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h3>
                     {focusDue.length > 0 && <span className="cal-dayinfo-score"><strong>{focusDone}</strong> of {focusDue.length} habits{focusExtras > 0 ? ` · +${focusExtras} extra` : ''}</span>}
                 </div>
                 {focusMilestones.length > 0 ? (

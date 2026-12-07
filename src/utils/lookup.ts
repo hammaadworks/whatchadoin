@@ -23,9 +23,9 @@ export function indexByNameOrId<T extends Record<string, any>>(items: T[] | null
 }
 
 /** A renamed habit's schedule blocks follow its new name and colour (matched by habit id, or by the old name for name-only blocks). */
-export function renameHabitBlocks<B extends { name?: string; routineGoalId?: unknown; color?: string }>(
-    templates: Array<{ blocks?: B[] }> | undefined, habit: { id: string; name: string; color?: string }, oldName: string
-) {
+export function renameHabitBlocks<B extends { name?: string; routineGoalId?: unknown; color?: string }, T extends { blocks?: B[] }>(
+    templates: T[] | undefined, habit: { id: string; name: string; color?: string }, oldName: string
+): T[] {
     const old = normName(oldName);
     return (templates || []).map(t => ({
         ...t,

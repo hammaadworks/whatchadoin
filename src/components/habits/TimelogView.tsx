@@ -1,3 +1,4 @@
+import {confirmThen} from '../askConfirm';
 import * as React from 'react';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,7 +15,6 @@ interface TimelogViewProps {
     currentTimeLogs: Record<string, any[]>;
     updateActiveRoutine?: (updates: any) => void;
     formatHeaderDate: (dateString: string) => string;
-    setConfirmConfig: (config: any) => void;
 }
 
 function getTagBadgeStyle(type?: string) {
@@ -60,7 +60,6 @@ export default function TimelogView({
     currentTimeLogs,
     updateActiveRoutine,
     formatHeaderDate,
-    setConfirmConfig
 }: TimelogViewProps) {
     const [timeLogForm, setTimeLogForm] = useState<{
         startTime: string; endTime: string; tagGoalId: string; desc: string;
@@ -321,7 +320,7 @@ export default function TimelogView({
     };
 
     const handleDeleteTimeLog = (id: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Time Log',
             message: 'Are you sure you want to delete this time log entry?',
             isDanger: true,
@@ -336,9 +335,7 @@ export default function TimelogView({
                 if (editingTimeLogId === id) {
                     handleCancelEdit();
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 

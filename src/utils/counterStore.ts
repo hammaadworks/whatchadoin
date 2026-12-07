@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from './events';
 import type {
     CounterItem,
     CounterLogsMap,
@@ -11,10 +12,11 @@ import { applyStepDelta, clearStepsIfReset } from './counterSteps';
 export const COUNTERS_STORAGE_KEY = 'whatchadoin_counters';
 
 export * from './counterModel';
-import { getTargetForDate, getTodayDateStr, rolloverCounterIfNeeded } from './counterModel';
+import { getTargetForDate, rolloverCounterIfNeeded } from './counterModel';
+import { todayYmd } from './localDate';
 
 export function loadCounters(): CounterItem[] {
-    const todayStr = getTodayDateStr();
+    const todayStr = todayYmd();
     try {
         const counters = storageManager.getCounters();
         if (Array.isArray(counters) && counters.length > 0) {
@@ -51,7 +53,7 @@ export function loadCounters(): CounterItem[] {
 export function saveCounters(counters: CounterItem[]): void {
     try {
         storageManager.updateCounters(counters);
-        window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+        dispatchAppEvent('whatchadoin_counters_updated');
     } catch (e) {
         console.error('Failed to save counters', e);
     }
@@ -127,7 +129,7 @@ export function recordCounterDelta(
     why?: string,
     itemIndex?: number
 ): CounterItem[] {
-    const todayStr = getTodayDateStr();
+    const todayStr = todayYmd();
     const updated = counters.map(item => {
         if (item.id !== counterId) return item;
 
@@ -174,7 +176,7 @@ export function resetCounterDay(
     counters: CounterItem[],
     counterId: string
 ): CounterItem[] {
-    const todayStr = getTodayDateStr();
+    const todayStr = todayYmd();
     const updated = counters.map(item => {
         if (item.id !== counterId) return item;
         const rolled = rolloverCounterIfNeeded(item, todayStr);

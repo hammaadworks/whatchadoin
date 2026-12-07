@@ -1,8 +1,8 @@
+import {askConfirm} from '../askConfirm';
 import React, { useState, useEffect } from 'react';
 import { User, Trash2, Check } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { CreatorPersona } from '../../types/dispatch';
-import {askConfirm} from '../askConfirm';
 
 interface PersonaModalProps {
     isOpen: boolean;

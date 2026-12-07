@@ -1,21 +1,9 @@
 // Daily Gist checks (design log section 33). Run: pnpm test:gist
 // Pure data checks plus validation/sync round trips; never touches the real planner file.
 import assert from 'node:assert/strict';
+import { fakeBrowser, ok, passedCount } from './_harness.ts';
 
-// ---------- browser-side globals for storageManager/sync (in-memory only) ----------
-const mem = new Map<string, string>();
-(globalThis as any).localStorage = {
-    getItem: (k: string) => mem.get(k) ?? null,
-    setItem: (k: string, v: string) => { mem.set(k, String(v)); },
-    removeItem: (k: string) => { mem.delete(k); }
-};
-(globalThis as any).window = {
-    location: { hostname: 'plugin.invalid' },
-    __WHATCHADOIN_HOST__: { read: async () => null, write: async () => {} },
-    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true
-};
-(globalThis as any).document = { addEventListener() {}, visibilityState: 'hidden' };
-(globalThis as any).CustomEvent = class { constructor(public type: string, public init?: any) {} };
+fakeBrowser({ host: { read: async () => null, write: async () => {} } });
 
 const gistMod = await import('../src/utils/dailyGist.ts');
 const { buildDailyGist, setHabitDone, toggleGistHabit, milestoneKey, toggleMilestoneDone } = gistMod;
@@ -24,8 +12,6 @@ const { normalizeRemotePayload, granularUnionMerge } = await import('../src/sync
 const { storageManager } = await import('../src/services/storageManager.ts');
 const { createDefaultState } = await import('../src/types/schema.ts');
 
-let n = 0;
-const ok = (label: string) => { n++; console.log(`   ok  ${label}`); };
 
 // 2026-12-05 is a Saturday; the routine started on Monday 2026-12-01.
 const DATE = '2026-12-05';
@@ -179,5 +165,5 @@ assert.deepEqual(Object.keys(mr.lateDone).sort(), ['2026-12-01', '2026-12-03'], 
 assert.deepEqual(Object.keys(merged.milestonesDone).sort(), [Object.keys(doneMap)[0], 'x#1'].sort(), 'milestonesDone unions');
 ok('6 new fields survive sanitizeRoutine, normalizeRemotePayload, storageManager and granularUnionMerge');
 
-console.log(`\nverify-daily-gist: ${n} checks passed`);
+console.log(`\nverify-daily-gist: ${passedCount()} checks passed`);
 process.exit(0);

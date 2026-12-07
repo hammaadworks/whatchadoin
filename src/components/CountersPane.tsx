@@ -1,4 +1,6 @@
-import {colorName} from '../utils/colors';
+import {askConfirm} from './askConfirm';
+import {randomPresetColor} from '../utils/colors';
+import ColorSwatchPicker from './ColorSwatchPicker';
 import {createPortal} from 'react-dom';
 import {getAppRoot} from '../hooks/useContainerWidth';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -27,12 +29,10 @@ import BaseModal from './BaseModal';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
-import {askConfirm} from './askConfirm';
+import {formatDay, todayYmd} from '../utils/localDate';
 import {
     loadCounters,
     saveCounters,
-    getTodayDateStr,
-    formatDisplayDate,
     getTargetForDate,
     updateCounterTarget,
     recordCounterDelta,
@@ -41,18 +41,12 @@ import {
     rolloverCounterIfNeeded
 } from '../utils/counterStore';
 
-const COLOR_PALETTE = [
-    '#FF595E', 'var(--due)', '#FFCA3A', '#8AC926',
-    '#00F5D4', '#1982C4', '#4361EE', '#6A4C93',
-    '#F15BB5', '#E07A5F'
-];
-
 interface CountersPaneProps {
     isPublicView?: boolean;
 }
 
 export default function CountersPane({ isPublicView: _isPublicView }: CountersPaneProps) {
-    const [selectedDate, setSelectedDate] = useState<string>(getTodayDateStr);
+    const [selectedDate, setSelectedDate] = useState<string>(todayYmd);
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
 
     // Search and sort states matching Goals/Habits
@@ -164,7 +158,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
     // Midnight rollover timer: checks every 30 seconds so at 12:00 AM counts reset and backlog updates seamlessly
     useEffect(() => {
         const interval = setInterval(() => {
-            const today = getTodayDateStr();
+            const today = todayYmd();
             setSelectedDate(current => {
                 if (current !== today) {
                     return today;
@@ -241,7 +235,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
 
     // Duplicate Counter
     const handleDuplicateCounter = (counter: CounterItem) => {
-        const today = getTodayDateStr();
+        const today = todayYmd();
         const duplicated: CounterItem = {
             ...counter,
             id: `cnt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -270,7 +264,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
             unit: 'reps',
             step: 1,
             quickSteps: '1, 5, 10, 25',
-            color: COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)] || '#00F5D4',
+            color: randomPresetColor(),
             notes: '',
             steps: '',
             stepOrder: 'order',
@@ -314,7 +308,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
         const hasSteps = parsedSteps.length > 0;
         const orderField = hasSteps && counterForm.stepOrder === 'any' ? 'any' as const : undefined;
         // Editing keeps today's progress per item (any order) or as a running total (in order)
-        const rebased = editingCounter && hasSteps ? rebaseSteps(rolloverCounterIfNeeded(editingCounter, getTodayDateStr()), parsedSteps, orderField) : null;
+        const rebased = editingCounter && hasSteps ? rebaseSteps(rolloverCounterIfNeeded(editingCounter, todayYmd()), parsedSteps, orderField) : null;
         const stepsField = hasSteps ? (rebased ? rebased.steps : parsedSteps) : undefined;
         const validatedStep = Number(counterForm.step) > 0 ? Number(counterForm.step) : 1;
         const validatedTarget = hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
@@ -340,7 +334,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                         stepOrder: orderField,
                     isNegative: counterForm.isNegative,
                     backlog: Number(counterForm.backlog) || 0,
-                    ...(rebased ? { todayCount: rebased.todayCount, lastActiveDate: getTodayDateStr() } : {})
+                    ...(rebased ? { todayCount: rebased.todayCount, lastActiveDate: todayYmd() } : {})
                 };
                 setShowCounterModal(false);
                 setTargetChangeModal({
@@ -380,7 +374,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
         } else {
             // New counter
             const isTotal = counterForm.cadence === 'total';
-            const todayStr = getTodayDateStr();
+            const todayStr = todayYmd();
             const newCounter: CounterItem = {
                 id: `cnt-${Date.now()}`,
                 name: counterForm.name.trim(),
@@ -636,7 +630,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             const hasStepCounts = steps.some(s => s.target > 1);
                             const anyOrder = hasSteps && counter.stepOrder === 'any';
                             // Any-order items are counted per item for today only
-                            const isToday = selectedDate === getTodayDateStr() || counter.cadence !== 'daily';
+                            const isToday = selectedDate === todayYmd() || counter.cadence !== 'daily';
 
                             return (
                                 <div
@@ -733,7 +727,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                         ? 'Counted so far'
                                                         : counter.cadence === 'weekly'
                                                             ? 'Logged this week'
-                                                            : `Logged on ${formatDisplayDate(selectedDate)}`}
+                                                            : `Logged on ${formatDay(selectedDate)}`}
                                                     {hasTarget && (stats.isMet
                                                         ? <> · <strong className="counter-more-met">target met</strong></>
                                                         : <> · <strong>{stats.remainingToday}</strong> to go ({stats.percentage}%)</>)}
@@ -1035,25 +1029,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                             <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
                                 Accent Color
                             </label>
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                {COLOR_PALETTE.map(c => (
-                                    <button
-                                        key={c}
-                                        type="button"
-                                        aria-label={`Colour ${colorName(c)}`}
-                                        aria-pressed={counterForm.color === c}
-                                        onClick={() => setCounterForm(prev => ({ ...prev, color: c }))}
-                                        style={{
-                                            width: '28px',
-                                            height: '28px',
-                                            borderRadius: '50%',
-                                            background: c,
-                                            border: counterForm.color === c ? '3px solid var(--text-strong)' : '2px solid transparent',
-                                            cursor: 'pointer'
-                                        }}
-                                    />
-                                ))}
-                            </div>
+                            <ColorSwatchPicker value={counterForm.color || ''} onChange={color => setCounterForm(prev => ({ ...prev, color }))}/>
                         </div>
 
                         <div>
@@ -1247,7 +1223,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                         Previous Target
                                     </span>
                                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                                        {targetChangeModal.counter.cadence === 'total' ? 'Current Goal' : `Active for ${formatDisplayDate(selectedDate)}`}
+                                        {targetChangeModal.counter.cadence === 'total' ? 'Current Goal' : `Active for ${formatDay(selectedDate)}`}
                                     </div>
                                 </div>
                                 <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-strong)' }}>
@@ -1323,7 +1299,7 @@ export default function CountersPane({ isPublicView: _isPublicView }: CountersPa
                                                     Set this target from today (Default) ⭐
                                                 </div>
                                                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
-                                                    Preserves previous target ({targetChangeModal.prevTarget}) for historical dates; applies {targetChangeModal.newTarget} from {formatDisplayDate(selectedDate)} onwards.
+                                                    Preserves previous target ({targetChangeModal.prevTarget}) for historical dates; applies {targetChangeModal.newTarget} from {formatDay(selectedDate)} onwards.
                                                 </div>
                                             </div>
                                         </label>

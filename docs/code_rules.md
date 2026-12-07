@@ -47,3 +47,23 @@ if (!success) {
 - **UI Components:** Extract the JSX into a shared component (e.g., `SearchSortBar.jsx`).
 - **Logic / Helpers:** Extract the logic into a shared utility function (e.g., in `utils.js` or a new `helpers` folder).
 - **Hooks:** Extract stateful logic into a custom React hook.
+
+## One rule, one place (2026-12-07 audit, Phase 2)
+Before writing a helper, use the shared one. Copies drifted and caused real bugs (UTC date loops, Public Mode disagreeing, events nobody heard).
+
+| Need | Use |
+|---|---|
+| Local dates (`YYYY-MM-DD`), add days, week start, "Today/Yesterday" | `src/utils/localDate.ts` (never `toISOString()` or `new Date('YYYY-MM-DD')`) |
+| Times of day, weekday names, day mappings | `src/utils/time.ts` |
+| Flatten a routine's habits | `habitsOf` in `src/utils/dailyGist.ts` |
+| Public Mode filtering | `src/utils/publicItems.ts` (`isPublicItem`, `visibleIn`, `isMilestoneBlockPublic`) |
+| Is this a whole planner state (before any write) | `stateProblem` in `src/utils/stateShape.ts` |
+| Journal folder / note path | `cleanVaultFolder`, `journalNotePath` in `src/utils/journal.ts` |
+| Colours | `PRESET_COLORS`, `randomPresetColor` in `src/utils/colors.ts`; `<ColorSwatchPicker>` |
+| Ask before a destructive action | `askConfirm` / `confirmThen` (`src/components/askConfirm.tsx`), never a pane-local ConfirmModal state |
+| Quick tasks in a component | `useQuickTasks()` |
+| Tabs, search fields | `<TabBar>`, `<SearchSortBar>` |
+| In-app window events | `dispatchAppEvent` / `addAppEventListener`; add new names to `AppEventMap` (`src/types/events.ts`) |
+| State types in the MCP server | import from `src/types/schema.ts` (`tsc -b` checks `mcp-server/` too) |
+
+Files the MCP server imports run under plain `node --experimental-strip-types`: import with the `.ts` extension and keep enums out of value imports (`pnpm test:mcp` check 10 loads it that way). Tests share `scripts/_harness.ts`; `pnpm test` runs every suite.

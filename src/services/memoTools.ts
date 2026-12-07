@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 /**
  * Memo tools for the in-app assistant and browser WebMCP (2026-12-07 audit: they used to read/write keys the storage
  * bridge drops, so they reported success and saved nothing). One adapter, two stores:
@@ -13,7 +14,7 @@ export interface MemoView { id: string; name: string; content: string; isLife: b
 interface RoutineRef { id: string; name: string }
 
 /** MemoPane refreshes on this (vault mode also refreshes from the vault's own change events). */
-const changed = () => window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
+const changed = () => dispatchAppEvent('whatchadoin_memos_updated');
 const routineNames = () => storageManager.getState().routines.map(r => r.name || '');
 
 export async function readMemos(routine: RoutineRef): Promise<MemoView[]> {

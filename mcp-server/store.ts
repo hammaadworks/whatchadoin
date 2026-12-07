@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { todayYmd } from '../src/utils/localDate.ts';
+import { stateProblem } from '../src/utils/stateShape.ts';
+import { cleanVaultFolder, DEFAULT_JOURNAL_FOLDER } from '../src/utils/journal.ts';
 import type {
     WhatchadoinState,
     Routine,
@@ -12,7 +15,7 @@ import type {
     CoinsEntry,
     QuoteItem,
     NoteItem
-} from './types.ts';
+} from '../src/types/schema.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,10 +52,9 @@ export function vaultRoot(argv: string[] = process.argv.slice(2)): string | null
 export function vaultJournalFolder(vaultRoot: string): string {
     try {
         const cfg = JSON.parse(fs.readFileSync(path.join(vaultRoot, '.obsidian', 'plugins', 'whatchadoin', 'data.json'), 'utf8'));
-        const p = typeof cfg?.journalFolder === 'string' ? cfg.journalFolder.trim().replace(/^\/+|\/+$/g, '') : '';
-        if (p && !p.split('/').some((seg: string) => seg === '..' || seg === '.' || !seg)) return p;
+        return cleanVaultFolder(cfg?.journalFolder, DEFAULT_JOURNAL_FOLDER);
     } catch { /* no plugin settings yet: use the default */ }
-    return 'whatchadoin_journal';
+    return DEFAULT_JOURNAL_FOLDER;
 }
 
 function readArg(argv: string[], flag: string): string | undefined {
@@ -102,17 +104,9 @@ export function stripApiKeys<T extends { settings?: any }>(state: T): T {
 }
 
 /** Throws unless `s` is a whole canonical state object; guards against ever writing a partial or foreign payload. */
-export function assertStatePayload(s: any): asserts s is WhatchadoinState {
-    const fail = (why: string) => { throw new Error(`Refusing to write a non-state payload (${why}).`); };
-    if (!s || typeof s !== 'object' || Array.isArray(s)) fail('not an object');
-    if (!Array.isArray(s.routines) || s.routines.length === 0) fail('routines missing or empty');
-    if (typeof s.activeRoutineId !== 'string') fail('activeRoutineId missing');
-    for (const k of ['plans', 'goals', 'tasks', 'coins', 'settings'] as const) {
-        if (!s[k] || typeof s[k] !== 'object') fail(`${k} missing`);
-    }
-    if (!Array.isArray(s.goals.life) || !Array.isArray(s.goals.money)) fail('goals.life/money not arrays');
-    if (!Array.isArray(s.tasks.quick)) fail('tasks.quick not an array');
-    if (!Array.isArray(s.counters)) fail('counters not an array');
+export function assertStatePayload(s: unknown): asserts s is WhatchadoinState {
+    const why = stateProblem(s);
+    if (why) throw new Error(`Refusing to write a non-state payload (${why}).`);
 }
 
 /** Atomic write: temp file in the same folder, then rename. */
@@ -129,98 +123,7 @@ function writeAtomic(filePath: string, data: string): void {
     }
 }
 
-export const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-export type DayOfWeek = typeof DAYS_OF_WEEK[number];
-
-export function getTodayDateStr(): string {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-export function formatDate(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
-/** JS/app numeric convention: 0=Sunday, 1=Monday ... 6=Saturday. */
-const NUMERIC_DAYS: DayOfWeek[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-/** Accepts 'Monday', 'mon', 'MON', 1 or '1' (0=Sunday..6=Saturday) and returns the full weekday name the app reads. */
-export function normalizeDayName(day: string | number | null | undefined): DayOfWeek | null {
-    if (day === null || day === undefined) return null;
-    const s = String(day).trim().toLowerCase();
-    if (!s) return null;
-    if (/^[0-6]$/.test(s)) return NUMERIC_DAYS[Number(s)]!;
-    if (s.length < 2) return null; // 't' / 's' are ambiguous
-    for (const d of DAYS_OF_WEEK) {
-        if (d.toLowerCase().startsWith(s.slice(0, 3))) {
-            return d;
-        }
-    }
-    return null;
-}
-
-/**
- * The app reads `dayMapping['Monday']` (full weekday names). Older/default states may hold numeric keys (0=Sun..6=Sat)
- * or short/lowercase names. Returns a copy keyed by full weekday names only; a name key wins over a numeric one.
- */
-export function normalizeDayMapping(mapping: Record<string, string> | null | undefined): Record<string, string> {
-    const out: Record<string, string> = {};
-    if (!mapping || typeof mapping !== 'object') return out;
-    const entries = Object.entries(mapping);
-    // numeric / short keys first, full names last so they win
-    entries.sort(([a], [b]) => Number(DAYS_OF_WEEK.includes(a as DayOfWeek)) - Number(DAYS_OF_WEEK.includes(b as DayOfWeek)));
-    for (const [k, v] of entries) {
-        const day = normalizeDayName(k);
-        if (day && typeof v === 'string') out[day] = v;
-    }
-    return out;
-}
-
-export function parseTimeStringToMinutes(val: string | number): number {
-    if (typeof val === 'number') {
-        return Math.max(0, Math.min(1439, Math.round(val)));
-    }
-    if (!val) return 0;
-    const str = String(val).trim().toLowerCase();
-
-    if (/^\d+$/.test(str)) {
-        return Math.max(0, Math.min(1439, parseInt(str, 10)));
-    }
-
-    const isPm = /pm/i.test(str);
-    const isAm = /am/i.test(str);
-    const cleaned = str.replace(/[apm\s]/gi, '');
-
-    if (cleaned.includes(':')) {
-        const parts = cleaned.split(':');
-        let h = parseInt(parts[0] || '0', 10);
-        const m = parseInt(parts[1] || '0', 10);
-        if (isPm && h < 12) h += 12;
-        if (isAm && h === 12) h = 0;
-        return Math.max(0, Math.min(1439, (h * 60) + m));
-    }
-
-    let h = parseInt(cleaned || '0', 10);
-    if (isPm && h < 12) h += 12;
-    if (isAm && h === 12) h = 0;
-    return Math.max(0, Math.min(1439, h * 60));
-}
-
-export function formatMinutesToTime(minutes: number): string {
-    const h = Math.floor(minutes / 60) % 24;
-    const m = (minutes % 60).toString().padStart(2, '0');
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const displayH = h % 12 === 0 ? 12 : h % 12;
-    return `${displayH}:${m} ${ampm}`;
-}
-
-export { type WhatchadoinState } from './types.ts';
+export type { WhatchadoinState } from '../src/types/schema.ts';
 
 export function normalizeLoadedState(parsed: any): WhatchadoinState {
     const nowIso = new Date().toISOString();
@@ -392,7 +295,7 @@ class Store {
                 id: 'routine-1',
                 name: 'Routine 1',
                 desc: 'Default Routine',
-                start: getTodayDateStr(),
+                start: todayYmd(),
                 end: '',
                 routineGoals: [],
                 habits: [],

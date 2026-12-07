@@ -49,9 +49,15 @@ export interface Habit {
     name: string;
     cadence?: 'daily' | 'weekly' | string;
     color?: string;
-    routineGoalId?: string;
+    routineGoalId?: string | null;
+    routineGoalIds?: string[];
+    lifeGoalIds?: string[];
+    moneyGoalIds?: string[];
     notes?: string;
     duration?: number | string;
+    /** Planned length as text ('30m', '1h'); `duration` is the same in minutes. */
+    time?: string;
+    desc?: string;
     targetDays?: number[];
     isPublic?: boolean;
     timelogs?: Record<string, boolean | number>;
@@ -135,7 +141,8 @@ export interface QuickTask {
     id: string;
     name: string;
     completed: boolean;
-    createdAt?: number;
+    createdAt?: string; // ISO
+    completedAt?: string; // ISO
     isPublic?: boolean;
     [key: string]: unknown;
 }

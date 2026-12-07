@@ -3,9 +3,9 @@
  * No network, no real keys, no real data file.   Run: npx tsx scripts/verify-ai-bridge.ts
  */
 import assert from 'node:assert/strict';
+import { fakeBrowser, ok, passedCount } from './_harness.ts';
 
 // ---- fake browser + fake plugin host -------------------------------------------------------
-const local = new Map<string, string>();
 const hostStore: { ai: string | null } = { ai: null };
 const httpLog: Array<{ url: string; method: string; headers: Record<string, string>; body?: string }> = [];
 let httpReplies: Array<{ status: number; body: unknown }> = [];
@@ -25,18 +25,11 @@ const win = Object.assign(new EventTarget(), {
         },
     },
 });
-(globalThis as any).window = win;
-(globalThis as any).localStorage = {
-    getItem: (k: string) => local.get(k) ?? null,
-    setItem: (k: string, v: string) => void local.set(k, v),
-    removeItem: (k: string) => void local.delete(k),
-};
+const local = fakeBrowser({ window: win });
 
 const store = await import('../src/services/aiConfigStore.ts');
 const { sendToProvider, listModels } = await import('../src/utils/aiProviders.ts');
 
-let passed = 0;
-const ok = (name: string) => { passed++; console.log(`  ok  ${name}`); };
 
 // ---- settings store ------------------------------------------------------------------------
 {
@@ -166,4 +159,4 @@ const claude = { id: 'c', name: 'Claude', provider: 'anthropic', model: 'claude-
     ok(`tool contract: ${defs.length} tools identical across MCP, browser (WebMCP) and the in-app assistant`);
 }
 
-console.log(`\nverify-ai-bridge: ${passed} checks passed`);
+console.log(`\nverify-ai-bridge: ${passedCount()} checks passed`);

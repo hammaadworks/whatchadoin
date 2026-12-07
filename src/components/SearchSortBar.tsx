@@ -1,4 +1,5 @@
 import React from "react";
+import {X} from "lucide-react";
 
 
 export interface SearchSortBarProps {
@@ -49,8 +50,14 @@ export default function SearchSortBar({
                    value={searchQuery}
                    onChange={e => setSearchQuery(e.target.value)}
                    className="search-input"
-                   style={{paddingLeft: '36px'}}
+                   aria-label={placeholder}
+                   style={{paddingLeft: '36px', paddingRight: searchQuery ? '36px' : undefined}}
             />
+            {searchQuery && (
+                <button type="button" className="search-clear-btn icon-btn" aria-label="Clear search" onClick={() => setSearchQuery('')}>
+                    <X size={14} aria-hidden="true"/>
+                </button>
+            )}
         </div>
         {customButton !== undefined ? customButton : (<button
                 className="secondary search-filter-btn"

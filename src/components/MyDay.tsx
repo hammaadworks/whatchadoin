@@ -1,10 +1,12 @@
+import {confirmThen} from './askConfirm';
+import {hasPublicTag, isPublicItem, visibleIn} from '../utils/publicItems';
+import {ymdLocal} from '../utils/localDate';
 import * as React from 'react';
 import {useEffect, useRef, useState} from 'react';
 import {Clock, Target, X, ZoomIn, ZoomOut, Package, ChevronDown, ChevronUp, Check} from 'lucide-react';
-import ConfirmModal from './ConfirmModal';
 import BaseModal from './BaseModal';
 import MyDayMaker from './MyDayMaker';
-import type {TemplateBlock} from '../types/routine';
+import type {Habit, TemplateBlock} from '../types/routine';
 
 import {bundleSubBlocks, getGoalColor, parseDuration} from '../utils';
 import {storageManager} from '../services/storageManager';
@@ -495,17 +497,6 @@ function getLayout(blocks: TemplateBlock[], zoom = 1): LaidOutBlock[] {
 }
 
 
-export interface Habit {
-    id: string;
-    name: string;
-    time?: string;
-    color?: string;
-    routineGoalId?: string;
-    isPublic?: boolean;
-
-    [key: string]: any;
-}
-
 export interface Block {
     id: string;
     originalId?: string;
@@ -573,7 +564,6 @@ export default function MyDay({
     const [isEditingTemplateName, setIsEditingTemplateName] = useState(false);
     const [editingTemplateName, setEditingTemplateName] = useState('');
     const [showNewTemplateModal, setShowNewTemplateModal] = useState(false);
-    const [confirmConfig, setConfirmConfig] = useState<any>(null);
     const [showMobileGoals, setShowMobileGoals] = useState(false);
 
     const [zoomLevel, setZoomLevel] = useState(1);
@@ -614,7 +604,7 @@ export default function MyDay({
     const scale = buildTimelineScale(laidOutBlocks, zoomLevel, MIN_BLOCK_PX);
     // Now / past / done read only for today's own template (another day's template has no "now").
     const todayDate = new Date();
-    const todayKey = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+    const todayKey = ymdLocal(todayDate);
     const isTodayTemplate = !!activeTemplate && (activeRoutine as any)?.dayMapping?.[todayDate.toLocaleDateString('en-US', {weekday: 'long'})] === activeTemplate.id;
     const todayLog: Record<string, unknown> = (activeRoutine as any)?.dailyLogs?.[todayKey] || {};
     const todayName = new Date().toLocaleDateString('en-US', {weekday: 'long'});
@@ -719,7 +709,7 @@ export default function MyDay({
     };
 
     const deleteTemplate = () => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Template',
             message: `do you wanna delete ${activeTemplate?.name}?`,
             isDanger: true,
@@ -782,9 +772,7 @@ export default function MyDay({
                     setActiveTemplateId(updates.activeTemplateId);
                     if (updates.dayMapping) setDayMapping(updates.dayMapping);
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -847,7 +835,7 @@ export default function MyDay({
                     const duration = parseDuration(timeStr);
 
                     const linkedHabit = habits?.find((h: any) => h.id === routineGoalId);
-                    const isPublicBlock = (e.dataTransfer.getData('isPublic') === 'true') || linkedHabit?.isPublic || task.includes('[public]');
+                    const isPublicBlock = (e.dataTransfer.getData('isPublic') === 'true') || isPublicItem(linkedHabit) || hasPublicTag(task);
 
                     newBlocks.push({
                         id: Date.now().toString(),
@@ -939,7 +927,7 @@ export default function MyDay({
         }
     };
 
-    const sortedMobileGoals = (habits || []).filter((h: any) => !isPublicView || h.isPublic || (h.name || '').includes('[public]'));
+    const sortedMobileGoals = (habits || []).filter(visibleIn(isPublicView));
 
 
     return (<div className="timeline-inner"
@@ -1105,11 +1093,11 @@ export default function MyDay({
                     let isMasked = false;
                     if (isPublicView) {
                         if (isBundleBlock) {
-                            const hasPublicSubs = subBlocks.some((s: any) => s.isPublic || (s.name || '').includes('[public]'));
+                            const hasPublicSubs = subBlocks.some(isPublicItem);
                             isMasked = !hasPublicSubs && subBlocks.length > 0;
                         } else {
                             const linkedHabit = habits?.find((h: any) => h.id === block.routineGoalId);
-                            const isBlockPublic = (block as any).isPublic || block.name?.includes('[public]') || linkedHabit?.isPublic || (linkedHabit?.name || '').includes('[public]');
+                            const isBlockPublic = isPublicItem(block) || isPublicItem(linkedHabit);
                             isMasked = !isBlockPublic;
                         }
                     }
@@ -1277,7 +1265,7 @@ export default function MyDay({
                                     }}
                                 >
                                     {subBlocks.map((sub: any, sIdx: number) => {
-                                        if (isPublicView && !sub.isPublic && !(sub.name || '').includes('[public]')) {
+                                        if (isPublicView && !isPublicItem(sub)) {
                                             return null;
                                         }
                                         const subStart = block.startTime + (sub.startTimeOffset || 0);
@@ -1611,7 +1599,7 @@ export default function MyDay({
                                 e.dataTransfer.setData('time', habit.time || '30m');
                                 e.dataTransfer.setData('color', habitColor);
                                 e.dataTransfer.setData('routineGoalId', habit.id);
-                                e.dataTransfer.setData('isPublic', (habit.isPublic || (habit.name || '').includes('[public]')) ? 'true' : 'false');
+                                e.dataTransfer.setData('isPublic', (isPublicItem(habit)) ? 'true' : 'false');
                                 setTimeout(() => setShowMobileGoals(false), 0);
                             }}
                             onClick={() => {
@@ -1632,7 +1620,7 @@ export default function MyDay({
                                             duration: duration,
                                             color: habitColor,
                                             routineGoalId: habit.routineGoalId || habit.id,
-                                            isPublic: habit.isPublic || (habit.name || '').includes('[public]')
+                                            isPublic: isPublicItem(habit)
                                         });
                                         return {...t, blocks: newBlocks};
                                     }
@@ -1718,13 +1706,5 @@ export default function MyDay({
         </BaseModal>
 
         {/* Confirm Modal */}
-        {confirmConfig && (<ConfirmModal
-            onCancel={confirmConfig.onCancel}
-            onConfirm={confirmConfig.onConfirm}
-            title={confirmConfig.title}
-            message={confirmConfig.message}
-            isDanger={confirmConfig.isDanger}
-            confirmText={confirmConfig.confirmText}
-        />)}
     </div>);
 }

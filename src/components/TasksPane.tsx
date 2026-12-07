@@ -1,49 +1,23 @@
+import {useQuickTasks} from '../hooks/useQuickTasks';
+import {confirmThen} from './askConfirm';
+import {isPublicItem} from '../utils/publicItems';
 import {toast} from '../utils/toast';
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Trash2, X, Globe } from 'lucide-react';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
 import OrderControls from './OrderControls';
-import ConfirmModal from './ConfirmModal';
-import { sanitizeEntities, formatCompactDuration } from '../utils';
+import { formatCompactDuration } from '../utils';
 import { storageManager } from '../services/storageManager';
+import type { QuickTask } from '../types/routine';
 
-export interface QuickTask {
-  isPublic?: boolean;
-  id: string;
-  name: string;
-  completed: boolean;
-  createdAt?: string;
-  completedAt?: string;
-}
 
 export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) {
-  const [quickTasks, setQuickTasks] = useState<QuickTask[]>(() => {
-    return sanitizeEntities<QuickTask>(storageManager.getQuickTasks() as any);
-  });
+  const quickTasks = useQuickTasks();
+  const setQuickTasks = (next: QuickTask[] | ((prev: QuickTask[]) => QuickTask[])) => storageManager.updateQuickTasks(next);
   const [newQuickTask, setNewQuickTask] = useState('');
   const [newTaskPublic, setNewTaskPublic] = useState(true);
-  const [confirmConfig, setConfirmConfig] = useState<any>(null);
   const taskInputRef = React.useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    storageManager.updateQuickTasks(quickTasks as any);
-  }, [quickTasks]);
-
-  useEffect(() => {
-    const handleUpdate = () => {
-      const tasks = storageManager.getQuickTasks();
-      setQuickTasks(sanitizeEntities<QuickTask>(tasks as any));
-    };
-    window.addEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
-    const unsub = storageManager.subscribe((state) => {
-      setQuickTasks(sanitizeEntities<QuickTask>(state.tasks.quick as any));
-    });
-    return () => {
-      window.removeEventListener('whatchadoin_quick_tasks_updated', handleUpdate);
-      unsub();
-    };
-  }, []);
 
   useEffect(() => {
     const handleFabAddTask = () => {
@@ -56,8 +30,8 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
     return () => window.removeEventListener('fab:add-task', handleFabAddTask);
   }, []);
 
-  const activeTasks = quickTasks.filter(t => !t.completed && (!isPublicView || t.isPublic || (t.name || '').includes('[public]')));
-  const completedTasks = quickTasks.filter(t => t.completed && (!isPublicView || t.isPublic || (t.name || '').includes('[public]')));
+  const activeTasks = quickTasks.filter(t => !t.completed && (!isPublicView || isPublicItem(t)));
+  const completedTasks = quickTasks.filter(t => t.completed && (!isPublicView || isPublicItem(t)));
 
   const toggleTask = (id: string) => {
     const now = new Date().toISOString();
@@ -78,18 +52,17 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
   };
 
   const confirmDeleteAllCompleted = () => {
-    setConfirmConfig({
+    confirmThen({
       title: 'Delete All Completed Tasks',
+      confirmText: 'Clear finished',
       message: 'Clear all finished tasks? You can undo right after.',
       isDanger: true,
       onConfirm: () => {
         const before = quickTasks;
         const n = before.filter(t => t.completed).length;
         setQuickTasks(before.filter(t => !t.completed));
-        setConfirmConfig(null);
         toast(`Cleared ${n} finished ${n === 1 ? 'task' : 'tasks'}.`, () => setQuickTasks(before));
       },
-      onCancel: () => setConfirmConfig(null)
     });
   };
 
@@ -226,17 +199,6 @@ export default function TasksPane({ isPublicView }: { isPublicView?: boolean }) 
         )}
       </div>
 
-      {confirmConfig && (
-        <ConfirmModal
-          title={confirmConfig.title}
-          message={confirmConfig.message}
-          isDanger={confirmConfig.isDanger}
-          onConfirm={confirmConfig.onConfirm}
-          onCancel={confirmConfig.onCancel}
-          cancelText="Cancel"
-          confirmText="Clear finished"
-        />
-      )}
     </div>
   );
 }

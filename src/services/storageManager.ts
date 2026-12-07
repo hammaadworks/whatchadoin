@@ -604,11 +604,6 @@ class StorageManager {
                 console.error('[StorageManager] Error in listener:', e);
             }
         });
-
-        // Broadcast DOM custom event for loose coupling across existing components
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('whatchadoin_state_updated', { detail: state }));
-        }
     }
 
     private setBase(revision: number, updatedAt?: string): void {

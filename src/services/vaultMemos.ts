@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 /**
  * Vault memos, reached through the Obsidian plugin's bridge (window.__WHATCHADOIN_HOST__.memos).
  * Present only in plugin mode; the web app keeps its JSON memos (design log D37).
@@ -58,7 +59,7 @@ let requestedMemo: string | null = null;
 
 export function requestMemoOpen(path: string): void {
     requestedMemo = path;
-    window.dispatchEvent(new Event(OPEN_MEMO_EVENT));
+    dispatchAppEvent(OPEN_MEMO_EVENT);
 }
 
 export function takeRequestedMemo(): string | null {

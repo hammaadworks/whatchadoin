@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 import {useEffect, useRef, useState} from 'react';
 import {listModels, sendToProvider} from '../utils/aiProviders';
 import {ChevronDown, ExternalLink, PanelBottom, PanelRight, Send, Settings, X} from 'lucide-react';
@@ -24,7 +25,7 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
 
     const inHost = typeof window !== 'undefined' && !!(window as unknown as { __WHATCHADOIN_HOST__?: unknown }).__WHATCHADOIN_HOST__;
     const changeDock = (position: string) => {
-        if (isDocked) window.dispatchEvent(new CustomEvent('wcd:ai-dock', {detail: position}));
+        if (isDocked) dispatchAppEvent('wcd:ai-dock', position);
         if (channelRef.current) {
             channelRef.current.postMessage({type: 'DOCK_COMMAND', payload: position});
         }
@@ -36,8 +37,8 @@ export default function AIAgentApp({isDocked = false}: { isDocked?: boolean }) {
 
     // Docked: close the panel and open the app's Settings on the AI tab.
     const openKeySettings = () => {
-        window.dispatchEvent(new CustomEvent('wcd:ai-dock', {detail: 'closed'}));
-        window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'ai'}));
+        dispatchAppEvent('wcd:ai-dock', 'closed');
+        dispatchAppEvent('open_global_settings', 'ai');
     };
 
     const [config, setConfigState] = useState<AIConfig>(() => peekAIConfig());

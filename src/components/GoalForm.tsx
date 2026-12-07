@@ -1,12 +1,10 @@
-import {colorName} from '../utils/colors';
+import ColorSwatchPicker from './ColorSwatchPicker';
 import React from 'react';
-import {Copy, Globe, Palette, Star, Target, Wallet} from 'lucide-react';
+import {Copy, Globe, Star, Target, Wallet} from 'lucide-react';
 import type {GoalCategory} from '../utils/goalTransfer';
 import {useCurrency} from '../hooks/useCurrency';
 import CurrencyAmountInput from './CurrencyAmountInput';
 import {getVaultMemos} from '../services/vaultMemos';
-
-const PRESET_COLORS = ['#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4', '#1982C4', '#4361EE', '#6A4C93', '#F15BB5'];
 
 export interface GoalFormState {
     name: string;
@@ -46,18 +44,6 @@ export default function GoalForm({
                                      currentCategory
                                  }: GoalFormProps) {
     const { currency, currencySymbol } = useCurrency();
-    const isCustomColor = formData.color && !PRESET_COLORS.map(c => c.toLowerCase()).includes(formData.color.toLowerCase());
-
-    const handleColorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const hex = e.target.value;
-        const isValid = /^#[0-9A-F]{6}$/i.test(hex);
-        if (!isValid) {
-            setColorError('Invalid color');
-        } else {
-            setColorError('');
-        }
-        setFormData({...formData, color: hex.toUpperCase()});
-    };
 
     const targetCategory = formData.category || currentCategory || 'life';
     const isCostRequired = targetCategory === 'money' || Boolean(requireCost);
@@ -172,67 +158,7 @@ export default function GoalForm({
                         Theme Color
                         {colorError && <span style={{color: 'var(--danger)', marginLeft: '8px'}}>{colorError}</span>}
                     </label>
-                    <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center'}}>
-                        {PRESET_COLORS.slice(0, 8).map(c => {
-                            const isSelected = formData.color && formData.color.toLowerCase() === c.toLowerCase();
-                            return (<button
-                                    key={c}
-                                    type="button"
-                                    aria-label={`Colour ${colorName(c)}`}
-                                    aria-pressed={!!isSelected}
-                                    onClick={() => {
-                                        setColorError('');
-                                        setFormData({...formData, color: c});
-                                    }}
-                                    style={{
-                                        width: '30px',
-                                        height: '30px',
-                                        borderRadius: '50%',
-                                        padding: 0,
-                                        background: c,
-                                        border: `2px solid ${isSelected ? 'var(--text-strong)' : 'transparent'}`,
-                                        cursor: 'pointer',
-                                        transition: 'transform 0.1s',
-                                        transform: isSelected ? 'scale(1.1)' : 'scale(1)'
-                                    }}
-                                />);
-                        })}
-
-                        {/* Custom Color Picker */}
-                        <div style={{
-                            position: 'relative',
-                            width: '24px',
-                            height: '24px',
-                            borderRadius: '50%',
-                            background: isCustomColor ? formData.color : 'color-mix(in srgb, var(--ink) 10%, transparent)',
-                            border: `2px solid ${isCustomColor ? 'var(--text-strong)' : 'transparent'}`,
-                            cursor: 'pointer',
-                            transition: 'all 0.1s',
-                            transform: isCustomColor ? 'scale(1.1)' : 'scale(1)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: isCustomColor ? 'var(--text-strong)' : 'var(--text-secondary)'
-                        }}>
-                            {!isCustomColor && <Palette size={12}/>}
-                            <input name="auto_field_13"
-                                   type="color"
-                                   value={formData.color ? formData.color.toLowerCase() : 'var(--text-strong)'}
-                                   onChange={handleColorChange}
-                                   style={{
-                                       position: 'absolute',
-                                       top: '-10px',
-                                       left: '-10px',
-                                       width: '44px',
-                                       height: '44px',
-                                       cursor: 'pointer',
-                                       opacity: 0
-                                   }}
-                                   title="Custom colour"
-                                   aria-label="Custom colour"
-                            />
-                        </div>
-                    </div>
+                    <ColorSwatchPicker value={formData.color || ''} onChange={color => { setColorError(''); setFormData({...formData, color}); }}/>
                 </div>
 
                 <div style={{display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px', cursor: 'pointer'}}

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stateProblem } from './src/utils/stateShape'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -22,9 +23,6 @@ export function isSameOrigin(headers: Record<string, string | string[] | undefin
     }
     return true;
 }
-
-export const isValidStatePayload = (p: any): boolean =>
-    !!p && typeof p === 'object' && typeof p.revision === 'number' && Array.isArray(p.routines);
 
 export const isSafeLaunch = (profile: string, url: string): boolean =>
     /^[A-Za-z0-9 _-]{1,40}$/.test(profile) && /^https?:\/\//i.test(url);
@@ -118,9 +116,10 @@ function localDevBridgePlugin() {
                                         fs.mkdirSync(DATA_DIR, { recursive: true })
                                     }
                                     const parsed = JSON.parse(body)
-                                    if (!isValidStatePayload(parsed)) {
+                                    const problem = stateProblem(parsed)
+                                    if (problem) {
                                         res.statusCode = 400
-                                        res.end(JSON.stringify({ error: 'Invalid state payload' }))
+                                        res.end(JSON.stringify({ error: `Invalid state payload: ${problem}` }))
                                         return
                                     }
                                     const formatted = JSON.stringify(parsed, null, 2)

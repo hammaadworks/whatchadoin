@@ -7,7 +7,7 @@ import type { Habit, QuickTask, Routine } from '../types/routine';
 import type { NoteItem } from '../types/schema';
 import { getEffectiveHabitBlocks } from '../utils.ts';
 import { appendEntry, JOURNAL_INTRO, journalMemoId, journalTitle } from './journal.ts';
-
+import { addDays, sundayOf, weekdayOf, ymdLocal } from './localDate.ts';
 
 export interface GistHabit {
     id: string;
@@ -71,25 +71,6 @@ type DayLogs = Record<string, Record<string, boolean>>;
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_WORD = /\b(sun|mon|tue|wed|thu|fri|sat)(?:days?|nesdays?|urdays?|rsdays?|sdays?)?\b/gi;
-
-// ---------- local dates ----------
-
-export function ymd(d: Date): string {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function parseYmd(s: string): Date {
-    const [y = 1970, m = 1, d = 1] = s.split('-').map(Number);
-    return new Date(y, m - 1, d);
-}
-
-export function addDaysStr(s: string, n: number): string {
-    const d = parseYmd(s);
-    d.setDate(d.getDate() + n);
-    return ymd(d);
-}
-
-const weekdayOf = (s: string) => parseYmd(s).getDay();
 
 // ---------- habits ----------
 
@@ -179,21 +160,21 @@ const isDone = (logs: DayLogs | undefined, date: string, id: string) => logs?.[d
 
 /** Sunday-start week, like counters. */
 function weekDates(date: string): string[] {
-    const sunday = addDaysStr(date, -weekdayOf(date));
-    return Array.from({ length: 7 }, (_, i) => addDaysStr(sunday, i));
+    const sunday = sundayOf(date);
+    return Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
 }
 
 /** The habit's first day: its startDate, else the date in an app id ("rg-<ms>"), else null (= the routine's start). */
 export function createdOn(h: Habit): string | null {
     if (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) return h.startDate;
     const m = /^rg-(\d{13})$/.exec(h.id);
-    return m ? ymd(new Date(Number(m[1]))) : null;
+    return m ? ymdLocal(new Date(Number(m[1]))) : null;
 }
 
 function carriedOver(routine: Routine, habits: Habit[], date: string): GistCarry[] {
     const start = typeof routine.start === 'string' ? routine.start : '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start >= date) return [];
-    const yesterday = addDaysStr(date, -1);
+    const yesterday = addDays(date, -1);
     const last = typeof routine.end === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(routine.end) && routine.end < yesterday ? routine.end : yesterday;
     const logs = routine.dailyLogs;
     const late = routine.lateDone || {};
@@ -203,10 +184,10 @@ function carriedOver(routine: Routine, habits: Habit[], date: string): GistCarry
         const from = made && made > start ? made : start;
         const dates: string[] = [];
         const lateToday: string[] = [];
-        for (let d = last; d >= from; d = addDaysStr(d, -1)) {
+        for (let d = last; d >= from; d = addDays(d, -1)) {
             if (!dueOn(h, routine, d)) continue;
             const at = late[d]?.[h.id];
-            if (at && ymd(new Date(at)) === date) lateToday.push(d);
+            if (at && ymdLocal(new Date(at)) === date) lateToday.push(d);
             else if (!isDone(logs, d, h.id)) dates.push(d);
         }
         if (dates.length || lateToday.length) out.push({ habitId: h.id, name: h.name, dates, lateToday });
@@ -242,7 +223,7 @@ function parseBlock(date: string, block: string): GistMilestone & { done: boolea
 
 function milestonesFor(src: GistSource, date: string) {
     const doneMap = src.milestonesDone || {};
-    const horizon = addDaysStr(date, 7);
+    const horizon = addDays(date, 7);
     const due: GistMilestone[] = [];
     const upcoming: GistMilestone[] = [];
     for (const d of Object.keys(src.milestones || {}).sort()) {
@@ -289,7 +270,7 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         .sort((a, b) => (a.h.startTime ?? -1) - (b.h.startTime ?? -1) || a.i - b.i)
         .map(({ h }) => h);
 
-    const tomorrow = addDaysStr(date, 1);
+    const tomorrow = addDays(date, 1);
     const tBlocks = getEffectiveHabitBlocks(templateFor(routine, tomorrow)?.blocks || []).sort((a, b) => a.startTime - b.startTime);
     const special = all.filter(h => {
         const days = habitDays(h, routine);

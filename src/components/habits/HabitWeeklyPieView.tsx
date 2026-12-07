@@ -1,3 +1,5 @@
+import SearchSortBar from '../SearchSortBar';
+import {isPublicItem} from '../../utils/publicItems';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import {
     PieChart,
@@ -10,7 +12,6 @@ import {
     CalendarDays,
     Clock,
     PieChart as PieChartIcon,
-    Search,
     ArrowUpDown,
     X,
     Sparkles,
@@ -196,7 +197,7 @@ export default function HabitWeeklyPieView({
     // 2. Compute weekly allocations for all visible habits
     const { allocatedHabits, unallocatedHabits, totalWeeklyMinsAll, maxAllocatedMins, overallDailyAvgMins, overallDailyCapacityPercent } = useMemo(() => {
         const visibleHabits = (habits || []).filter(h =>
-            !isPublicView || h.isPublic || (h.name || '').includes('[public]')
+            !isPublicView || isPublicItem(h)
         );
 
         let totalWeeklySum = 0;
@@ -1562,54 +1563,7 @@ export default function HabitWeeklyPieView({
                 )}
 
                 {/* Search Bar */}
-                <div style={{ position: 'relative' }}>
-                    <Search
-                        size={12}
-                        style={{
-                            position: 'absolute',
-                            left: '9px',
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            color: 'var(--text-secondary)'
-                        }}
-                    />
-                    <input
-                        type="text"
-                        placeholder="Search habits or days..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        style={{
-                            width: '100%',
-                            padding: '5px 8px 5px 28px',
-                            fontSize: '11.5px',
-                            borderRadius: '6px',
-                            border: '1px solid var(--panel-border)',
-                            background: 'color-mix(in srgb, var(--ink) 10%, transparent)',
-                            color: 'var(--text-primary)',
-                            outline: 'none',
-                            boxSizing: 'border-box'
-                        }}
-                    />
-                    {searchQuery && (
-                        <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            style={{
-                                position: 'absolute',
-                                right: '7px',
-                                top: '50%',
-                                transform: 'translateY(-50%)',
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'var(--text-secondary)',
-                                cursor: 'pointer',
-                                padding: 0
-                            }}
-                        >
-                            <X size={12} />
-                        </button>
-                    )}
-                </div>
+                <SearchSortBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} placeholder="Search habits or days..." customButton={null}/>
             </div>
 
             {/* Main Content Area */}

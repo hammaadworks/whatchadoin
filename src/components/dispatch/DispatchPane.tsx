@@ -21,13 +21,11 @@ import type {
     PlatformConfig,
     BaseSlotTemplate
 } from '../../types/dispatch';
+import {addDays, formatDay, todayYmd} from '../../utils/localDate';
 import {
     loadDispatchData,
     saveDispatchData,
-    getTodayDateStr,
     getMinAllowedDateStr,
-    formatDisplayDate,
-    addDays,
     getResolvedPlatformSlots,
     toggleSlotCompletion,
     addAdHocSlot,
@@ -41,7 +39,7 @@ import {
 
 export default function DispatchPane() {
     const [dispatchData, setDispatchData] = useState<ContentDispatchStorage>(loadDispatchData);
-    const [selectedDate, setSelectedDate] = useState<string>(getTodayDateStr);
+    const [selectedDate, setSelectedDate] = useState<string>(todayYmd);
     const [selectedPersonaId, setSelectedPersonaId] = useState<string>('all');
     const [adHocInputs, setAdHocInputs] = useState<Record<string, string>>({});
 
@@ -71,7 +69,7 @@ export default function DispatchPane() {
     }, [reloadData]);
 
     // 14-day limit calculation
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const minAllowedDate = getMinAllowedDateStr(today);
     const isAtMinPastLimit = selectedDate <= minAllowedDate;
 
@@ -279,7 +277,7 @@ export default function DispatchPane() {
                             minWidth: '100px',
                             textAlign: 'center'
                         }}>
-                            {formatDisplayDate(selectedDate)}
+                            {formatDay(selectedDate)}
                         </span>
                         <button
                             onClick={handleNextDay}

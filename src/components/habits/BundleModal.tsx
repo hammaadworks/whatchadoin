@@ -1,3 +1,4 @@
+import {isPublicItem} from '../../utils/publicItems';
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, Package, Check } from 'lucide-react';
 import BaseModal from '../BaseModal';
@@ -72,7 +73,7 @@ export default function BundleModal({
             name: habit.name || 'Untitled Habit',
             duration: durationMins,
             color,
-            isPublic: habit.isPublic ?? (habit.name || '').includes('[public]')
+            isPublic: isPublicItem(habit)
         };
 
         setItems(prev => [...prev, newItem]);

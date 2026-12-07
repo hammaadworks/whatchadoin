@@ -1,3 +1,4 @@
+import {askConfirm} from './askConfirm';
 import * as React from 'react';
 import {DatabaseBackup, Import, Settings, CheckCircle2, AlertTriangle, RefreshCw, CloudOff, Loader2, ExternalLink, Clock} from 'lucide-react';
 import BaseModal from './BaseModal';
@@ -7,7 +8,6 @@ import Dropdown from './Dropdown';
 import { useCurrency, CURRENCIES } from '../hooks/useCurrency';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { triggerManualSync } from '../sync';
-import {askConfirm} from './askConfirm';
 
 interface SyncForm {
     token: string;

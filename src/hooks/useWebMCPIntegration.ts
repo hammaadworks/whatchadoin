@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 import {analyseCoins, NO_EARNINGS} from '../utils/coinsModel';
 import {useCallback} from 'react';
 import {useWebMCP} from 'use-webmcp-tool';
@@ -6,7 +7,6 @@ import {
     loadCounters,
     saveCounters,
     clearCounterBacklog,
-    getTodayDateStr,
     recordCounterDelta,
     resetCounterDay,
     calculateCounterStats,
@@ -25,71 +25,14 @@ import {
 } from '../utils/dispatchStore';
 import type { CounterItem, CounterCadence } from '../types/counter';
 
-export const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-export function parseTimeStringToMinutes(val: string | number): number {
-    if (typeof val === 'number') {
-        return Math.max(0, Math.min(1439, Math.round(val)));
-    }
-    if (!val) return 0;
-    const str = String(val).trim().toLowerCase();
-
-    // Pure integer minutes string e.g. "840"
-    if (/^\d+$/.test(str)) {
-        return Math.max(0, Math.min(1439, parseInt(str, 10)));
-    }
-
-    const isPm = /pm/i.test(str);
-    const isAm = /am/i.test(str);
-    const cleaned = str.replace(/[apm\s]/gi, '');
-
-    if (cleaned.includes(':')) {
-        const parts = cleaned.split(':');
-        let h = parseInt(parts[0] || '0', 10);
-        const m = parseInt(parts[1] || '0', 10);
-        if (isPm && h < 12) h += 12;
-        if (isAm && h === 12) h = 0;
-        return Math.max(0, Math.min(1439, (h * 60) + m));
-    }
-
-    let h = parseInt(cleaned || '0', 10);
-    if (isPm && h < 12) h += 12;
-    if (isAm && h === 12) h = 0;
-    return Math.max(0, Math.min(1439, h * 60));
-}
-
-export function formatMinutesToTime(minutes: number): string {
-    const h = Math.floor(minutes / 60) % 24;
-    const m = (minutes % 60).toString().padStart(2, '0');
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const displayH = h % 12 === 0 ? 12 : h % 12;
-    return `${displayH}:${m} ${ampm}`;
-}
-
-export function normalizeDayName(dayStr: string): string | null {
-    if (!dayStr) return null;
-    const s = dayStr.trim().toLowerCase();
-    for (const d of DAYS_OF_WEEK) {
-        if (d.toLowerCase().startsWith(s.slice(0, 3))) {
-            return d;
-        }
-    }
-    return null;
-}
-
-export function formatDate(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
+import { DAYS_OF_WEEK, formatMinutesToTime, normalizeDayName, parseTimeStringToMinutes } from '../utils/time';
+import { datesBetween, todayYmd } from '../utils/localDate';
 import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
 import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
 import { createMemo as createMemoTool, deleteMemo as deleteMemoTool, editMemo as editMemoTool, readMemos as readMemosTool } from '../services/memoTools';
-import { buildDailyGist, carriesOver, dropDayKey, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
+import { buildDailyGist, carriesOver, dropDayKey, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
 import { addJournalEntry, readJournalMonth } from '../services/journalStore';
 
 const getToolDescription = (name: string) => AI_TOOL_DEFINITIONS.find(t => t.function.name === name)?.function.description || name;
@@ -154,7 +97,7 @@ export function useWebMCPIntegration({
         const newEntry = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, year, month, amount, source, notes: String(inputs?.notes || '') };
         const updated = [...entries, newEntry];
         localStorage.setItem('whatchadoin_coins_entries', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
+        dispatchAppEvent('whatchadoin_coins_updated');
         return { success: true, message: 'Added entry for ' + inputs.year + '-' + inputs.month };
     }, []);
 
@@ -170,9 +113,7 @@ export function useWebMCPIntegration({
         const allWalletGoals = getAllWalletGoals(lifeGoals, activeRoutine?.routineGoals, moneyGoals);
         const walletTotalRemaining = allWalletGoals.filter(g => !g.completed).reduce((sum, g) => sum + (g.cost || 0), 0);
 
-        const rawHabits = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const rawHabits = habitsOf(activeRoutine);
 
         
         const coinsEntries = JSON.parse(localStorage.getItem('whatchadoin_coins_entries') || '[]');
@@ -326,9 +267,7 @@ export function useWebMCPIntegration({
             };
         });
 
-        const rawHabits = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const rawHabits = habitsOf(activeRoutine);
 
         const habitsBank = (Array.isArray(rawHabits) ? rawHabits : []).map((h: any) => {
             const durMin = typeof h.duration === 'number' ? h.duration : parseDuration(h.duration || h.time || '15m');
@@ -522,7 +461,7 @@ export function useWebMCPIntegration({
 
         const newHabit = {
             id: crypto.randomUUID(),
-            startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : getTodayDateStr(),
+            startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : todayYmd(),
             name: habitName,
             desc: inputs.desc || '',
             ...(parseTags(inputs.tags).length ? { tags: parseTags(inputs.tags) } : {}),
@@ -607,9 +546,7 @@ export function useWebMCPIntegration({
             throw new Error("Invalid parameters: name, startTime, and duration are required");
         }
         // A block is always a scheduled habit (D-blocks-need-habits): no free-floating blocks.
-        const habitsList: any[] = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const habitsList: any[] = habitsOf(activeRoutine);
         const matchingHabit = habitsList.find((h: any) => h.name?.trim().toLowerCase() === inputs.name?.trim().toLowerCase());
         if (!matchingHabit) throw new Error(`No habit named '${inputs.name}'. Create the habit first (add_habit), then schedule it.`);
 
@@ -820,9 +757,7 @@ export function useWebMCPIntegration({
         }
 
         // Habit Bank Fallback
-        const rawHabits = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const rawHabits = habitsOf(activeRoutine);
         const matchedHabit = (Array.isArray(rawHabits) ? rawHabits : []).find((h: any) =>
             h.id === inputs.habitName ||
             (h.name && h.name.toLowerCase().includes(inputs.habitName.toLowerCase().trim()))
@@ -1121,7 +1056,7 @@ export function useWebMCPIntegration({
         };
         const updated = [newTask, ...tasks];
         localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
+        dispatchAppEvent('whatchadoin_quick_tasks_updated');
         return { success: true, message: `Task '${taskName}' added.` };
     }, []);
 
@@ -1195,7 +1130,7 @@ export function useWebMCPIntegration({
         const newQuote = { id: Date.now().toString(), text };
         const updated = [...quotes, newQuote];
         localStorage.setItem('whatchadoin_quotes', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quotes_updated'));
+        dispatchAppEvent('whatchadoin_quotes_updated');
         return { success: true, quote: newQuote, message: `Quote added: "${text}"` };
     }, []);
 
@@ -1239,7 +1174,7 @@ export function useWebMCPIntegration({
         const updated = [...tasks];
         updated[taskIndex] = updatedTask;
         localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
+        dispatchAppEvent('whatchadoin_quick_tasks_updated');
 
         return {
             success: true,
@@ -1279,7 +1214,7 @@ export function useWebMCPIntegration({
         const deletedName = tasks[taskIndex].name;
         const updated = tasks.filter((_, idx) => idx !== taskIndex);
         localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
+        dispatchAppEvent('whatchadoin_quick_tasks_updated');
 
         return { success: true, message: `Task '${deletedName}' deleted.` };
     }, []);
@@ -1302,7 +1237,7 @@ export function useWebMCPIntegration({
         const activeTasks = tasks.filter((t: any) => !t.completed);
         const deletedCount = tasks.length - activeTasks.length;
         localStorage.setItem('whatchadoin_quick_tasks', JSON.stringify(activeTasks));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quick_tasks_updated'));
+        dispatchAppEvent('whatchadoin_quick_tasks_updated');
 
         return { success: true, deletedCount, message: `Cleared ${deletedCount} completed tasks.` };
     }, []);
@@ -1595,14 +1530,12 @@ export function useWebMCPIntegration({
     const handleToggleHabitLog = useCallback(async (inputs: any) => {
         const query = (inputs.name || '').toLowerCase().trim();
         const habitId = inputs.habitId;
-        const currentHabits = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const currentHabits = habitsOf(activeRoutine);
 
         const habit = findByNameOrId(currentHabits, habitId, query);
         if (!habit) throw new Error(`Habit '${habitId || inputs.name}' not found.`);
 
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
         const isCompleted = inputs.completed !== undefined ? Boolean(inputs.completed) : !activeRoutine?.dailyLogs?.[dateStr]?.[habit.id];
         updateActiveRoutine(setHabitDone(activeRoutine, dateStr, habit.id, isCompleted));
 
@@ -1677,7 +1610,7 @@ export function useWebMCPIntegration({
             start: inputs.start !== undefined ? inputs.start : currentRoutines[idx].start,
             end: inputs.end !== undefined ? inputs.end : currentRoutines[idx].end
         };
-        const routineHabits = Array.isArray(updatedRoutine.habits) ? updatedRoutine.habits : [...(updatedRoutine.habits?.daily || []), ...(updatedRoutine.habits?.weekly || [])];
+        const routineHabits = habitsOf(updatedRoutine);
         if (inputs.journalHabitId !== undefined) {
             const hid = String(inputs.journalHabitId || '').trim();
             if (hid && !routineHabits.some((h: any) => h.id === hid)) throw new Error(`Habit '${hid}' is not in routine '${updatedRoutine.name}'.`);
@@ -1796,7 +1729,7 @@ export function useWebMCPIntegration({
         const deleted = quotes[idx];
         quotes.splice(idx, 1);
         localStorage.setItem('whatchadoin_quotes', JSON.stringify(quotes));
-        window.dispatchEvent(new CustomEvent('whatchadoin_quotes_updated'));
+        dispatchAppEvent('whatchadoin_quotes_updated');
 
         return { success: true, message: `Quote "${deleted.text}" deleted.` };
     }, []);
@@ -1836,7 +1769,7 @@ export function useWebMCPIntegration({
         const deleted = entries[idx];
         entries.splice(idx, 1);
         localStorage.setItem('whatchadoin_coins_entries', JSON.stringify(entries));
-        window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
+        dispatchAppEvent('whatchadoin_coins_updated');
 
         return { success: true, message: `Deleted entry for ${deleted.year}-${deleted.month} (${deleted.source}: ${deleted.amount}).` };
     }, []);
@@ -1861,7 +1794,7 @@ export function useWebMCPIntegration({
 
         targets[String(inputs.year)] = Number(inputs.target);
         localStorage.setItem('whatchadoin_coins_targets', JSON.stringify(targets));
-        window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
+        dispatchAppEvent('whatchadoin_coins_updated');
 
         return { success: true, message: `Coins annual target for ${inputs.year} set to ${inputs.target}.` };
     }, []);
@@ -1877,7 +1810,7 @@ export function useWebMCPIntegration({
     // 35. Read Counters
     const handleReadCounters = useCallback(async () => {
         const counters = loadCounters();
-        const dateStr = getTodayDateStr();
+        const dateStr = todayYmd();
         const enriched = counters.map(c => {
             const stats = calculateCounterStats(c, dateStr);
             return {
@@ -1961,7 +1894,7 @@ export function useWebMCPIntegration({
         if (!target) throw new Error(`Counter '${counterId || inputs.name}' not found.`);
 
         if (inputs.clearBacklog) {
-            saveCounters(counters.map(c => c.id === target.id ? clearCounterBacklog(c, getTodayDateStr()) : c));
+            saveCounters(counters.map(c => c.id === target.id ? clearCounterBacklog(c, todayYmd()) : c));
             return { success: true, message: `Cleared the carried-over amount for counter '${target.name}'.` };
         }
         resetCounterDay(counters, target.id);
@@ -1995,7 +1928,7 @@ export function useWebMCPIntegration({
             createdAt: Date.now(),
             todayCount: 0,
             backlog: 0,
-            lastActiveDate: getTodayDateStr(),
+            lastActiveDate: todayYmd(),
             pastDaysCount: 0,
             pastTotalDid: 0,
             todayEvents: []
@@ -2019,7 +1952,7 @@ export function useWebMCPIntegration({
         const query = (inputs.name || '').toLowerCase().trim();
         const target = counters.find(c => c.id === inputs.counterId) || counters.find(c => query && c.name.toLowerCase() === query) || counters.find(c => query && c.name.toLowerCase().includes(query));
         if (!target) throw new Error(`Counter '${inputs.counterId || inputs.name}' not found.`);
-        const today = getTodayDateStr();
+        const today = todayYmd();
         const c: CounterItem = { ...target };
         const changed: string[] = [];
         let newTarget: number | null = null;
@@ -2136,7 +2069,7 @@ export function useWebMCPIntegration({
         milestones[inputs.date] = existing ? `${existing}\n\n${newBlock}` : newBlock;
 
         localStorage.setItem('whatchadoin_milestones', JSON.stringify(milestones));
-        window.dispatchEvent(new CustomEvent('whatchadoin_milestones_updated', { detail: milestones }));
+        dispatchAppEvent('whatchadoin_milestones_updated', milestones);
 
         return { success: true, date: inputs.date, message: `Milestone added for ${inputs.date}.` };
     }, []);
@@ -2179,7 +2112,7 @@ export function useWebMCPIntegration({
         }
 
         localStorage.setItem('whatchadoin_milestones', JSON.stringify(milestones));
-        window.dispatchEvent(new CustomEvent('whatchadoin_milestones_updated', { detail: milestones }));
+        dispatchAppEvent('whatchadoin_milestones_updated', milestones);
 
         return { success: true, message: `Milestone(s) deleted for ${inputs.date}.` };
     }, []);
@@ -2194,7 +2127,7 @@ export function useWebMCPIntegration({
 
     // 43. Read Timelogs
     const handleReadTimelogs = useCallback(async (inputs: any) => {
-        const dateStr = inputs?.date || getTodayDateStr();
+        const dateStr = inputs?.date || todayYmd();
         const logs = (activeRoutine?.timeLogs && activeRoutine.timeLogs[dateStr]) || [];
         return {
             date: dateStr,
@@ -2216,7 +2149,7 @@ export function useWebMCPIntegration({
         if (!inputs.startTime || !inputs.endTime) {
             throw new Error("Invalid parameters: startTime and endTime are required.");
         }
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
         const currentLogs = { ...(activeRoutine?.timeLogs || {}) };
         const dayLogs = [...(currentLogs[dateStr] || [])];
 
@@ -2272,7 +2205,7 @@ export function useWebMCPIntegration({
 
     // 45. Delete Timelog
     const handleDeleteTimelog = useCallback(async (inputs: any) => {
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
         const currentLogs = { ...(activeRoutine?.timeLogs || {}) };
         const dayLogs = [...(currentLogs[dateStr] || [])];
 
@@ -2322,7 +2255,7 @@ export function useWebMCPIntegration({
             throw new Error(`Habit bundle '${inputs.bundleId || inputs.name}' not found.`);
         }
 
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
         const ids = bundle.items.map((item: any) => item.habitId);
         const isCurrentlyDone = ids.every((id: string) => Boolean(activeRoutine?.dailyLogs?.[dateStr]?.[id]));
         const targetDone = inputs.completed !== undefined ? Boolean(inputs.completed) : !isCurrentlyDone;
@@ -2348,7 +2281,7 @@ export function useWebMCPIntegration({
     // 48. Read Content Dispatch
     const handleReadDispatch = useCallback(async (inputs: any) => {
         const data = loadDispatchData();
-        const dateStr = inputs?.date || getTodayDateStr();
+        const dateStr = inputs?.date || todayYmd();
         const personas = data.personas || [];
         const activePersona = personas.find(p => p.id === data.selectedPersonaId) || personas[0];
         const platformsWithSlots = (activePersona?.platforms || []).map(plat => ({
@@ -2380,10 +2313,10 @@ export function useWebMCPIntegration({
     const handleToggleDispatchSlot = useCallback(async (inputs: any) => {
         if (!inputs.slotId) throw new Error("Invalid parameters: slotId is required.");
         const data = loadDispatchData();
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
 
         toggleSlotCompletion(data, dateStr, inputs.slotId);
-        window.dispatchEvent(new CustomEvent('whatchadoin_content_dispatch_updated'));
+        dispatchAppEvent('whatchadoin_dispatch_updated');
         return { success: true, slotId: inputs.slotId, date: dateStr, message: `Toggled dispatch slot '${inputs.slotId}' for ${dateStr}.` };
     }, []);
 
@@ -2401,10 +2334,10 @@ export function useWebMCPIntegration({
             throw new Error("Invalid parameters: platformId and title are required.");
         }
         const data = loadDispatchData();
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
 
         addAdHocSlot(data, dateStr, inputs.platformId, inputs.title);
-        window.dispatchEvent(new CustomEvent('whatchadoin_content_dispatch_updated'));
+        dispatchAppEvent('whatchadoin_dispatch_updated');
         return { success: true, message: `Ad-hoc dispatch post '${inputs.title}' scheduled for ${dateStr}.` };
     }, []);
 
@@ -2421,7 +2354,7 @@ export function useWebMCPIntegration({
         const curr = (inputs.currency || '').trim().toUpperCase();
         if (!curr) throw new Error("Invalid parameters: currency is required.");
         localStorage.setItem('whatchadoin_currency', curr);
-        window.dispatchEvent(new CustomEvent('whatchadoin_currency_updated', { detail: curr }));
+        dispatchAppEvent('whatchadoin_currency_updated', curr);
         return { success: true, currency: curr, message: `Currency set to ${curr}.` };
     }, []);
 
@@ -2442,11 +2375,9 @@ export function useWebMCPIntegration({
 
         if (!targetRoutine) throw new Error("No routine found.");
 
-        const startStr = targetRoutine.start || getTodayDateStr();
-        const todayStr = getTodayDateStr();
-        const currentHabits = Array.isArray(targetRoutine.habits)
-            ? targetRoutine.habits
-            : [...(targetRoutine?.habits?.daily || []), ...(targetRoutine?.habits?.weekly || [])];
+        const startStr = targetRoutine.start || todayYmd();
+        const todayStr = todayYmd();
+        const currentHabits = habitsOf(targetRoutine);
 
         const filteredHabits = queryHabit
             ? currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit))
@@ -2460,16 +2391,7 @@ export function useWebMCPIntegration({
         const habitProgress = targetRoutine.habitProgress || {};
 
         // Generate date list chronologically from start to today
-        const startDate = new Date(startStr);
-        const todayDate = new Date(todayStr);
-        const dates: string[] = [];
-        const curr = new Date(startDate);
-        let count = 0;
-        while (curr <= todayDate && count < 365) {
-            dates.push(formatDate(curr));
-            curr.setDate(curr.getDate() + 1);
-            count++;
-        }
+        const dates = datesBetween(startStr, todayStr);
         if (dates.length === 0) dates.push(todayStr);
 
         const laggingItems: Array<{
@@ -2545,7 +2467,7 @@ export function useWebMCPIntegration({
         if (!queryHabit) throw new Error("habitName is required.");
 
         const durationMinutes = Number(inputs.durationMinutes) || 0;
-        const todayStr = getTodayDateStr();
+        const todayStr = todayYmd();
 
         const targetRoutines = inputs.routineId
             ? (routines || []).filter((r: any) => r.id === inputs.routineId || r.name?.toLowerCase().includes(inputs.routineId.toLowerCase()))
@@ -2556,9 +2478,7 @@ export function useWebMCPIntegration({
         const updatedRoutines = [...(routines || [])];
 
         for (const routine of targetRoutines) {
-            const currentHabits = Array.isArray(routine.habits)
-                ? routine.habits
-                : [...(routine?.habits?.daily || []), ...(routine?.habits?.weekly || [])];
+            const currentHabits = habitsOf(routine);
 
             const matchedHabits = currentHabits.filter((h: any) => h.name && h.name.toLowerCase().includes(queryHabit));
             if (matchedHabits.length === 0) continue;
@@ -2572,16 +2492,7 @@ export function useWebMCPIntegration({
             const timeLogs = { ...(routineCopy.timeLogs || {}) };
 
             const startStr = routineCopy.start || todayStr;
-            const startDate = new Date(startStr);
-            const todayDate = new Date(todayStr);
-            const dates: string[] = [];
-            const curr = new Date(startDate);
-            let count = 0;
-            while (curr <= todayDate && count < 365) {
-                dates.push(formatDate(curr));
-                curr.setDate(curr.getDate() + 1);
-                count++;
-            }
+            const dates = datesBetween(startStr, todayStr);
             if (dates.length === 0) dates.push(todayStr);
 
             for (const h of matchedHabits) {
@@ -2647,7 +2558,7 @@ export function useWebMCPIntegration({
                 const activeUpdated = updatedRoutines.find((r: any) => r.id === activeRoutine.id);
                 if (activeUpdated) updateActiveRoutine(activeUpdated);
             }
-            window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+            dispatchAppEvent('whatchadoin_counters_updated');
         }
 
         return {
@@ -2673,11 +2584,9 @@ export function useWebMCPIntegration({
         const queryHabit = (inputs.habitName || '').toLowerCase().trim();
         const progressAmount = Number(inputs.progressAmount) || 0;
         const unit = inputs.unit || 'minutes';
-        const dateStr = inputs.date || getTodayDateStr();
+        const dateStr = inputs.date || todayYmd();
 
-        const currentHabits = Array.isArray(activeRoutine?.habits)
-            ? activeRoutine.habits
-            : [...(activeRoutine?.habits?.daily || []), ...(activeRoutine?.habits?.weekly || [])];
+        const currentHabits = habitsOf(activeRoutine);
 
         const habit = currentHabits.find((h: any) => h.id === inputs.habitId || (queryHabit && h.name && h.name.toLowerCase().includes(queryHabit)));
         if (!habit) throw new Error(`Habit '${inputs.habitName || inputs.habitId}' not found.`);
@@ -2741,7 +2650,7 @@ export function useWebMCPIntegration({
             });
             if (counterUpdated) {
                 localStorage.setItem('whatchadoin_counters', JSON.stringify(updatedCounters));
-                window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+                dispatchAppEvent('whatchadoin_counters_updated');
             }
         } catch {}
 
@@ -2771,7 +2680,7 @@ export function useWebMCPIntegration({
 
     // Daily Gist (design log section 33): same data as the gist screen and the MCP tool
     const handleReadDailyGist = useCallback(async (inputs: any = {}) => {
-        const date = inputs.date || getTodayDateStr();
+        const date = inputs.date || todayYmd();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
         if (!activeRoutine) throw new Error('No active routine found.');
         const st = storageManager.getState();
@@ -2800,7 +2709,7 @@ export function useWebMCPIntegration({
     });
 
     const handleAddJournalEntry = useCallback(async (inputs: any = {}) => {
-        const date = inputs.date || getTodayDateStr();
+        const date = inputs.date || todayYmd();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
         if (!activeRoutine) throw new Error('No active routine found.');
         const text = typeof inputs.text === 'string' ? inputs.text : '';
@@ -2819,7 +2728,7 @@ export function useWebMCPIntegration({
     });
 
     const handleReadJournal = useCallback(async (args: any = {}) => {
-        const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : getTodayDateStr().slice(0, 7);
+        const month = typeof args?.month === 'string' && /^\d{4}-\d{2}$/.test(args.month) ? args.month : todayYmd().slice(0, 7);
         return await readJournalMonth(month);
     }, []);
 

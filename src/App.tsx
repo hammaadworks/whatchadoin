@@ -1,11 +1,14 @@
-import {setHabitDone} from './utils/dailyGist';
+import TabBar from './components/TabBar';
+import {dispatchAppEvent} from './utils/events';
+import {askConfirm, confirmThen} from './components/askConfirm';
+import {isPublicItem} from './utils/publicItems';
+import {habitsOf, setHabitDone} from './utils/dailyGist';
 import Toast from './components/Toast';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
 import {getContainerWidth} from './hooks/useContainerWidth';
 import * as React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import MyDay from './components/MyDay';
-import ConfirmModal from './components/ConfirmModal';
 import {saveSyncConfig, normalizeRemotePayload, granularUnionMerge} from './sync';
 import {storageManager} from './services/storageManager';
 import {AI_CONFIG_EVENT, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig} from './services/aiConfigStore';
@@ -20,6 +23,15 @@ import {getVaultMemos, requestMemoOpen} from './services/vaultMemos';
 import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
 import type {CalendarSubTab} from './types/ui';
 import {addAppEventListener} from './utils/events';
+import {todayYmd} from './utils/localDate';
+
+const GOAL_TABS = [{id: 'life', label: 'Life'}, {id: 'routine', label: 'Routine'}, {id: 'money', label: 'Money'}] as const;
+type GoalTab = typeof GOAL_TABS[number]['id'];
+const CENTER_TABS = [
+    {id: 'tasks', label: 'Tasks', icon: ListTodo}, {id: 'myday', label: 'My Day', icon: Clock}, {id: 'calendar', label: 'Calendar', icon: Calendar},
+    {id: 'coins', label: 'Coins', icon: TrendingUp}, {id: 'memo', label: 'Memo', icon: BookOpen}, {id: 'counters', label: 'Counters', icon: Hash}
+] as const;
+type CenterTab = typeof CENTER_TABS[number]['id'];
 
 function safeLazy<T extends React.ComponentType<any>>(factory: () => Promise<{ default: T }>) {
     return React.lazy(async () => {
@@ -202,7 +214,7 @@ export default function App() {
     }, [activeCenterTab]);
 
     useEffect(() => {
-        const unsubscribe = addAppEventListener<{ date: string; name?: string }>('navigate-to-milestone', (e) => {
+        const unsubscribe = addAppEventListener('navigate-to-milestone', (e) => {
             const date = e.detail?.date;
             if (!date) return;
 
@@ -246,7 +258,6 @@ export default function App() {
     const [showRoutineModal, setShowRoutineModal] = useState<boolean>(false);
     const [routineModalView, setRoutineModalView] = useState<'list' | 'edit'>('list'); // 'list' | 'edit'
     const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
-    const [confirmConfig, setConfirmConfig] = useState<any>(null);
     const [isMidPaneExpanded, setIsMidPaneExpanded] = useState<boolean>(true);
     const [isPublicView, setIsPublicView] = useState(false);
     const [isLeftPaneExpanded, setIsLeftPaneExpanded] = useState<boolean>(false);
@@ -477,18 +488,15 @@ export default function App() {
         const channel = new BroadcastChannel('whatchadoin_ai_channel');
 
         const broadcastState = () => {
-            const coinsEntries = JSON.parse(localStorage.getItem('whatchadoin_coins_entries') || '[]');
-            const coinsTargets = JSON.parse(localStorage.getItem('whatchadoin_coins_targets') || '{}');
-            const quickTasks = JSON.parse(localStorage.getItem('whatchadoin_quick_tasks') || '[]');
-            const counters = JSON.parse(localStorage.getItem('whatchadoin_counters') || '[]');
+            const {coins, counters, tasks} = storageManager.getState();
             const s = stateRef.current;
             const appState = {
                 activeRoutine: s.activeRoutine,
                 routines: s.routines,
                 lifeGoals: s.lifeGoals,
                 moneyGoals: s.moneyGoals,
-                quickTasks,
-                coins: {entries: coinsEntries, targets: coinsTargets},
+                quickTasks: tasks.quick,
+                coins,
                 counters,
                 activeCenterTab: s.activeCenterTab,
                 activeLeftTab: s.activeLeftTab
@@ -550,7 +558,7 @@ export default function App() {
                 const rawContent = event.target.result.toString();
                 const importedState = normalizeRemotePayload(rawContent);
 
-                setConfirmConfig({
+                confirmThen({
                     title: 'Import & Merge Backup',
                     message: 'This will merge the imported routines, memos, goals, counters, and tasks with your existing data. Existing items will be preserved and new items will be added. Do you want to proceed?',
                     isDanger: false,
@@ -567,18 +575,16 @@ export default function App() {
 
                         setShowRoutineModal(false);
                         setShowSettingsModal(false);
-                        setConfirmConfig(null);
                     },
-                    onCancel: () => setConfirmConfig(null)
                 });
             } catch (err: any) {
                 console.error('Failed to import backup', err);
-                setConfirmConfig({
+                void askConfirm({
                     title: 'Import Failed',
                     message: 'The selected file is not a valid whatchadoin backup JSON file: ' + (err?.message || 'Invalid format'),
                     isDanger: true,
-                    onConfirm: () => setConfirmConfig(null),
-                    onCancel: null
+                    notice: true,
+                    confirmText: 'OK'
                 });
             }
         };
@@ -587,10 +593,7 @@ export default function App() {
     };
 
     const routineGoals = activeRoutine.routineGoals || [];
-    let habits = activeRoutine.habits || [];
-    if (!Array.isArray(habits)) {
-        habits = [...(habits.daily || []), ...(habits.weekly || [])];
-    }
+    const habits = habitsOf(activeRoutine);
     const templates = activeRoutine.templates || [];
     const activeTemplateId = activeRoutine.activeTemplateId || '';
     const dayMapping = activeRoutine.dayMapping || {};
@@ -603,7 +606,7 @@ export default function App() {
         ...g, category: 'Money', type: 'money'
     }))].filter((g: any) => typeof g.cost === 'number' && g.cost > 0).sort((a: any, b: any) => b.cost - a.cost);
 
-    const visibleWalletGoals = isPublicView ? allWalletGoals.filter((g: any) => g.isPublic || (g.name || '').includes('[public]')) : allWalletGoals;
+    const visibleWalletGoals = isPublicView ? allWalletGoals.filter(isPublicItem) : allWalletGoals;
     const walletTotal = allWalletGoals.filter(g => !g.completed).reduce((sum, g) => sum + (g.cost || 0), 0);
     const headerWalletTotal = visibleWalletGoals.filter(g => !g.completed).reduce((sum, g) => sum + (g.cost || 0), 0);
 
@@ -633,7 +636,7 @@ export default function App() {
                     setMobileTab('goals');
                     setIsLeftPaneExpanded(true);
                     setTimeout(() => {
-                        window.dispatchEvent(new CustomEvent('open-wallet-view'));
+                        dispatchAppEvent('open-wallet-view');
                     }, 10);
                 }}
                 onOpenGist={() => setIsGistOpen(true)}
@@ -711,30 +714,8 @@ export default function App() {
                         display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0
                     }}>
                         {(() => {
-                            const headerTabs = (<div className="tabs" style={{
-                                marginBottom: '16px',
-                                borderBottom: '1px solid var(--panel-border)',
-                                background: 'transparent'
-                            }}>
-                                <button
-                                    className={`tab ${activeLeftTab === 'life' ? 'active' : ''}`}
-                                    onClick={() => setActiveLeftTab('life')}
-                                >
-                                    Life
-                                </button>
-                                <button
-                                    className={`tab ${activeLeftTab === 'routine' ? 'active' : ''}`}
-                                    onClick={() => setActiveLeftTab('routine')}
-                                >
-                                    Routine
-                                </button>
-                                <button
-                                    className={`tab ${activeLeftTab === 'money' ? 'active' : ''}`}
-                                    onClick={() => setActiveLeftTab('money')}
-                                >
-                                    Money
-                                </button>
-                            </div>);
+                            const headerTabs = (<TabBar tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
+                                                       style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
 
                             if (activeLeftTab === 'routine') {
                                 return (<React.Suspense
@@ -836,83 +817,17 @@ export default function App() {
                             </button>
                         </div>
                     )}
-                    <div className="tabs hide-on-mobile" onClick={() => setIsMidPaneExpanded(!isMidPaneExpanded)}
-                         style={{
-                             cursor: 'pointer',
-                             marginBottom: '0',
-                             borderBottom: '1px solid var(--panel-border)',
-                             background: 'var(--panel-bg)',
-                             position: 'sticky',
-                             top: 0,
-                             zIndex: 90
-                         }}>
-                        <button
-                            className={`tab ${activeCenterTab === 'tasks' ? 'active' : ''}`} title="Tasks"
-                            onClick={() => {
-                                setActiveCenterTab('tasks');
-                                setMobileTab('tasks');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <ListTodo size={16}/> Tasks
-                        </button>
-                        <button
-                            className={`tab ${activeCenterTab === 'myday' ? 'active' : ''}`} title="My Day"
-                            onClick={() => {
-                                setActiveCenterTab('myday');
-                                setMobileTab('myday');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <Clock size={16}/> My Day
-                        </button>
-                        <button
-                            className={`tab ${activeCenterTab === 'calendar' ? 'active' : ''}`} title="Calendar"
-                            onClick={() => {
-                                setActiveCenterTab('calendar');
-                                setMobileTab('calendar');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <Calendar size={16}/> Calendar
-                        </button>
-                        <button
-                            className={`tab ${activeCenterTab === 'coins' ? 'active' : ''}`} title="Coins"
-                            onClick={() => {
-                                setActiveCenterTab('coins');
-                                setMobileTab('coins');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <TrendingUp size={16}/> Coins
-                        </button>
-                        <button
-                            className={`tab ${activeCenterTab === 'memo' ? 'active' : ''}`} title="Memo"
-                            onClick={() => {
-                                setActiveCenterTab('memo');
-                                setMobileTab('memo');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <BookOpen size={16}/> Memo
-                        </button>
-                        <button
-                            className={`tab ${activeCenterTab === 'counters' ? 'active' : ''}`} title="Counters"
-                            onClick={() => {
-                                setActiveCenterTab('counters');
-                                setMobileTab('counters');
-                            }}
-                            style={{display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center'}}
-                        >
-                            <Hash size={16}/> Counters
-                        </button>
+                    <TabBar className="hide-on-mobile" tabs={CENTER_TABS} active={activeCenterTab as CenterTab}
+                            onSelect={tab => { setActiveCenterTab(tab); setMobileTab(tab); }}
+                            onClick={() => setIsMidPaneExpanded(!isMidPaneExpanded)}
+                            style={{cursor: 'pointer', marginBottom: '0', borderBottom: '1px solid var(--panel-border)', background: 'var(--panel-bg)', position: 'sticky', top: 0, zIndex: 90}}>
                         <button className="accordion-icon icon-btn" style={{marginLeft: 'auto', padding: '4px'}}>
                             <ChevronDown size={16} style={{
                                 transform: isMidPaneExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.2s'
                             }}/>
                         </button>
-                    </div>
+                    </TabBar>
 
                     <div className="mid-pane-content"
                          style={{flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0}}>
@@ -1050,11 +965,7 @@ export default function App() {
                     if (tab === 'calendar') {
                         setActiveCenterTab('calendar');
                         setIsRoutineDrawerOpen(false);
-                        const d = new Date();
-                        const y = d.getFullYear();
-                        const m = String(d.getMonth() + 1).padStart(2, '0');
-                        const day = String(d.getDate()).padStart(2, '0');
-                        setSelectedTargetDate(`${y}-${m}-${day}`);
+                        setSelectedTargetDate(todayYmd());
                     }
                     if (tab === 'memo') {
                         setActiveCenterTab('memo');
@@ -1105,20 +1016,10 @@ export default function App() {
                     setEditingRoutineId={setEditingRoutineId}
                     activeRoutine={activeRoutine}
                     lifeGoals={lifeGoals}
-                    setConfirmConfig={setConfirmConfig}
                 />
             </React.Suspense>)}
 
             {/* Confirm Modal */}
-            {confirmConfig && (<ConfirmModal
-                title={confirmConfig.title}
-                message={confirmConfig.message}
-                isDanger={confirmConfig.isDanger}
-                onConfirm={confirmConfig.onConfirm}
-                onCancel={confirmConfig.onCancel}
-                cancelText={confirmConfig.onCancel ? "Cancel" : undefined}
-                confirmText={confirmConfig.onCancel ? "Confirm" : "OK"}
-            />)}
 
             {showSettingsModal && (<React.Suspense fallback={null}>
                 <SettingsModal

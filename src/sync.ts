@@ -90,9 +90,6 @@ const updateSyncState = (partial: Partial<SyncState>) => {
         }
     });
 
-    if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('whatchadoin_sync_status_changed', { detail: { ...syncState } }));
-    }
 };
 
 /**
@@ -611,10 +608,6 @@ export const importLocalData = (jsonStr: string): boolean => {
 
         // Update unified storage without marking unpushed
         storageManager.setState(merged, false);
-
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('whatchadoin_cloud_sync_applied'));
-        }
         return true;
     } catch (e) {
         logSync('error', 'Failed to parse remote sync data', e);

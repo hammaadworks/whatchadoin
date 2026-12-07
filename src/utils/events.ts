@@ -1,14 +1,13 @@
-import type { AppEventType } from '../types/events';
+import type { AppEventMap, AppEventType } from '../types/events';
 
-export function dispatchAppEvent<T = unknown>(type: AppEventType, detail?: T): void {
-    window.dispatchEvent(new CustomEvent(type, { detail }));
+type DetailArg<K extends AppEventType> = AppEventMap[K] extends void ? [] : [detail: AppEventMap[K]];
+
+export function dispatchAppEvent<K extends AppEventType>(type: K, ...detail: DetailArg<K>): void {
+    window.dispatchEvent(new CustomEvent(type, { detail: detail[0] }));
 }
 
-export function addAppEventListener<T = unknown>(
-    type: AppEventType,
-    handler: (event: CustomEvent<T>) => void
-): () => void {
-    const listener = (e: Event) => handler(e as CustomEvent<T>);
+export function addAppEventListener<K extends AppEventType>(type: K, handler: (event: CustomEvent<AppEventMap[K]>) => void): () => void {
+    const listener = (e: Event) => handler(e as CustomEvent<AppEventMap[K]>);
     window.addEventListener(type, listener);
     return () => window.removeEventListener(type, listener);
 }

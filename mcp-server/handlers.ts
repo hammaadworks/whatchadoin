@@ -1,28 +1,19 @@
 import crypto from 'node:crypto';
-import {
-    store,
-    DAYS_OF_WEEK,
-    getTodayDateStr,
-    formatDate,
-    normalizeDayName,
-    normalizeDayMapping,
-    parseTimeStringToMinutes,
-    formatMinutesToTime,
-    vaultRoot,
-    vaultJournalFolder
-} from './store.ts';
+import { store, vaultRoot, vaultJournalFolder } from './store.ts';
+import { DAYS_OF_WEEK, normalizeDayName, normalizeDayMapping, parseTimeStringToMinutes, formatMinutesToTime } from '../src/utils/time.ts';
+import { datesBetween, todayYmd } from '../src/utils/localDate.ts';
 import { parseDuration } from '../src/utils.ts';
 import { analyseCoins } from '../src/utils/coinsModel.ts';
 import { parseTags } from '../src/utils/habitTags.ts';
 import { parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgress, applyStepDelta, clearStepsIfReset, findStepIndex, rebaseSteps } from '../src/utils/counterSteps.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isReservedRoutineName, safeNoteName } from '../src/services/memoScope.ts';
+import { isReservedRoutineName } from '../src/services/memoScope.ts';
 import { findByNameOrId, normName, renameHabitBlocks } from '../src/utils/lookup.ts';
-import { addDays, getSundayDate, getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
-import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
-import { appendEntry, entriesOn, journalEntry, journalMemoId, journalTitle, newJournalNote } from '../src/utils/journal.ts';
-import type { CounterItem, Routine } from './types.ts';
+import { getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
+import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, habitsOf, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
+import { appendEntry, entriesOn, journalEntry, journalMemoId, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal.ts';
+import type { CounterItem, Routine } from '../src/types/schema.ts';
 
 // Handlers Map
 export const handlers: Record<string, (args: any) => Promise<any> | any> = {};
@@ -74,11 +65,6 @@ function requireActive(): Routine {
     const active = store.getActiveRoutine();
     if (!active) throw new Error('No active routine found.');
     return active;
-}
-
-function habitsOf(r: Routine | null | undefined): any[] {
-    if (!r) return [];
-    return Array.isArray(r.habits) ? r.habits : [...(r.habits?.daily || []), ...(r.habits?.weekly || [])];
 }
 
 
@@ -135,7 +121,7 @@ function counterEvent(amount: number, why?: string) {
 /** Same as the app's recordCounterDelta: roll over first, clamp at 0, prepend an audit event. Mutates the array in place. */
 function recordCounterDelta(counters: CounterItem[], counterId: string, delta: number, why?: string, itemIndex?: number): CounterItem {
     const idx = counters.findIndex(c => c.id === counterId);
-    const rolled = rolloverCounterIfNeeded(counters[idx]!, getTodayDateStr());
+    const rolled = rolloverCounterIfNeeded(counters[idx]!, todayYmd());
     const stepped = applyStepDelta(rolled, delta, itemIndex);
     if (stepped.steps && stepped.delta === 0) { counters[idx] = { ...rolled, steps: stepped.steps }; return counters[idx]!; }
     delta = stepped.delta;
@@ -257,7 +243,7 @@ handlers['create_routine'] = async (inputs: any) => {
         id: newId(inputs),
         name,
         desc: inputs.desc || '',
-        start: inputs.start || getTodayDateStr(),
+        start: inputs.start || todayYmd(),
         end: inputs.end || '',
         routineGoals: [],
         habits: [],
@@ -339,6 +325,9 @@ function cleanNoteLink(v: unknown): string | null {
     return p;
 }
 
+/** `{ noteLink }` when the input names a note, else nothing (new goals never store an empty link). */
+const noteLinkField = (v: unknown) => { const noteLink = cleanNoteLink(v); return noteLink ? { noteLink } : {}; };
+
 handlers['add_life_goal'] = async (inputs: any) => {
     const name = pickName(inputs);
     if (!name) throw new Error("Life goal name is required.");
@@ -349,13 +338,13 @@ handlers['add_life_goal'] = async (inputs: any) => {
         id: newId(inputs),
         name,
         desc: inputs.desc || '',
-        ...(cleanNoteLink(inputs.noteLink) ? { noteLink: cleanNoteLink(inputs.noteLink) } : {}),
+        ...noteLinkField(inputs.noteLink),
         cost: inputs.cost ? Number(inputs.cost) : 0,
         ...(inputs.color ? { color: inputs.color } : {}),
         isPublic: Boolean(inputs.isPublic),
         completed: false,
         createdAt: new Date().toISOString(),
-        type: 'life'
+        type: 'life' as const
     };
     goals.push(newGoal);
     store.setLifeGoals(goals);
@@ -374,7 +363,7 @@ handlers['add_routine_goal'] = async (inputs: any) => {
         id: newId(inputs),
         name,
         desc: inputs.desc || '',
-        ...(cleanNoteLink(inputs.noteLink) ? { noteLink: cleanNoteLink(inputs.noteLink) } : {}),
+        ...noteLinkField(inputs.noteLink),
         duration: inputs.duration || '30 min',
         lifeGoalId: inputs.linkedLifeGoalId || inputs.lifeGoalId || null,
         ...(inputs.cost !== undefined ? { cost: Number(inputs.cost) || 0 } : {}),
@@ -399,13 +388,13 @@ handlers['add_money_goal'] = async (inputs: any) => {
         id: newId(inputs),
         name,
         desc: inputs.desc || '',
-        ...(cleanNoteLink(inputs.noteLink) ? { noteLink: cleanNoteLink(inputs.noteLink) } : {}),
+        ...noteLinkField(inputs.noteLink),
         cost: Number(inputs.cost) || 0,
         color: inputs.color || '#8AC926',
         isPublic: Boolean(inputs.isPublic),
         completed: false,
         createdAt: new Date().toISOString(),
-        type: 'money'
+        type: 'money' as const
     };
     goals.push(newGoal);
     store.setMoneyGoals(goals);
@@ -548,13 +537,13 @@ handlers['add_habit'] = async (inputs: any) => {
 
     const newHabit = {
         id: newId(inputs),
-        startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : getTodayDateStr(),
+        startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(inputs.startDate || '')) ? inputs.startDate : todayYmd(),
         name,
         desc: inputs.desc || '',
         duration: durMinutes,
         time: `${durMinutes}m`, // always with a unit (a bare '15' read as nothing in the app)
         ...habitTemplateLinks(active, inputs),
-        type: inputs.type === 'weekly' ? 'weekly' : 'daily',
+        type: inputs.type === 'weekly' ? 'weekly' as const : 'daily' as const,
         color,
         routineGoalId: links.routineGoalIds[0] || null,
         routineGoalIds: links.routineGoalIds,
@@ -636,7 +625,7 @@ handlers['delete_habit'] = async (inputs: any) => {
 // 16. Toggle Habit Log (schema field is `name`; `habitName` kept as an alias)
 handlers['toggle_habit_log'] = async (inputs: any) => {
     const active = requireActive();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const habit = findByNameOrId(habitsOf(active), inputs.habitId, inputs.name ?? inputs.habitName);
     if (!habit) throw new Error(`Habit '${inputs.habitId || inputs.name || inputs.habitName}' not found.`);
 
@@ -968,7 +957,7 @@ handlers['clear_completed_tasks'] = async () => {
 // 25. Counters (app fields: targetCount, todayEvents, rollover by lastActiveDate)
 // ---------------------------------------------------------------------------
 handlers['read_counters'] = async () => {
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const counters = store.getCounters().map(c => rolloverCounterIfNeeded(c, today)); // display only; not written
     return {
         totalCounters: counters.length,
@@ -1005,7 +994,7 @@ handlers['update_counter'] = async (inputs: any) => {
     store.setCounters(counters);
     const next = nextCounterStep(updated, updated.todayCount || 0);
     const stepNote = updated.steps?.length ? (next ? ` Now: ${next}.` : ' All items done.') : '';
-    return { success: true, counter: updated, nextStep: updated.steps?.length ? next : undefined, message: `Updated counter '${updated.name}' by ${delta > 0 ? `+${delta}` : delta}: today ${updated.todayCount}/${getTargetForDate(updated, getTodayDateStr())} ${updated.unit || ''}`.trim() + '.' + stepNote };
+    return { success: true, counter: updated, nextStep: updated.steps?.length ? next : undefined, message: `Updated counter '${updated.name}' by ${delta > 0 ? `+${delta}` : delta}: today ${updated.todayCount}/${getTargetForDate(updated, todayYmd())} ${updated.unit || ''}`.trim() + '.' + stepNote };
 };
 
 handlers['reset_counter'] = async (inputs: any) => {
@@ -1013,11 +1002,11 @@ handlers['reset_counter'] = async (inputs: any) => {
     const counters = store.getCounters();
     const idx = counters.findIndex(c => c.id === target.id);
     if (inputs.clearBacklog) {
-        counters[idx] = { ...rolloverCounterIfNeeded(counters[idx]!, getTodayDateStr()), backlog: 0 };
+        counters[idx] = { ...rolloverCounterIfNeeded(counters[idx]!, todayYmd()), backlog: 0 };
         store.setCounters(counters);
         return { success: true, counter: counters[idx], message: `Cleared the carried-over amount for counter '${target.name}'.` };
     }
-    const rolled = rolloverCounterIfNeeded(counters[idx]!, getTodayDateStr());
+    const rolled = rolloverCounterIfNeeded(counters[idx]!, todayYmd());
     counters[idx] = clearStepsIfReset({ ...rolled, todayCount: 0, todayEvents: [{ ...counterEvent(-(rolled.todayCount || 0), 'Manual reset'), id: `ev-reset-${Date.now()}` }, ...(rolled.todayEvents || [])] });
     store.setCounters(counters);
     return { success: true, counter: counters[idx], message: `Reset counter '${rolled.name}' to 0.` };
@@ -1029,7 +1018,7 @@ handlers['add_counter'] = async (inputs: any) => {
     const counters = store.getCounters();
     const existing = findExisting(counters as any[], inputs, c => normName(c.name), normName(name));
     if (existing) return deduped('counter', existing.name, existing);
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const steps = parseCounterSteps(inputs.steps);
     const newCounter: CounterItem = {
         id: newId(inputs, () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
@@ -1059,7 +1048,7 @@ handlers['add_counter'] = async (inputs: any) => {
 // updateCounterTarget 'from_today': targetCount stays the base, a dated history entry wins from today).
 function setTargetFromToday(c: CounterItem, newTarget: number): void {
     if (c.cadence === 'total') { c.targetCount = newTarget; c.targetHistory = []; c.backlog = 0; return; }
-    const today = getTodayDateStr();
+    const today = todayYmd();
     c.targetHistory = [...(c.targetHistory || []).filter(h => h.effectiveDate !== today), { effectiveDate: today, targetCount: newTarget }]
         .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
 }
@@ -1083,14 +1072,14 @@ handlers['edit_counter'] = async (inputs: any) => {
     if (typeof inputs.isNegative === 'boolean') { c.isNegative = inputs.isNegative; changed.push('isNegative'); }
     const orderGiven = inputs.stepOrder !== undefined && inputs.stepOrder !== '';
     if (inputs.steps !== undefined || orderGiven) {
-        const rolled = rolloverCounterIfNeeded(c, getTodayDateStr());
+        const rolled = rolloverCounterIfNeeded(c, todayYmd());
         const nextOrder = orderGiven ? (isAnyOrderInput(inputs.stepOrder) ? 'any' : undefined) : c.stepOrder;
         const rebased = rebaseSteps(rolled, inputs.steps !== undefined ? inputs.steps : rolled.steps, nextOrder);
         Object.assign(c, rolled);
         if (rebased.steps.length) {
             c.steps = rebased.steps; c.todayCount = rebased.todayCount;
             if (nextOrder === 'any') c.stepOrder = 'any'; else delete c.stepOrder;
-            if (getTargetForDate(c, getTodayDateStr()) !== counterStepsTotal(c.steps)) setTargetFromToday(c, counterStepsTotal(c.steps));
+            if (getTargetForDate(c, todayYmd()) !== counterStepsTotal(c.steps)) setTargetFromToday(c, counterStepsTotal(c.steps));
         } else { delete c.steps; delete c.stepOrder; }
         changed.push(inputs.steps !== undefined ? 'steps' : 'stepOrder');
     }
@@ -1110,7 +1099,7 @@ handlers['merge_counters'] = async (inputs: any) => {
     if (!name) throw new Error("name (the umbrella counter's name) is required.");
     const refs: string[] = Array.isArray(inputs.counters) ? inputs.counters.map(String) : [];
     if (refs.length < 2) throw new Error('counters must list at least 2 counter ids or names.');
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const all = store.getCounters();
     const sources = refs.map(r => {
         const hit = all.find(c => c.id === r) || all.find(c => normName(c.name) === normName(r));
@@ -1205,7 +1194,7 @@ handlers['delete_milestone'] = async (inputs: any) => {
     const q = normName(inputs.name ?? inputs.text);
     if (q) {
         const blocks = existing.split('\n\n');
-        const remaining = blocks.filter(b => !normName(b).includes(q));
+        const remaining = blocks.filter((b: string) => !normName(b).includes(q));
         if (remaining.length === blocks.length) throw new Error(`Milestone '${inputs.name}' not found on ${inputs.date}.`);
         if (remaining.length > 0) milestones[inputs.date] = remaining.join('\n\n');
         else delete milestones[inputs.date];
@@ -1225,7 +1214,7 @@ handlers['delete_milestone'] = async (inputs: any) => {
 // ---------------------------------------------------------------------------
 handlers['read_timelogs'] = async (inputs: any = {}) => {
     const active = requireActive();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const logs = active.timeLogs?.[dateStr] || [];
     const totalMinutes = logs.reduce((sum: number, l: any) => sum + (Number(l.duration) || 0), 0);
     return { date: dateStr, totalEntries: logs.length, totalMinutes, timeLogs: logs };
@@ -1234,7 +1223,7 @@ handlers['read_timelogs'] = async (inputs: any = {}) => {
 handlers['add_timelog'] = async (inputs: any) => {
     if (!inputs.startTime || (!inputs.endTime && !inputs.duration)) throw new Error("startTime and endTime (or duration) are required.");
     const active = requireActive();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const startMin = parseTimeStringToMinutes(inputs.startTime);
     let endTime = inputs.endTime;
     let durMin: number;
@@ -1284,7 +1273,7 @@ handlers['add_timelog'] = async (inputs: any) => {
 
 handlers['delete_timelog'] = async (inputs: any) => {
     const active = requireActive();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const logId = inputs.logId ?? inputs.id;
     const timeLogs = { ...(active.timeLogs || {}) };
     const dayLogs = [...(timeLogs[dateStr] || [])];
@@ -1307,7 +1296,7 @@ handlers['read_habit_bundles'] = async () => {
 
 handlers['toggle_habit_bundle'] = async (inputs: any) => {
     const active = requireActive();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const bundles: any[] = Array.isArray(active.habitBundles) ? active.habitBundles : [];
     const bundle = findByNameOrId(bundles, inputs.bundleId, inputs.name);
     if (!bundle) throw new Error(`Habit bundle '${inputs.bundleId || inputs.name}' not found.`);
@@ -1490,7 +1479,7 @@ handlers['read_dispatch'] = async (inputs: any = {}) => {
 handlers['toggle_dispatch_slot'] = async (inputs: any) => {
     if (!inputs.slotId) throw new Error("slotId is required.");
     const data = dispatchData();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const day = data.days[dateStr] || { completedSlotIds: [], adHocSlots: [] };
     const done = new Set<string>(day.completedSlotIds || []);
     const target = inputs.completed !== undefined ? Boolean(inputs.completed) : !done.has(inputs.slotId);
@@ -1505,7 +1494,7 @@ handlers['add_dispatch_slot'] = async (inputs: any) => {
     const title = String(inputs.title ?? inputs.topic ?? '').trim();
     if (!platformId || !title) throw new Error("platformId and title are required.");
     const data = dispatchData();
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const day = data.days[dateStr] || { completedSlotIds: [], adHocSlots: [] };
     const slots: any[] = day.adHocSlots || [];
     const existing = findExisting(slots, inputs, s => `${String(s.id).split('_adhoc_')[0]}|${normName(s.title)}`, `${platformId}|${normName(title)}`);
@@ -1544,8 +1533,8 @@ handlers['read_lagging'] = async (inputs: any = {}) => {
 
     if (!targetRoutine) throw new Error("No routine found.");
 
-    const startStr = targetRoutine.start || getTodayDateStr();
-    const todayStr = getTodayDateStr();
+    const startStr = targetRoutine.start || todayYmd();
+    const todayStr = todayYmd();
     const currentHabits = habitsOf(targetRoutine);
 
     const filteredHabits = queryHabit
@@ -1559,16 +1548,7 @@ handlers['read_lagging'] = async (inputs: any = {}) => {
     const dailyLogs = targetRoutine.dailyLogs || {};
     const habitProgress = targetRoutine.habitProgress || {};
 
-    const startDate = new Date(startStr);
-    const todayDate = new Date(todayStr);
-    const dates: string[] = [];
-    const curr = new Date(startDate);
-    let count = 0;
-    while (curr <= todayDate && count < 365) {
-        dates.push(formatDate(curr));
-        curr.setDate(curr.getDate() + 1);
-        count++;
-    }
+    const dates = datesBetween(startStr, todayStr);
     if (dates.length === 0) dates.push(todayStr);
 
     const laggingItems: Array<{
@@ -1612,7 +1592,7 @@ handlers['read_lagging'] = async (inputs: any = {}) => {
         };
     }
 
-    const oldest = laggingItems[0];
+    const oldest = laggingItems[0]!;
     const singleFocus = inputs.scope !== 'all_lagging';
 
     return {
@@ -1636,7 +1616,7 @@ handlers['auto_fill_habit'] = async (inputs: any) => {
     if (!queryHabit) throw new Error("habitName is required.");
 
     const durationMinutes = Number(inputs.durationMinutes) || 0;
-    const todayStr = getTodayDateStr();
+    const todayStr = todayYmd();
     const routines = store.getRoutines();
     const active = store.getActiveRoutine();
 
@@ -1657,22 +1637,13 @@ handlers['auto_fill_habit'] = async (inputs: any) => {
         const routineIdx = updatedRoutines.findIndex((r: any) => r.id === routine.id);
         if (routineIdx === -1) continue;
 
-        const routineCopy = { ...updatedRoutines[routineIdx] };
+        const routineCopy = { ...updatedRoutines[routineIdx]! };
         const dailyLogs = { ...(routineCopy.dailyLogs || {}) };
         const habitProgress = { ...(routineCopy.habitProgress || {}) };
         const timeLogs = { ...(routineCopy.timeLogs || {}) };
 
         const startStr = routineCopy.start || todayStr;
-        const startDate = new Date(startStr);
-        const todayDate = new Date(todayStr);
-        const dates: string[] = [];
-        const curr = new Date(startDate);
-        let count = 0;
-        while (curr <= todayDate && count < 365) {
-            dates.push(formatDate(curr));
-            curr.setDate(curr.getDate() + 1);
-            count++;
-        }
+        const dates = datesBetween(startStr, todayStr);
         if (dates.length === 0) dates.push(todayStr);
 
         for (const h of matchedHabits) {
@@ -1751,7 +1722,7 @@ handlers['log_partial_progress'] = async (inputs: any) => {
     const queryHabit = (inputs.habitName || '').toLowerCase().trim();
     const progressAmount = Number(inputs.progressAmount) || 0;
     const unit = inputs.unit || 'minutes';
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
 
     const active = store.getActiveRoutine();
     const currentHabits = habitsOf(active);
@@ -1803,7 +1774,7 @@ handlers['log_partial_progress'] = async (inputs: any) => {
     // Also advance matching counters (same rollover + audit event as update_counter), only for today's progress
     const counters = store.getCounters();
     let counterUpdated = false;
-    if (dateStr === getTodayDateStr() && queryHabit) {
+    if (dateStr === todayYmd() && queryHabit) {
         for (const c of [...counters]) {
             const cn = normName(c.name);
             if (cn && (cn.includes(queryHabit) || normName(habit.name).includes(cn))) {
@@ -1833,7 +1804,7 @@ handlers['log_partial_progress'] = async (inputs: any) => {
 
 // 37. Superpower CLI Tool: get_daily_summary
 handlers['get_daily_summary'] = async (inputs: any = {}) => {
-    const dateStr = inputs.date || getTodayDateStr();
+    const dateStr = inputs.date || todayYmd();
     const active = store.getActiveRoutine();
     const tasks = store.getQuickTasks();
     const counters = store.getCounters();
@@ -1859,7 +1830,7 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
     }
 
     const pendingTasks = tasks.filter((t: any) => !t.completed).map((t: any) => t.name ?? t.text);
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const counterStatus = counters.map(c => rolloverCounterIfNeeded(c, today)).map((c: any) => {
         const target = getTargetForDate(c, today);
         return { name: c.name, todayCount: c.todayCount || 0, targetCount: target, met: (c.todayCount || 0) >= target };
@@ -1897,7 +1868,7 @@ handlers['get_daily_summary'] = async (inputs: any = {}) => {
 // Daily Gist (design log D48, section 33): same data as the app's gist screen (src/utils/dailyGist.ts)
 // ---------------------------------------------------------------------------
 handlers['read_daily_gist'] = async (inputs: any = {}) => {
-    const date = inputs.date || getTodayDateStr();
+    const date = inputs.date || todayYmd();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
     const active = requireActive();
     const state = store.getState();
@@ -1909,7 +1880,7 @@ handlers['read_daily_gist'] = async (inputs: any = {}) => {
         coins: state.coins,
         counters: state.counters
     }, date);
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const counters = gist.counterIds.map(id => {
         const c = state.counters.find(x => x.id === id)!;
         const r = date === today ? rolloverCounterIfNeeded(c, today) : c;
@@ -1936,7 +1907,7 @@ handlers['read_daily_gist'] = async (inputs: any = {}) => {
 // Journal (design log section 38): with --vault, the month note in the plugin's journal folder; otherwise the JSON month memo.
 const journalFile = (date: string): string | null => {
     const root = vaultRoot();
-    return root ? path.join(root, vaultJournalFolder(root), `${safeNoteName(journalTitle(date))}.md`) : null;
+    return root ? path.join(root, journalNotePath(vaultJournalFolder(root), journalTitle(date))) : null;
 };
 const journalWhere = (date: string) => {
     const root = vaultRoot();
@@ -1949,7 +1920,7 @@ function readJournalNote(date: string): string {
     return (store.getState().plans.lifePlans as any[]).find(m => m.id === journalMemoId(date))?.content || '';
 }
 handlers['read_journal'] = async (inputs: any = {}) => {
-    const month = inputs.month || getTodayDateStr().slice(0, 7);
+    const month = inputs.month || todayYmd().slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM.');
     return { note: journalWhere(`${month}-01`), text: readJournalNote(`${month}-01`) };
 };
@@ -1963,7 +1934,7 @@ function addJournal(active: any, date: string, text: string): void {
 }
 
 handlers['add_journal_entry'] = async (inputs: any = {}) => {
-    const date = inputs.date || getTodayDateStr();
+    const date = inputs.date || todayYmd();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD.');
     const text = typeof inputs.text === 'string' ? inputs.text : '';
     if (!text.trim()) throw new Error('text is required.');

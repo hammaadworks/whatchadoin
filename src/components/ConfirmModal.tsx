@@ -22,7 +22,7 @@ export default function ConfirmModal({
                                          cancelText = 'Cancel',
                                          isDanger = true
                                      }: ConfirmModalProps) {
-    return (<BaseModal isOpen={true} onClose={onCancel} title={title}>
+    return (<BaseModal isOpen={true} onClose={onCancel} title={title} bodyClassName="confirm-body">
             {image && (<img src={image} alt="Helper" style={{
                     width: '100%',
                     borderRadius: '8px',

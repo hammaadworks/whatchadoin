@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 /**
  * AI provider settings (profiles with API keys) live OUTSIDE the planner state file.
  *
@@ -139,7 +140,7 @@ export async function saveAIConfig(cfg: AIConfig, opts: { silent?: boolean } = {
         } catch { /* storage unavailable: the config lives for this session only */ }
     }
     if (!opts.silent && typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(AI_CONFIG_EVENT, { detail: cache }));
+        dispatchAppEvent(AI_CONFIG_EVENT, cache);
     }
 }
 

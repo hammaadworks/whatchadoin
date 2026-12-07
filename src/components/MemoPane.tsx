@@ -1,3 +1,7 @@
+import SearchSortBar from './SearchSortBar';
+import {useQuickTasks} from '../hooks/useQuickTasks';
+import {confirmThen} from './askConfirm';
+import {hasPublicTag} from '../utils/publicItems';
 import {getContainerWidth, useContainerNarrow} from '../hooks/useContainerWidth';
 import {createPortal} from 'react-dom';
 import {getAppRoot} from '../hooks/useContainerWidth';
@@ -27,12 +31,10 @@ import {
     Network,
     PanelLeftClose,
     PanelLeftOpen,
-    Search,
     Trash2,
     Unlink,
     X
 } from 'lucide-react';
-import ConfirmModal from './ConfirmModal';
 import {getAllGoalsForMention, normalizeListNewlines, sanitizeEntities} from '../utils';
 import { storageManager } from '../services/storageManager';
 import {moveToRoutine, parseWikiLink, placeMemo, safeNoteName, switchScope} from '../services/memoScope';
@@ -57,14 +59,6 @@ interface FolderType {
     parentId: string | null;
     isExpanded: boolean;
     isLife: boolean;
-}
-
-interface ConfirmConfig {
-    title: string;
-    message: string;
-    isDanger: boolean;
-    onConfirm: () => void;
-    onCancel: () => void;
 }
 
 interface MemoPaneProps {
@@ -211,13 +205,12 @@ export default function MemoPane({
     const [menuMode, setMenuMode] = useState<'mention' | 'wiki'>('mention');
     const [activeBlockIdx, setActiveBlockIdx] = useState<number | null>(null);
     const [isDocBarCollapsed, setIsDocBarCollapsed] = useState(false);
-    const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null);
     const isMobile = useContainerNarrow(768);
 
     const textareaRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
     // All goals, habits, money goals, and tasks for mentioning
-    const quickTasks = storageManager.getQuickTasks() || [];
+    const quickTasks = useQuickTasks();
 
     const {allGoals, filteredGoals} = getAllGoalsForMention(routineGoals, habits, lifeGoals, mentionQuery, moneyGoals, quickTasks);
 
@@ -513,7 +506,7 @@ export default function MemoPane({
         for (const j of jobs) {
             const name = j.n.name || j.n.title || 'Untitled memo';
             const content = j.n.content || '';
-            const isPublic = /\[public\]/i.test(name) || content.includes('[public]');
+            const isPublic = hasPublicTag(name) || hasPublicTag(content);
             try {
                 const path = await vault.create({name, scopes: [j.scope, ...(isPublic ? ['public'] : [])], body: content, subfolder: folderPath(j.folders, j.n.folderId) || undefined});
                 if ((await vault.read(path)) === content) moved.add(j.n.id);
@@ -532,15 +525,13 @@ export default function MemoPane({
         void refreshVault();
     };
 
-    const confirmMoveToVault = () => setConfirmConfig({
+    const confirmMoveToVault = () => confirmThen({
         title: 'Move memos to the vault',
         message: `Each of your ${jsonMemoCount} memos becomes a note in "${vaultConfig?.memoFolder || 'whatchadoin_memo'}". The data file is backed up first, and a memo leaves it only after its note reads back identical.`,
         isDanger: false,
         onConfirm: () => {
-            setConfirmConfig(null);
             void moveJsonMemosToVault();
         },
-        onCancel: () => setConfirmConfig(null)
     });
 
     const createNote = useCallback((folderId: string | null = null, isLife = false) => {
@@ -606,7 +597,7 @@ export default function MemoPane({
     }, [createNote, isMobile, memoCategoryFilter]);
 
     // Vault memos are public only through frontmatter (D38); JSON memos keep the [public] text rule.
-    const isMemoPublic = (n: Note) => vault ? !!n.isPublic : (n.name || '').includes('[public]') || (n.content || '').includes('[public]');
+    const isMemoPublic = (n: Note) => vault ? !!n.isPublic : hasPublicTag(n.name) || hasPublicTag(n.content);
     const visibleNotes = isPublicView ? notes.filter(isMemoPublic) : notes;
     const activeNote = activeNoteId
         ? (visibleNotes.find(n => n.id === activeNoteId) || (openedNote?.id === activeNoteId ? openedNote : null))
@@ -646,7 +637,7 @@ export default function MemoPane({
     };
 
     const deleteFolder = (id: string) => {
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Folder',
             message: 'Are you sure you want to delete this folder and all its contents?',
             isDanger: true,
@@ -670,9 +661,7 @@ export default function MemoPane({
                 if (activeNoteId && activeFolderId && subfolderIds.has(activeFolderId)) {
                     setActiveNoteId(null);
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -716,22 +705,20 @@ export default function MemoPane({
 
     const deleteNote = (id: string) => {
         if (vault) {
-            setConfirmConfig({
+            confirmThen({
                 title: 'Remove from Memo',
                 message: 'The note stays in your vault; it just stops being a memo.',
                 isDanger: false,
                 onConfirm: () => {
-                    setConfirmConfig(null);
                     void flushWrite().then(() => vault.unlink(id)).then(() => {
                         setVaultMeta(prev => prev.filter(m => m.path !== id));
                         if (activeNoteId === id) setActiveNoteId(null);
                     }, err => failMessage('Could not remove the memo', err));
                 },
-                onCancel: () => setConfirmConfig(null)
             });
             return;
         }
-        setConfirmConfig({
+        confirmThen({
             title: 'Delete Memo',
             message: 'Are you sure you want to delete this memo?',
             isDanger: true,
@@ -741,9 +728,7 @@ export default function MemoPane({
                 if (activeNoteId === id) {
                     setActiveNoteId(isMobile ? null : (newNotes.length > 0 ? newNotes[0]?.id || null : null));
                 }
-                setConfirmConfig(null);
             },
-            onCancel: () => setConfirmConfig(null)
         });
     };
 
@@ -1565,7 +1550,7 @@ export default function MemoPane({
 
     const isFolderVisible = (f: FolderType): boolean => {
         if (!isPublicView) return true;
-        if ((f.name || '').includes('[public]')) return true;
+        if (hasPublicTag(f.name)) return true;
         const hasNote = visibleNotes.some(n => n.folderId === f.id);
         if (hasNote) return true;
         const subFolders = folders.filter(sf => sf.parentId === f.id);
@@ -1963,32 +1948,7 @@ export default function MemoPane({
                                 </button>
                             </div>
                         )}
-                        <div style={{position: 'relative'}}>
-                            <Search size={14} style={{
-                                position: 'absolute',
-                                left: '10px',
-                                top: '50%',
-                                transform: 'translateY(-50%)',
-                                color: 'var(--text-secondary)'
-                            }}/>
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search memos..."
-                                style={{
-                                    width: '100%',
-                                    background: 'color-mix(in srgb, var(--ink) 5%, transparent)',
-                                    border: '1px solid var(--panel-border)',
-                                    borderRadius: '6px',
-                                    padding: '8px 10px 8px 30px',
-                                    color: 'var(--text-primary)',
-                                    fontSize: '13px',
-                                    outline: 'none',
-                                    minHeight: 'var(--tap)'
-                                }}
-                            />
-                        </div>
+                        <SearchSortBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} placeholder="Search memos..." customButton={null}/>
                         {/* Category Filter Pills */}
                         <div className="memos-filter-pills" style={{
                             display: 'flex',
@@ -2562,13 +2522,6 @@ export default function MemoPane({
                 </div>)}
 
             {/* Confirm Modal */}
-            {confirmConfig && (<ConfirmModal
-                    title={confirmConfig.title}
-                    message={confirmConfig.message}
-                    isDanger={confirmConfig.isDanger}
-                    onConfirm={confirmConfig.onConfirm}
-                    onCancel={confirmConfig.onCancel}
-                />)}
 
             {/* Add Memo Modal for Mobile */}
             {showAddMemoModal && createPortal(

@@ -1,3 +1,4 @@
+import {EMPTY_MILESTONE} from '../../utils/milestoneHelpers';
 import {ymdLocal} from '../../utils/localDate';
 import { useMemo } from 'react';
 import { Calendar, CheckCircle2, Globe, Pencil, Plus, } from 'lucide-react';
@@ -76,18 +77,7 @@ export default function MilestonesView({
                     setEditingMilestoneIdx(null);
                     const initialDate = effectiveDate || ymdLocal(new Date());
                     const day = initialDate ? new Date(initialDate + 'T00:00:00').getDay() : 4;
-                    setMilestoneForm({
-                        date: initialDate,
-                        tag: '',
-                        name: '',
-                        desc: '',
-                        done: false,
-                        isRepeating: false,
-                        repeatInterval: 1,
-                        repeatUnit: 'weeks',
-                        repeatDay: day,
-                        endDate: ''
-                    });
+                    setMilestoneForm({...EMPTY_MILESTONE, date: initialDate, repeatDay: day});
                     setShowMilestoneModal(true);
                 }}
                 className={`secondary ${isCalendarTab ? '' : 'desktop-only-btn'}`}

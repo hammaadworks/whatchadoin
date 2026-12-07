@@ -1,3 +1,5 @@
+import {dispatchAppEvent} from '../../utils/events';
+import {confirmThen} from '../askConfirm';
 import * as React from 'react';
 import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
@@ -38,7 +40,6 @@ interface HabitListProps {
     toggleDailyGoal: (date: string, id: string) => void;
     duplicateHabit: (goal: any) => void;
     openEditHabit: (goal: any) => void;
-    setConfirmConfig: (config: any) => void;
     habits: any[];
     setHabits: (h: any[]) => void;
     onCardClick?: (habit: any) => void;
@@ -82,7 +83,6 @@ export default function HabitList({
     toggleDailyGoal,
     duplicateHabit,
     openEditHabit,
-    setConfirmConfig,
     habits,
     setHabits,
     onCardClick,
@@ -364,7 +364,7 @@ export default function HabitList({
             });
             if (counterUpdated) {
                 localStorage.setItem('whatchadoin_counters', JSON.stringify(updatedCounters));
-                window.dispatchEvent(new CustomEvent('whatchadoin_counters_updated'));
+                dispatchAppEvent('whatchadoin_counters_updated');
             }
         } catch {}
     };
@@ -1037,15 +1037,13 @@ export default function HabitList({
                         {!effectiveDate && (
                             <button
                                 onClick={() => {
-                                    setConfirmConfig({
+                                    confirmThen({
                                         title: 'Delete All Completed',
                                         message: 'Are you sure you want to delete all completed habits? This cannot be undone.',
                                         isDanger: true,
                                         onConfirm: () => {
                                             setHabits(habits.filter((g: any) => !g.completed));
-                                            setConfirmConfig(null);
                                         },
-                                        onCancel: () => setConfirmConfig(null)
                                     });
                                 }}
                                 className="icon-btn"

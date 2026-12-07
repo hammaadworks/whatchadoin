@@ -1,3 +1,4 @@
+import {dispatchAppEvent} from '../utils/events';
 import {useState, useEffect, useRef} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {ArrowDownUp, Command, Ellipsis, Globe, ListChecks, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
@@ -6,7 +7,8 @@ import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
-import {loadDispatchData, calculateDailyMetrics, getTodayDateStr} from '../utils/dispatchStore';
+import {loadDispatchData, calculateDailyMetrics} from '../utils/dispatchStore';
+import {todayYmd} from '../utils/localDate';
 
 interface Routine {
     id?: string;
@@ -78,12 +80,12 @@ export default function Header({
     }, [menuOpen]);
 
     const [dispatchMetrics, setDispatchMetrics] = useState(() => {
-        return calculateDailyMetrics(loadDispatchData(), getTodayDateStr());
+        return calculateDailyMetrics(loadDispatchData(), todayYmd());
     });
 
     useEffect(() => {
         const updateMetrics = () => {
-            const next = calculateDailyMetrics(loadDispatchData(), getTodayDateStr());
+            const next = calculateDailyMetrics(loadDispatchData(), todayYmd());
             setDispatchMetrics(prev => {
                 if (
                     prev.completed === next.completed &&
@@ -218,7 +220,7 @@ export default function Header({
                     type="button"
                     className="header-logo"
                     onClick={() => {
-                        window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
+                        dispatchAppEvent('open_global_settings', 'sync');
                     }}
                     title={getLogoTooltip()}
                     aria-label="Open settings"
@@ -298,7 +300,7 @@ export default function Header({
                     className="header-action"
                     onClick={() => {
                         setMenuOpen(false);
-                        window.dispatchEvent(new CustomEvent('open_global_settings', {detail: 'sync'}));
+                        dispatchAppEvent('open_global_settings', 'sync');
                     }}
                 >
                     <Settings size={16}/>

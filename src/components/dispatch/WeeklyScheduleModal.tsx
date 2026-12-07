@@ -1,8 +1,8 @@
+import {askConfirm} from '../askConfirm';
 import React, { useState } from 'react';
 import { Plus, Trash2, Calendar } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { PlatformConfig, BaseSlotTemplate } from '../../types/dispatch';
-import {askConfirm} from '../askConfirm';
 
 interface WeeklyScheduleModalProps {
     isOpen: boolean;

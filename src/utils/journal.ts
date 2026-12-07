@@ -4,12 +4,24 @@
  * Pure text rules shared by the app, the Obsidian plugin and the MCP server. The user edits the note freely;
  * nothing here rewrites what is already in it.
  */
+import { safeNoteName } from '../services/memoScope.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "Journal — December 2026" (also the note's file name). */
 export const journalTitle = (date: string) => `Journal — ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
+
+export const DEFAULT_JOURNAL_FOLDER = 'whatchadoin_journal';
+
+/** A vault-relative folder from a setting, never escaping the vault: '.', '..' or an empty result give `fallback`. */
+export function cleanVaultFolder(input: unknown, fallback: string): string {
+    const p = (typeof input === 'string' ? input : '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
+    return !p || p.split('/').some((s) => s === '..' || s === '.') ? fallback : p;
+}
+
+/** Vault-relative path of a journal note ("whatchadoin_journal/Journal — December 2026.md"); plugin and MCP agree. */
+export const journalNotePath = (folder: string, title: string) => `${cleanVaultFolder(folder, DEFAULT_JOURNAL_FOLDER)}/${safeNoteName(title)}.md`;
 
 /** Fixed id per month for the JSON memo, so two devices creating the same month merge into one (memos union by id). */
 export const journalMemoId = (date: string) => `journal-${date.slice(0, 7)}`;

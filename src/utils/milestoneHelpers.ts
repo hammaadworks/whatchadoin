@@ -146,3 +146,19 @@ export function getMilestonesForGoalOrHabit(
 export function flyToMilestone(date: string, milestoneName?: string): void {
     dispatchAppEvent('navigate-to-milestone', { date, name: milestoneName });
 }
+
+/** A blank milestone form; every "new milestone" starts from this (one copy left out applyToAllMatching, so it leaked). */
+export const EMPTY_MILESTONE = {
+    date: '',
+    tag: '',
+    name: '',
+    desc: '',
+    done: false,
+    isRepeating: false,
+    repeatInterval: 1,
+    repeatUnit: 'weeks' as 'days' | 'weeks',
+    repeatDay: 4,
+    endDate: '',
+    applyToAllMatching: false
+};
+export type MilestoneForm = typeof EMPTY_MILESTONE;

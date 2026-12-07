@@ -2,7 +2,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ChevronDown, ExternalLink, Minus} from 'lucide-react';
 import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
-import {getTodayDateStr, getTargetForDate, loadCounters, recordCounterDelta} from '../utils/counterStore';
+import {getTargetForDate, loadCounters, recordCounterDelta} from '../utils/counterStore';
+import {todayYmd} from '../utils/localDate';
 import {getResolvedPlatformSlots, loadDispatchData, toggleSlotCompletion} from '../utils/dispatchStore';
 import {buildDailyGist, clock, habitsOf, setHabitDone, tickJournalHabit, toggleGistHabit, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
 import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
@@ -74,7 +75,7 @@ function Fold({id, title, meta, open, children}: { id: string; title: React.Reac
 
 /** D48: one screen for the end of the day. Every tick writes the same data the other panes use. */
 export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos}: DailyGistProps) {
-    const today = getTodayDateStr();
+    const today = todayYmd();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
     const [dispatch, setDispatch] = useState(loadDispatchData);
