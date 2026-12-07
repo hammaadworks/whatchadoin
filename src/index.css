@@ -265,17 +265,6 @@ body {
         padding: 12px 14px 6px 14px !important; /* beats inline padding in LifePane.tsx, RoutineGoalPane.tsx, MoneyPane.tsx */
     }
 
-    /* Prevent mobile browser auto-zoom when focusing inputs */
-    input, select, textarea,
-    input[type="text"],
-    input[type="number"],
-    input[type="email"],
-    input[type="password"],
-    input[type="search"],
-    input[type="date"],
-    input[type="time"] {
-        font-size: 14px !important; /* beats the later input font-size in shell.css */
-    }
 }
 
 .memos-sidebar {
@@ -1751,7 +1740,7 @@ input[type="date"]::-webkit-date-and-time-value {
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
     select,
     textarea {
-        font-size: 16px !important; /* beats inline font sizes and the 14px rule above */
+        font-size: 16px !important; /* iOS zooms into fields under 16px; also beats inline font sizes */
     }
 }
 

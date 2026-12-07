@@ -14,9 +14,11 @@
     "test:safety": "tsx scripts/verify-data-safety.ts",
     "test:ai": "tsx scripts/verify-ai-bridge.ts",
     "test:mcp": "tsx scripts/verify-mcp.ts",
+    "test:coins": "tsx scripts/verify-coins.ts",
     "test:memos": "tsx scripts/verify-memos.ts",
     "test:gist": "tsx scripts/verify-daily-gist.ts",
-    "verify:layout": "node scripts/verify-layout.mjs"
+    "verify:layout": "node scripts/verify-layout.mjs",
+    "test:memo-tools": "tsx scripts/verify-memo-tools.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

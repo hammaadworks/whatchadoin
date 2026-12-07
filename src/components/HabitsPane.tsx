@@ -743,7 +743,8 @@ export default function HabitsPane({
 
     const formatHeaderDate = (dateString: string) => {
         if (!dateString) return '';
-        const date = new Date(dateString);
+        const [y, m, d] = dateString.split('-').map(Number); // local date, not UTC (new Date('YYYY-MM-DD') is UTC midnight)
+        const date = new Date(y || 1970, (m || 1) - 1, d || 1);
         const day = date.getDate();
         const month = date.toLocaleString('en-US', {month: 'long'});
         const getOrdinalNum = (n: number) => n + (n > 0 ? (['th', 'st', 'nd', 'rd'][(n > 3 && n < 21) || n % 10 > 3 ? 0 : n % 10] || '') : '');
@@ -836,7 +837,7 @@ export default function HabitsPane({
         };
         window.addEventListener('fab:add-habits', handleFab);
         return () => window.removeEventListener('fab:add-habits', handleFab);
-    }, [calendarSubTab, openAddHabit]);
+    }, [calendarSubTab, openAddHabit, effectiveDate]);
 
 
     const openEditHabit = (goal: any) => {
@@ -1193,8 +1194,10 @@ export default function HabitsPane({
         const tagsMatch = block.match(/@([^\s*]+)/g);
         if (tagsMatch) {
             return tagsMatch.some((t: string) => {
-                const tagName = t.slice(1).toLowerCase();
-                return allGoals.some((g: any) => (g.name || '').toLowerCase() === tagName && (g.isPublic || (g.name || '').toLowerCase().includes('[public]')));
+                // tags are inserted with hyphens for spaces (@Read-Quran), so compare in that form
+                const slug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-');
+                const tagName = slug(t.slice(1));
+                return allGoals.some((g: any) => slug(g.name || '') === tagName && (g.isPublic || (g.name || '').toLowerCase().includes('[public]')));
             });
         }
         return false;

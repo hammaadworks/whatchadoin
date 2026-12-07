@@ -1,3 +1,4 @@
+import {storageManager} from '../services/storageManager';
 import * as React from 'react';
 
 import { Layers, Plus, Settings, Copy, Trash2 } from 'lucide-react';
@@ -202,10 +203,9 @@ export default function RoutineModal({
             <button 
               onClick={() => {
                 const newId = Date.now().toString();
-                const memos = localStorage.getItem(`whatchadoin_memos_${editRoutine.id}`);
-                if (memos) localStorage.setItem(`whatchadoin_memos_${newId}`, memos);
-                const folders = localStorage.getItem(`whatchadoin_memos_folders_${editRoutine.id}`);
-                if (folders) localStorage.setItem(`whatchadoin_memos_folders_${newId}`, folders);
+                // the copy gets its own copies of the routine's JSON memos (vault memos follow the routine name)
+                const {routineMemos, routineFolders} = storageManager.getMemos(editRoutine.id);
+                if (routineMemos.length || routineFolders.length) storageManager.updateMemos(newId, routineMemos.map(n => ({...n, id: crypto.randomUUID()})), routineFolders);
                 setRoutines([...routines, { ...editRoutine, id: newId, name: `${editRoutine?.name} (Copy)` }]);
                 setActiveRoutineId(newId);
                 setRoutineModalView('list');
@@ -223,8 +223,7 @@ export default function RoutineModal({
                   message: 'Are you sure you want to delete this routine?',
                   isDanger: true,
                   onConfirm: () => {
-                    localStorage.removeItem(`whatchadoin_memos_${editRoutine.id}`);
-                    localStorage.removeItem(`whatchadoin_memos_folders_${editRoutine.id}`);
+                    storageManager.updateMemos(editRoutine.id, [], []);
                     const newRoutines = routines.filter((v: Routine) => v.id !== editRoutine.id);
                     if (newRoutines.length === 0) {
                       const vanillaId = Date.now().toString();

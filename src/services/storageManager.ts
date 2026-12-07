@@ -31,6 +31,12 @@ export interface WhatchadoinHost {
 }
 
 const LIVE_REFRESH_MS = 3_000;
+const LEGACY_DATA_KEYS = new Set([
+    'whatchadoin_routines', 'whatchadoin_active_routine_id', 'whatchadoin_life_goals', 'whatchadoin_money_goals',
+    'whatchadoin_quick_tasks', 'whatchadoin_counters', 'whatchadoin_milestones', 'whatchadoin_coins_entries',
+    'whatchadoin_coins_targets', 'whatchadoin_quotes', 'whatchadoin_currency', 'whatchadoin_ai_config',
+    'whatchadoin_content_dispatch', 'whatchadoin_life_plans', 'whatchadoin_life_plans_folders'
+]);
 const BASE_REVISION_KEY = 'whatchadoin_base_revision';
 const BASE_UPDATED_KEY = 'whatchadoin_base_updated_at';
 const CONFLICT_BACKUP_KEY = 'whatchadoin_conflict_backup';
@@ -359,35 +365,25 @@ class StorageManager {
                 keysToRemove.push(key);
             }
         }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
+        // Never delete what could not be read: a key whose JSON failed to parse above stays, so nothing is lost silently.
+        const PLAIN = new Set(['whatchadoin_active_routine_id', 'whatchadoin_currency']);
+        const unreadable = keysToRemove.filter(k => {
+            if (PLAIN.has(k)) return false;
+            try { JSON.parse(localStorage.getItem(k) || 'null'); return false; } catch { return true; }
+        });
+        if (unreadable.length) console.warn('[StorageManager] Kept old keys that could not be read during migration:', unreadable);
+        keysToRemove.filter(k => !unreadable.includes(k)).forEach(k => localStorage.removeItem(k));
 
         return state;
     }
 
+    /**
+     * The old per-field keys the bridge maps onto the state (exactly what getLegacyKeyValue/setLegacyKeyValue serve).
+     * An explicit list (2026-12-07 audit): the old rule "every whatchadoin_* key is legacy" swallowed real settings
+     * such as the theme, and the migration then deleted keys it did not understand.
+     */
     private isLegacyDataKey(key: string): boolean {
-        if (!key.startsWith('whatchadoin_')) return false;
-
-        // Metadata keys to PRESERVE
-        const preserved = new Set<string>([
-            STORAGE_KEYS.STATE,
-            STORAGE_KEYS.SYNC_CONFIG,
-            STORAGE_KEYS.LAST_SYNCED_AT,
-            STORAGE_KEYS.LAST_MODIFIED_AT,
-            STORAGE_KEYS.LAST_SYNC_ERROR,
-            STORAGE_KEYS.HAS_UNPUSHED,
-            STORAGE_KEYS.FORCE_SYNC_PUSH,
-            'whatchadoin_gist_token',
-            'whatchadoin_gist_id',
-            'whatchadoin_gist_filename',
-            'whatchadoin_voice_muted',
-            'whatchadoin_ai_local_config',
-            BASE_REVISION_KEY,
-            BASE_UPDATED_KEY,
-            CONFLICT_BACKUP_KEY,
-            CONFLICT_BACKUP_KEY + '_prev'
-        ]);
-
-        return !preserved.has(key);
+        return LEGACY_DATA_KEYS.has(key) || key.startsWith('whatchadoin_plans_');
     }
 
     private installLegacyKeyBridge(): void {

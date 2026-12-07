@@ -12,12 +12,14 @@ import {
     vaultJournalFolder
 } from './store.ts';
 import { parseDuration } from '../src/utils.ts';
+import { analyseCoins } from '../src/utils/coinsModel.ts';
 import { parseTags } from '../src/utils/habitTags.ts';
 import { parseCounterSteps, nextCounterStep, counterStepsTotal, counterStepProgress, applyStepDelta, clearStepsIfReset, findStepIndex, rebaseSteps } from '../src/utils/counterSteps.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isReservedRoutineName, safeNoteName } from '../src/services/memoScope.ts';
 import { findByNameOrId, normName, renameHabitBlocks } from '../src/utils/lookup.ts';
+import { addDays, getSundayDate, getTargetForDate, rolloverCounterIfNeeded } from '../src/utils/counterModel.ts';
 import { appendJournalMemo, buildDailyGist, carriesOver, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../src/utils/dailyGist.ts';
 import { appendEntry, entriesOn, journalEntry, journalMemoId, journalTitle, newJournalNote } from '../src/utils/journal.ts';
 import type { CounterItem, Routine } from './types.ts';
@@ -116,82 +118,8 @@ function idList(...vals: unknown[]): string[] {
 // Counters: ported from src/utils/counterStore.ts (that module imports browser storage, so it cannot be imported here)
 // ---------------------------------------------------------------------------
 
-function addDays(dateStr: string, days: number): string {
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() + days);
-    return formatDate(date);
-}
-
-function getSundayDate(dateStr: string): string {
-    const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() - date.getDay());
-    return formatDate(date);
-}
-
-function counterTarget(c: any): number {
-    return Number(c.targetCount ?? c.target ?? 0) || 0;
-}
-
-function getTargetForDate(counter: any, dateStr: string): number {
-    if (!Array.isArray(counter.targetHistory) || counter.targetHistory.length === 0) return counterTarget(counter);
-    const sorted = [...counter.targetHistory].sort((a: any, b: any) => a.effectiveDate.localeCompare(b.effectiveDate));
-    let active = counterTarget(counter);
-    for (const entry of sorted) {
-        if (dateStr >= entry.effectiveDate) active = entry.targetCount;
-    }
-    return active;
-}
-
-export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string): CounterItem {
-    return clearStepsIfReset(rolloverCounterBase(counter, todayStr)); // any-order umbrella items restart with the period
-}
-
-function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterItem {
-    if (counter.cadence === 'total') {
-        return { ...counter, lastActiveDate: counter.lastActiveDate || todayStr, todayCount: counter.todayCount || 0, backlog: 0, pastDaysCount: counter.pastDaysCount || 0, pastTotalDid: counter.pastTotalDid || 0, todayEvents: counter.todayEvents || [] };
-    }
-    if (!counter.lastActiveDate) {
-        return { ...counter, lastActiveDate: todayStr, todayCount: counter.todayCount || 0, backlog: counter.backlog || 0, pastDaysCount: counter.pastDaysCount || 0, pastTotalDid: counter.pastTotalDid || 0, todayEvents: counter.todayEvents || [] };
-    }
-    if (counter.cadence !== 'weekly') { // daily (default)
-        if (counter.lastActiveDate >= todayStr) return counter;
-        let cur = counter.lastActiveDate;
-        let runningBacklog = counter.backlog || 0;
-        let pastDaysCount = counter.pastDaysCount || 0;
-        let pastTotalDid = counter.pastTotalDid || 0;
-        const dayDid = counter.todayCount || 0;
-        runningBacklog += getTargetForDate(counter, cur) - dayDid;
-        pastDaysCount += 1;
-        pastTotalDid += dayDid;
-        cur = addDays(cur, 1);
-        while (cur < todayStr) {
-            runningBacklog += getTargetForDate(counter, cur);
-            pastDaysCount += 1;
-            cur = addDays(cur, 1);
-        }
-        return { ...counter, lastActiveDate: todayStr, todayCount: 0, backlog: runningBacklog, pastDaysCount, pastTotalDid, todayEvents: [] };
-    }
-    const lastSun = getSundayDate(counter.lastActiveDate);
-    const todaySun = getSundayDate(todayStr);
-    if (lastSun >= todaySun) return { ...counter, lastActiveDate: todayStr };
-    let curSun = lastSun;
-    let runningBacklog = counter.backlog || 0;
-    let pastWeeksCount = counter.pastDaysCount || 0;
-    let pastTotalDid = counter.pastTotalDid || 0;
-    const weekDid = counter.todayCount || 0;
-    runningBacklog += getTargetForDate(counter, curSun) - weekDid;
-    pastWeeksCount += 1;
-    pastTotalDid += weekDid;
-    curSun = addDays(curSun, 7);
-    while (curSun < todaySun) {
-        runningBacklog += getTargetForDate(counter, curSun);
-        pastWeeksCount += 1;
-        curSun = addDays(curSun, 7);
-    }
-    return { ...counter, lastActiveDate: todayStr, todayCount: 0, backlog: runningBacklog, pastDaysCount: pastWeeksCount, pastTotalDid, todayEvents: [] };
-}
+// Counter maths: the one shared copy (src/utils/counterModel.ts), also used by the app.
+export { rolloverCounterIfNeeded };
 
 function counterEvent(amount: number, why?: string) {
     const now = new Date();
@@ -1491,7 +1419,8 @@ handlers['delete_quote'] = async (inputs: any) => {
 // ---------------------------------------------------------------------------
 handlers['read_coins'] = async (inputs: any = {}) => {
     const { entries, targets } = store.getCoins();
-    return { totalEntries: entries.length, totalTargets: Object.keys(targets).length, coinsTargets: targets, coinsEntries: inputs.includeEntries ? entries : undefined };
+    // Analysis-ready view (D77): monthly series, totals per year and source, gaps, streaks, this month/year vs target.
+    return { ...analyseCoins(entries as any[], targets), coinsTargets: targets, coinsEntries: inputs.includeEntries ? entries : undefined };
 };
 
 handlers['add_coins_entry'] = async (inputs: any) => {

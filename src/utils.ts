@@ -244,27 +244,6 @@ export function sanitizeAllStorage(): void {
         }
     }
 
-    // 5. Memos (Life and Routine memos)
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith('whatchadoin_memos_') || key === 'whatchadoin_life_memos') && !key.startsWith('whatchadoin_memos_folders_')) {
-            const raw = localStorage.getItem(key);
-            if (raw) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        const cleaned = sanitizeEntities(parsed);
-                        const newRaw = JSON.stringify(cleaned);
-                        if (newRaw !== raw) {
-                            localStorage.setItem(key, newRaw);
-                        }
-                    }
-                } catch (e) {
-                    console.error(`Failed to sanitize memos for key ${key}`, e);
-                }
-            }
-        }
-    }
 
     // 6. Milestones
     const milestonesRaw = localStorage.getItem('whatchadoin_milestones');

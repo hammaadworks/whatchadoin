@@ -229,13 +229,19 @@ export default function WebMCPVoiceMic({ className, onToolExecuted }: WebMCPVoic
 
             // 3. Daily Briefing / Summary: "daily summary", "briefing", "how am i doing"
             if (/daily\s+summary|briefing|status\s+report|how\s+did\s+i\s+do/i.test(clean)) {
+                // read_daily_gist is the shared tool (get_daily_summary exists only on the MCP server, so this always failed silently)
                 try {
-                    const res = await executeWebMCPTool('get_daily_summary', {});
-                    const reply = res.message || res.summary || 'Generated daily summary.';
-                    setLastResult({ tool: 'get_daily_summary', message: reply });
+                    const res = await executeWebMCPTool('read_daily_gist', {});
+                    const score = res?.score;
+                    const reply = score ? `${score.done} of ${score.total} habits done today.${res.carriedOver?.length ? ` ${res.carriedOver.length} carried over.` : ''}` : 'Your day is open in the Daily Gist.';
+                    setLastResult({ tool: 'read_daily_gist', message: reply });
                     speakResponse(reply);
-                    return;
-                } catch {}
+                } catch (err) {
+                    const reply = `I could not read today's summary: ${err instanceof Error ? err.message : String(err)}`;
+                    setLastResult({ tool: 'read_daily_gist', message: reply });
+                    speakResponse(reply);
+                }
+                return;
             }
 
             // 4. Counter Intents: "increment pushups", "add 1 to counter", "decrement water"

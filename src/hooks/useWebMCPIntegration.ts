@@ -1,3 +1,4 @@
+import {analyseCoins, NO_EARNINGS} from '../utils/coinsModel';
 import {useCallback} from 'react';
 import {useWebMCP} from 'use-webmcp-tool';
 import {getAllWalletGoals, parseDuration, sanitizeEntities} from '../utils';
@@ -87,6 +88,7 @@ import { AI_TOOL_DEFINITIONS } from '../features/ai/toolDefinitions';
 import { isReservedRoutineName } from '../services/memoScope';
 import { storageManager } from '../services/storageManager';
 import { findByNameOrId, indexByNameOrId, renameHabitBlocks } from '../utils/lookup';
+import { createMemo as createMemoTool, deleteMemo as deleteMemoTool, editMemo as editMemoTool, readMemos as readMemosTool } from '../services/memoTools';
 import { buildDailyGist, carriesOver, dropDayKey, dueOn, setHabitDone, setHabitsDone, tickJournalHabit } from '../utils/dailyGist';
 import { addJournalEntry, readJournalMonth } from '../services/journalStore';
 
@@ -123,11 +125,11 @@ export function useWebMCPIntegration({
             const rawTargets = localStorage.getItem('whatchadoin_coins_targets');
             if (rawTargets) targets = JSON.parse(rawTargets);
         } catch {}
-        return { 
-            totalEntries: entries.length, 
-            totalTargets: Object.keys(targets || {}).length,
-            coinsEntries: inputs?.includeEntries ? entries : undefined,
-            coinsTargets: targets
+        // Same analysis the Coins tab shows (D77), so the assistant and the screen never disagree.
+        return {
+            ...analyseCoins(Array.isArray(entries) ? entries : [], targets || {}),
+            coinsTargets: targets,
+            coinsEntries: inputs?.includeEntries ? entries : undefined
         };
     }, []);
 
@@ -144,7 +146,12 @@ export function useWebMCPIntegration({
         try {
             entries = JSON.parse(localStorage.getItem('whatchadoin_coins_entries') || '[]');
         } catch {}
-        const newEntry = { ...inputs, id: Date.now().toString(36) };
+        const year = Number(inputs?.year), month = Number(inputs?.month), amount = Number(inputs?.amount);
+        if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) throw new Error("year and month (1-12) are required.");
+        if (!Number.isFinite(amount) || amount < 0) throw new Error("amount must be 0 or more.");
+        const source = String(inputs?.source || '').trim() || (amount === 0 ? NO_EARNINGS : '');
+        if (!source) throw new Error("source is required.");
+        const newEntry = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, year, month, amount, source, notes: String(inputs?.notes || '') };
         const updated = [...entries, newEntry];
         localStorage.setItem('whatchadoin_coins_entries', JSON.stringify(updated));
         window.dispatchEvent(new CustomEvent('whatchadoin_coins_updated'));
@@ -1128,23 +1135,9 @@ export function useWebMCPIntegration({
 
     // 14. Read Memos
     const handleReadMemos = useCallback(async () => {
-        let rNotes: any[] = [];
-        let lNotes: any[] = [];
-        try {
-            const rSaved = localStorage.getItem(`whatchadoin_memos_${activeRoutine?.id}`);
-            rNotes = rSaved ? sanitizeEntities(JSON.parse(rSaved)).map((n: any) => ({ ...n, isLife: false })) : [];
-            const lSaved = localStorage.getItem(`whatchadoin_life_memos`);
-            lNotes = lSaved ? sanitizeEntities(JSON.parse(lSaved)).map((n: any) => ({ ...n, isLife: true })) : [];
-        } catch {}
-        return {
-            memos: [...lNotes, ...rNotes].map((n: any) => ({
-                id: n.id,
-                name: n.name || 'Untitled Memo',
-                content: n.content || '',
-                isLife: Boolean(n.isLife)
-            }))
-        };
-    }, [activeRoutine?.id]);
+        if (!activeRoutine) throw new Error('No active routine found.');
+        return { memos: await readMemosTool(activeRoutine) };
+    }, [activeRoutine]);
 
     useWebMCP({
         name: 'read_memos',
@@ -1156,30 +1149,12 @@ export function useWebMCPIntegration({
 
     // 15. Create Memo
     const handleCreateMemo = useCallback(async (inputs: any) => {
-        const memoName = (inputs.name || '').trim();
-        if (!memoName || !inputs.content) {
-            throw new Error("Invalid parameters: name and content are required.");
-        }
-        const isLife = Boolean(inputs.isLife);
-        const storageKey = isLife ? 'whatchadoin_life_memos' : `whatchadoin_memos_${activeRoutine?.id}`;
-        let existingNotes: any[] = [];
-        try {
-            const raw = localStorage.getItem(storageKey);
-            existingNotes = raw ? sanitizeEntities(JSON.parse(raw)) : [];
-        } catch {}
-        const newNote = {
-            id: crypto.randomUUID(),
-            name: memoName,
-            content: inputs.content,
-            folderId: null,
-            createdAt: new Date().toISOString(),
-            isLife
-        };
-        const updated = [...existingNotes, newNote];
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
-        return { success: true, message: `Memo '${memoName}' created in ${isLife ? 'Life Memos' : 'Routine Memos'}.` };
-    }, [activeRoutine?.id]);
+        const memoName = String(inputs.name ?? inputs.title ?? '').trim();
+        if (!memoName || typeof inputs.content !== 'string') throw new Error('Invalid parameters: name and content are required.');
+        if (!activeRoutine) throw new Error('No active routine found.');
+        const memo = await createMemoTool(activeRoutine, memoName, inputs.content, Boolean(inputs.isLife));
+        return { success: true, memo, message: `Memo '${memo.name}' created in ${memo.isLife ? 'Life Memos' : 'Routine Memos'}.` };
+    }, [activeRoutine]);
 
     useWebMCP({
         name: 'create_memo',
@@ -1775,46 +1750,11 @@ export function useWebMCPIntegration({
 
     // 30. Edit Memo
     const handleEditMemo = useCallback(async (inputs: any) => {
-        const query = (inputs.name || '').toLowerCase().trim();
-        const memoId = inputs.memoId;
-        const isLife = inputs.isLife;
-
-        const tryUpdate = (storageKey: string, lifeFlag: boolean) => {
-            let notes: any[] = [];
-            try {
-                notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
-            } catch {}
-            const idx = indexByNameOrId(notes, memoId, query);
-            if (idx !== -1) {
-                const target = notes[idx];
-                const updatedTarget = {
-                    ...target,
-                    name: inputs.newName ? inputs.newName.trim() : target.name,
-                    content: inputs.content !== undefined ? inputs.content : target.content
-                };
-                notes[idx] = updatedTarget;
-                localStorage.setItem(storageKey, JSON.stringify(notes));
-                window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
-                return { success: true, message: `Memo '${updatedTarget.name}' updated in ${lifeFlag ? 'Life Memos' : 'Routine Memos'}.` };
-            }
-            return null;
-        };
-
-        if (isLife === true) {
-            const res = tryUpdate('whatchadoin_life_memos', true);
-            if (res) return res;
-        } else if (isLife === false) {
-            const res = tryUpdate(`whatchadoin_memos_${activeRoutine?.id}`, false);
-            if (res) return res;
-        } else {
-            const resR = tryUpdate(`whatchadoin_memos_${activeRoutine?.id}`, false);
-            if (resR) return resR;
-            const resL = tryUpdate('whatchadoin_life_memos', true);
-            if (resL) return resL;
-        }
-
-        throw new Error(`Memo '${memoId || inputs.name}' not found.`);
-    }, [activeRoutine?.id]);
+        if (!activeRoutine) throw new Error('No active routine found.');
+        const isLife = typeof inputs.isLife === 'boolean' ? inputs.isLife : undefined;
+        const memo = await editMemoTool(activeRoutine, { memoId: inputs.memoId, name: inputs.name, isLife, newName: inputs.newName, content: inputs.content });
+        return { success: true, memo, message: `Memo '${memo.name}' updated in ${memo.isLife ? 'Life Memos' : 'Routine Memos'}.` };
+    }, [activeRoutine]);
 
     useWebMCP({
         name: 'edit_memo',
@@ -1826,41 +1766,11 @@ export function useWebMCPIntegration({
 
     // 31. Delete Memo
     const handleDeleteMemo = useCallback(async (inputs: any) => {
-        const query = (inputs.name || '').toLowerCase().trim();
-        const memoId = inputs.memoId;
-        const isLife = inputs.isLife;
-
-        const tryDelete = (storageKey: string, lifeFlag: boolean) => {
-            let notes: any[] = [];
-            try {
-                notes = sanitizeEntities(JSON.parse(localStorage.getItem(storageKey) || '[]'));
-            } catch {}
-            const idx = indexByNameOrId(notes, memoId, query);
-            if (idx !== -1) {
-                const deletedName = notes[idx].name;
-                notes.splice(idx, 1);
-                localStorage.setItem(storageKey, JSON.stringify(notes));
-                window.dispatchEvent(new CustomEvent('whatchadoin_memos_updated'));
-                return { success: true, message: `Memo '${deletedName}' deleted from ${lifeFlag ? 'Life Memos' : 'Routine Memos'}.` };
-            }
-            return null;
-        };
-
-        if (isLife === true) {
-            const res = tryDelete('whatchadoin_life_memos', true);
-            if (res) return res;
-        } else if (isLife === false) {
-            const res = tryDelete(`whatchadoin_memos_${activeRoutine?.id}`, false);
-            if (res) return res;
-        } else {
-            const resR = tryDelete(`whatchadoin_memos_${activeRoutine?.id}`, false);
-            if (resR) return resR;
-            const resL = tryDelete('whatchadoin_life_memos', true);
-            if (resL) return resL;
-        }
-
-        throw new Error(`Memo '${memoId || inputs.name}' not found.`);
-    }, [activeRoutine?.id]);
+        if (!activeRoutine) throw new Error('No active routine found.');
+        const isLife = typeof inputs.isLife === 'boolean' ? inputs.isLife : undefined;
+        const r = await deleteMemoTool(activeRoutine, { memoId: inputs.memoId, name: inputs.name, isLife });
+        return { success: true, message: r.unlinkedOnly ? `Memo '${r.name}' removed from whatchadoin (the note stays in your vault).` : `Memo '${r.name}' deleted.` };
+    }, [activeRoutine]);
 
     useWebMCP({
         name: 'delete_memo',
@@ -1911,6 +1821,8 @@ export function useWebMCPIntegration({
         const month = inputs.month ? Number(inputs.month) : undefined;
         const sourceQuery = (inputs.source || '').toLowerCase().trim();
 
+        // Never guess: with no id and no year/month/source, a delete would hit the first row (seen 2026-12-07).
+        if (!entryId && year === undefined && month === undefined && !sourceQuery) throw new Error("entryId (or year/month/source) is required.");
         const idx = entries.findIndex((e: any) => {
             if (entryId) return e.id === entryId;
             if (year !== undefined && e.year !== year) return false;

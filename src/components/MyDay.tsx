@@ -684,49 +684,10 @@ export default function MyDay({
     useEffect(() => {
         const handleFab = () => setShowMobileGoals(prev => !prev);
 
-        const handleMobileAdd = (e: Event) => {
-            const customEvent = e as CustomEvent;
-            const habit = customEvent.detail;
-            if (!activeTemplateId) return;
-
-            const duration = parseDuration(habit.time || '30m');
-            let startMinutes = 0;
-
-            setTemplates(currentTemplates => {
-                const updatedTemplates = currentTemplates.map((t: Template) => {
-                    if (t.id === activeTemplateId) {
-                        let newBlocks = [...t.blocks];
-                        startMinutes = calculateNextStartTime(newBlocks);
-
-                        newBlocks.push({
-                            id: Date.now().toString(),
-                            name: habit.name,
-                            startTime: startMinutes,
-                            duration: duration,
-                            color: habit.color || 'var(--accent)',
-                            routineGoalId: habit.id || ''
-                        });
-                        return {...t, blocks: newBlocks};
-                    }
-                    return t;
-                });
-
-                if (updateActiveRoutine) {
-                    updateActiveRoutine({templates: updatedTemplates});
-                }
-
-                return updatedTemplates;
-            });
-
-            // Close the routine drawer
-            window.dispatchEvent(new CustomEvent('close-routine-drawer'));
-        };
 
         window.addEventListener('fab:add-myday', handleFab);
-        window.addEventListener('myday-add-habit-mobile', handleMobileAdd);
         return () => {
             window.removeEventListener('fab:add-myday', handleFab);
-            window.removeEventListener('myday-add-habit-mobile', handleMobileAdd);
         };
     }, [activeTemplateId, templates, updateActiveRoutine, setTemplates]);
 

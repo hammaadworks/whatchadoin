@@ -19,8 +19,6 @@ import {
     YAxis
 } from "recharts";
 import {
-    Activity,
-    AlertCircle,
     ArrowRight,
     Award,
     BarChart3,
@@ -36,24 +34,21 @@ import {
     EyeOff,
     Filter,
     Flame,
-    Layers,
     Lightbulb,
     Lock,
     Pencil,
     PieChart as PieIcon,
     Plus,
-    ShieldAlert,
-    ShieldCheck,
     Target,
     Trash2,
-    TrendingDown,
     TrendingUp,
     Wallet,
     X
 } from "lucide-react";
 import {useCurrency} from "../hooks/useCurrency";
-import CurrencyAmountInput from "./CurrencyAmountInput";
 import type { CoinsEntry } from "../types/coins";
+import {analyseCoins, buildMonths, coinsSignals, missingRanges, nowParts, sourceLabel, isNoEarningsSource, isValidEntry} from "../utils/coinsModel";
+import {MissingBanner, MonthGrid, MonthSheet, applyMonthDraft, zeroRowsFor} from "./coins/CoinsMonths";
 export type { CoinsEntry };
 
 export interface CoinsStats {
@@ -102,7 +97,6 @@ const CURRENT_YEAR = NOW.getFullYear();
 const CURRENT_MONTH = NOW.getMonth() + 1;
 const TODAY_STR = ymdLocal(NOW);
 const YEARS = Array.from({length: CURRENT_YEAR - CAREER_START_YEAR + 3}, (_, i) => CAREER_START_YEAR + i);
-const SOURCE_PRESETS = ["Startup", "Dividend", "Job", "Freelance", "Consulting", "Investment", "Product", "Broke / Nil", "Other"];
 const COINS_SECTIONS_KEY = "whatchadoin.coins.sections";
 const PALETTE = ["var(--money)", "var(--accent)", "#8AA9C9", "var(--danger)", "#A78BC9", "#E5A84B", "#6FA3A0", "#D97706"];
 
@@ -114,18 +108,6 @@ function addMonthsToToday(months: number) {
     const d = new Date();
     d.setMonth(d.getMonth() + months);
     return ymdLocal(d);
-}
-
-function emptyRangeDraft() {
-    return {
-        startYear: CAREER_START_YEAR,
-        startMonth: 1,
-        endYear: CURRENT_YEAR,
-        endMonth: CURRENT_MONTH,
-        amount: "",
-        source: "Job",
-        notes: ""
-    };
 }
 
 function monthsBetween(sy: number, sm: number, ey: number, em: number) {
@@ -151,33 +133,15 @@ export default function CoinsPane({
                                   }: {
     isPublicView?: boolean; walletTotal?: number; onNavigateToMoneyGoals?: () => void; walletGoals?: any[];
 }) {
-    const {formatCurrency, currencySymbol, currency} = useCurrency();
+    const {formatCurrency, currencySymbol} = useCurrency();
 
     const [coinsEntries, setEntries] = useState<CoinsEntry[]>([]);
     const [isRevealed, setIsRevealed] = useState(false);
     const [loaded, setLoaded] = useState(false);
     const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
-    // Unified Form: No redundant single-stream tab!
-    // Mode is either "monthly" (supports 1 or more streams seamlessly) or "range"
-    const [mode, setMode] = useState<"monthly" | "range">("monthly");
-    const [entryYear, setEntryYear] = useState(CURRENT_YEAR);
-    const [entryMonth, setEntryMonth] = useState(CURRENT_MONTH);
-    const [streamRows, setStreamRows] = useState<Array<{
-        id: string;
-        source: string;
-        amount: string;
-        notes: string
-    }>>([{id: "1", source: "Job", amount: "", notes: ""}]);
-
-    // Single entry editing state (when editing an existing entry from table)
-    const [editingEntry, setEditingEntry] = useState<CoinsEntry | null>(null);
-
-    const [rangeDraft, setRangeDraft] = useState(emptyRangeDraft());
+    const [sheetKey, setSheetKey] = useState<string | null>(null);
     const [expandedYear, setExpandedYear] = useState<number | null>(CURRENT_YEAR);
-    const [error, setError] = useState("");
-    const [successMsg, setSuccessMsg] = useState("");
-
     const [coinsTargets, setTargets] = useState<Record<string, number>>({});
 
     // Sections: the entry form opens on demand (never remembered); the rest remember open/closed per viewer.
@@ -369,20 +333,7 @@ export default function CoinsPane({
             if (state.coins.entries) setEntries(state.coins.entries);
             if (state.coins.targets) setTargets(state.coins.targets);
         });
-        const handleFab = () => {
-            setMode("monthly");
-            setEntryYear(CURRENT_YEAR);
-            setEntryMonth(CURRENT_MONTH);
-            setEditingEntry(null);
-            setOpenSections(prev => ({...prev, form: true}));
-            setTimeout(() => {
-                const inputEl = document.getElementById("stream-amt-0");
-                if (inputEl) {
-                    inputEl.scrollIntoView({behavior: "smooth", block: "center"});
-                    inputEl.focus();
-                }
-            }, 100);
-        };
+        const handleFab = () => setSheetKey(monthKey(CURRENT_YEAR, CURRENT_MONTH));
 
         window.addEventListener("whatchadoin_coins_updated", handleCoinsUpdated);
         window.addEventListener("fab:add-coins", handleFab);
@@ -437,175 +388,20 @@ export default function CoinsPane({
         URL.revokeObjectURL(url);
     }
 
-    // Unified Monthly Income submission (supports 1 or more stream rows seamlessly, including honest ₹0/broke entries!)
-    function submitMonthlyStreams(e: React.FormEvent) {
-        e.preventDefault();
-        setError("");
-        setSuccessMsg("");
-
-        const validStreams = streamRows.filter(s => {
-            const trimmed = s.amount.trim();
-            const a = parseFloat(trimmed);
-            return !isNaN(a) && a >= 0 && s.source.trim().length > 0;
-        });
-
-        if (validStreams.length === 0) {
-            setError(`Please enter at least one stream with a valid amount (${currencySymbol}0 or greater) and source.`);
-            return;
-        }
-
-        const newEntries: CoinsEntry[] = validStreams.map((s, idx) => ({
-            id: `${Date.now().toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-            year: entryYear,
-            month: entryMonth,
-            amount: parseFloat(s.amount),
-            source: s.source.trim(),
-            notes: s.notes.trim()
-        }));
-
-        const totalAdded = newEntries.reduce((s, en) => s + en.amount, 0);
-        void persist([...coinsEntries, ...newEntries]);
-        setExpandedYear(entryYear);
-        if (totalAdded === 0) {
-            setSuccessMsg(`Documented zero income (${formatCurrency(0)}) for ${MONTHS[entryMonth - 1]} ${entryYear}. Recorded as an honest, completed month!`);
-        } else {
-            setSuccessMsg(`Successfully logged ${newEntries.length} stream${newEntries.length === 1 ? "" : "s"} totaling ${formatCurrency(totalAdded)} for ${MONTHS[entryMonth - 1]} ${entryYear}!`);
-        }
-
-        // Reset stream rows to 1 clean row while keeping entryYear & entryMonth
-        setStreamRows([{id: Date.now().toString(36), source: "Job", amount: "", notes: ""}]);
-        setTimeout(() => setSuccessMsg(""), 4500);
-    }
-
-    // Single entry edit submission
-    function submitEdit(e: React.FormEvent) {
-        e.preventDefault();
-        if (!editingEntry) return;
-        setError("");
-        const amt = Number(editingEntry.amount);
-        if (isNaN(amt) || amt < 0) {
-            setError("Please enter a valid amount.");
-            return;
-        }
-        const updated = coinsEntries.map(en => en.id === editingEntry.id ? editingEntry : en);
-        void persist(updated);
-        setExpandedYear(editingEntry.year);
-        setSuccessMsg(`Updated ${MONTHS[editingEntry.month - 1]} ${editingEntry.year} (${editingEntry.source}).`);
-        setEditingEntry(null);
-        setTimeout(() => setSuccessMsg(""), 3500);
-    }
-
-    function addStreamRow(presetSource?: string, presetAmount?: string) {
-        setStreamRows(prev => {
-            const first = prev[0];
-            if (prev.length === 1 && first && first.amount === "" && (first.source === "Job" || !first.source) && presetSource) {
-                return [{
-                    id: first.id,
-                    source: presetSource,
-                    amount: presetAmount !== undefined ? presetAmount : (presetSource === "Broke / Nil" ? "0" : ""),
-                    notes: presetSource === "Broke / Nil" ? "Documented zero income (broke / gap)" : ""
-                }];
-            }
-            return [...prev, {
-                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-                source: presetSource || "Other",
-                amount: presetAmount !== undefined ? presetAmount : (presetSource === "Broke / Nil" ? "0" : ""),
-                notes: presetSource === "Broke / Nil" ? "Documented zero income (broke / gap)" : ""
-            }];
-        });
-    }
-
-    function updateStreamRow(id: string, field: "source" | "amount" | "notes", val: string) {
-        setStreamRows(prev => prev.map(row => row.id === id ? {...row, [field]: val} : row));
-    }
-
-    function removeStreamRow(id: string) {
-        if (streamRows.length <= 1) return;
-        setStreamRows(prev => prev.filter(row => row.id !== id));
-    }
-
-    function submitRange(e: React.FormEvent) {
-        e.preventDefault();
-        setError("");
-        setSuccessMsg("");
-        const amt = parseFloat(rangeDraft.amount);
-        if (isNaN(amt) || amt < 0) {
-            setError(`Enter a valid amount (${currencySymbol}0 or greater).`);
-            return;
-        }
-        const months = monthsBetween(rangeDraft.startYear, rangeDraft.startMonth, rangeDraft.endYear, rangeDraft.endMonth);
-        if (months.length === 0) {
-            setError("End month must be on or after start month.");
-            return;
-        }
-
-        const newEntries: CoinsEntry[] = months.map(({year, month}, i) => ({
-            id: `${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 5)}`,
-            year,
-            month,
-            amount: amt,
-            source: rangeDraft.source,
-            notes: rangeDraft.notes
-        }));
-        void persist([...coinsEntries, ...newEntries]);
-        setExpandedYear(rangeDraft.endYear);
-        if (amt === 0) {
-            setSuccessMsg(`Logged ${months.length} monthly entries of ${formatCurrency(0)} each (${months.length} months documented as zero income).`);
-        } else {
-            setSuccessMsg(`Logged ${months.length} monthly entries of ${formatCurrency(amt)} each (${formatCurrency(amt * months.length)} total).`);
-        }
-        setRangeDraft(emptyRangeDraft());
-        setTimeout(() => setSuccessMsg(""), 3500);
-    }
-
-    function startEdit(en: CoinsEntry) {
-        setEditingEntry({...en});
-        setOpenSections(prev => ({...prev, form: true}));
-        setTimeout(() => {
-            const inputEl = document.getElementById("edit-amount-input");
-            if (inputEl) {
-                inputEl.scrollIntoView({behavior: "smooth", block: "center"});
-                inputEl.focus();
-            }
-        }, 100);
-    }
-
     function removeEntry(id: string) {
         void persist(coinsEntries.filter(en => en.id !== id));
-        if (editingEntry?.id === id) setEditingEntry(null);
     }
 
-    const handleFillMissingRange = (r: {
-        startYear: number;
-        startMonth: number;
-        endYear: number;
-        endMonth: number
-    }) => {
-        setMode("range");
-        setRangeDraft({
-            startYear: r.startYear,
-            startMonth: r.startMonth,
-            endYear: r.endYear,
-            endMonth: r.endMonth,
-            amount: "",
-            source: "Job",
-            notes: ""
-        });
-        setEditingEntry(null);
-        setOpenSections(prev => ({...prev, form: true}));
-        setTimeout(() => {
-            const inputEl = document.getElementById("coins-entry-form");
-            if (inputEl) {
-                inputEl.scrollIntoView({behavior: "smooth", block: "center"});
-            }
-        }, 100);
-    };
+    const handleFillMissingRange = (r: { startYear: number; startMonth: number }) => setSheetKey(monthKey(r.startYear, r.startMonth));
+    const startEdit = (en: CoinsEntry) => setSheetKey(monthKey(en.year, en.month));
 
     // Public / Private Visibility
     const isCoinPublic = (e: CoinsEntry) => (e.notes || "").includes("[public]") || (e.source || "").includes("[public]");
     const visibleEntries = useMemo(() => {
-        if (!isPublicView || isRevealed) return coinsEntries;
-        return coinsEntries.filter(isCoinPublic);
+        // A malformed row (no year/month) is skipped, never allowed to crash the tab.
+        const valid = coinsEntries.filter(isValidEntry);
+        if (!isPublicView || isRevealed) return valid;
+        return valid.filter(isCoinPublic);
     }, [coinsEntries, isPublicView, isRevealed]);
 
     // Dynamic Timeline: smoothly extends up to max entry year/month (so Oct 2026 or future months are never cut off!)
@@ -709,7 +505,9 @@ export default function CoinsPane({
         // Source breakdown
         const bySource: Record<string, number> = {};
         visibleEntries.forEach(e => {
-            bySource[e.source] = (bySource[e.source] || 0) + e.amount;
+            if (!(Number(e.amount) > 0)) return; // ₹0 rows are not a source of income
+            const name = sourceLabel(e.source);
+            bySource[name] = (bySource[name] || 0) + e.amount;
         });
         const sourceBreakdown = Object.entries(bySource)
             .map(([name, value]) => ({
@@ -721,9 +519,11 @@ export default function CoinsPane({
         visibleEntries.forEach(e => {
             if (!sourceByYear[e.year]) sourceByYear[e.year] = {};
             const yObj = sourceByYear[e.year]!;
-            yObj[e.source] = (yObj[e.source] || 0) + e.amount;
+            if (!(Number(e.amount) > 0)) return;
+            const name = sourceLabel(e.source);
+            yObj[name] = (yObj[name] || 0) + e.amount;
         });
-        const allSources = [...new Set(visibleEntries.map(e => e.source))];
+        const allSources = [...new Set(visibleEntries.filter(e => Number(e.amount) > 0).map(e => sourceLabel(e.source)))];
         const stackedByYear = Object.keys(sourceByYear).map(Number).sort((a, b) => a - b).map(y => {
             const row: Record<string, any> = {year: y};
             allSources.forEach(s => {
@@ -865,182 +665,6 @@ export default function CoinsPane({
         };
     }, [visibleEntries, dynamicTimeline]);
 
-    // Money signals: plain words; a low month is acknowledged with one next step, never scolded.
-    const smartInsights = useMemo(() => {
-        if (!stats || visibleEntries.length === 0) return [];
-        const list: Array<{
-            icon: React.ReactNode; tag: string; title: string; desc: string; color: string;
-        }> = [];
-
-        // 1. Positive Cash-Flow Streak (Zero-Resistant)
-        if (stats.currentPositiveStreak > 0) {
-            list.push({
-                icon: <Flame size={15} color="var(--accent)"/>,
-                tag: "STREAK",
-                title: `${stats.currentPositiveStreak} paid month${stats.currentPositiveStreak === 1 ? "" : "s"} in a row`,
-                desc: `You have earned something every month for ${stats.currentPositiveStreak} month${stats.currentPositiveStreak === 1 ? "" : "s"}. (Your best run: ${stats.longestPositiveStreak} months).`,
-                color: "var(--accent)"
-            });
-        } else {
-            const latestItem = dynamicTimeline[dynamicTimeline.length - 1];
-            const latestMonthKey = latestItem ? monthKey(latestItem.year, latestItem.month) : "";
-            const isLatestZero = stats.zeroMonthSet.has(latestMonthKey);
-            list.push({
-                icon: <Activity size={15} color="var(--money)"/>,
-                // Acknowledge, then one next step: no scolding at a low moment.
-                tag: "FRESH START",
-                title: isLatestZero ? "No income this month, logged honestly" : "Your next paid month starts a new streak",
-                desc: `Your best run so far is ${stats.longestPositiveStreak} paid month${stats.longestPositiveStreak === 1 ? "" : "s"} in a row. One paid month starts the next one.${isLatestZero ? ` Logging the empty month keeps your record ${stats.coveragePct}% complete.` : ""}`,
-                color: "var(--money)"
-            });
-        }
-
-        // Data Integrity & Honest Tracking Signal
-        if (stats.zeroMonthsLogged > 0) {
-            list.push({
-                icon: <ShieldCheck size={15} color="#8AA9C9"/>,
-                tag: "HONEST RECORD",
-                title: `${stats.zeroMonthsLogged} month${stats.zeroMonthsLogged === 1 ? "" : "s"} recorded at ${currencySymbol}0`,
-                desc: `Recording the empty months keeps the picture true. Only ${stats.unloggedMonthsCount} month${stats.unloggedMonthsCount === 1 ? " is" : "s are"} missing, so your record is ${stats.coveragePct}% complete.`,
-                color: "#8AA9C9"
-            });
-        }
-
-        // 2. 3-Month Momentum vs 12-Month Trailing Velocity
-        if (stats.momentum3MoAvg > 0 && stats.momentum12MoAvg > 0) {
-            const diffPct = Math.round((stats.momentumRatio - 1) * 100);
-            if (diffPct >= 10) {
-                list.push({
-                    icon: <TrendingUp size={15} color="var(--money)"/>,
-                    tag: "PICKING UP",
-                    title: `Last 3 months: ${diffPct}% above your usual`,
-                    desc: `You averaged ${formatCurrency(stats.momentum3MoAvg)} a month lately, against ${formatCurrency(stats.momentum12MoAvg)} a month over the last year.`,
-                    color: "var(--money)"
-                });
-            } else if (diffPct <= -10) {
-                list.push({
-                    icon: <TrendingDown size={15} color="var(--money)"/>,
-                    tag: "SLOWER",
-                    title: `Last 3 months: ${Math.abs(diffPct)}% below your usual`,
-                    desc: `You averaged ${formatCurrency(stats.momentum3MoAvg)} a month lately, against ${formatCurrency(stats.momentum12MoAvg)} a month over the last year. One good month lifts this.`,
-                    color: "var(--money)"
-                });
-            } else {
-                list.push({
-                    icon: <Activity size={15} color="#8AA9C9"/>,
-                    tag: "STEADY",
-                    title: `Steady at about ${formatCurrency(stats.momentum3MoAvg)} a month`,
-                    desc: `The last 3 months are within 10% of your average for the year.`,
-                    color: "#8AA9C9"
-                });
-            }
-        }
-
-        // 3. Predictability & Volatility Index (Coefficient of Variation)
-        if (stats.volatilityCV > 0) {
-            if (stats.volatilityCV <= 15) {
-                list.push({
-                    icon: <ShieldCheck size={15} color="var(--accent)"/>,
-                    tag: "PREDICTABLE",
-                    title: `Your income barely changes month to month`,
-                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)}, so you can plan ahead with confidence.`,
-                    color: "var(--accent)"
-                });
-            } else if (stats.volatilityCV <= 35) {
-                list.push({
-                    icon: <Activity size={15} color="#8AA9C9"/>,
-                    tag: "SOME UPS AND DOWNS",
-                    title: `Your income moves a little month to month`,
-                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)} around your average of ${formatCurrency(stats.trailing12Mean)} a month.`,
-                    color: "#8AA9C9"
-                });
-            } else {
-                list.push({
-                    icon: <ShieldAlert size={15} color="var(--money)"/>,
-                    tag: "BIG SWINGS",
-                    title: `Some months are much bigger than others`,
-                    desc: `Months usually differ by about ${formatCurrency(stats.trailing12StdDev)}; your best was ${formatCurrency(stats.highest.total)}. Keep some savings for the quiet months.`,
-                    color: "var(--money)"
-                });
-            }
-        }
-
-        // 4. Target Reality & Run-Rate
-        const currentYearEntries = visibleEntries.filter(e => e.year === CURRENT_YEAR);
-        const currentYearTotal = currentYearEntries.reduce((s, e) => s + e.amount, 0);
-        const currentTargetMo = Number(coinsTargets[String(CURRENT_YEAR)] || 0);
-        if (currentTargetMo > 0) {
-            const annualTarget = currentTargetMo * 12;
-            const remainingMonths = Math.max(1, 12 - CURRENT_MONTH);
-            const neededTotal = Math.max(0, annualTarget - currentYearTotal);
-            const neededPerMo = Math.round(neededTotal / remainingMonths);
-            const pctMet = (currentYearTotal / annualTarget) * 100;
-
-            if (currentYearTotal >= annualTarget) {
-                list.push({
-                    icon: <CheckCircle2 size={15} color="var(--accent)"/>,
-                    tag: "TARGET HIT",
-                    title: `${CURRENT_YEAR} target reached`,
-                    desc: `Reached ${formatCurrency(annualTarget)} (${pctMet.toFixed(0)}% funded) with ${remainingMonths} month${remainingMonths === 1 ? "" : "s"} remaining!`,
-                    color: "var(--accent)"
-                });
-            } else if (neededPerMo <= stats.momentum3MoAvg) {
-                list.push({
-                    icon: <Target size={15} color="var(--accent)"/>,
-                    tag: "ON TRACK",
-                    title: `${formatCurrency(neededPerMo)} a month reaches this year's target`,
-                    desc: `You are averaging ${formatCurrency(stats.momentum3MoAvg)} a month lately, which covers the ${formatCurrency(neededPerMo)} needed for ${formatCurrency(annualTarget)}.`,
-                    color: "var(--accent)"
-                });
-            } else {
-                const boost = Math.round(((neededPerMo - stats.momentum3MoAvg) / Math.max(1, stats.momentum3MoAvg)) * 100);
-                list.push({
-                    icon: <Target size={15} color="var(--money)"/>,
-                    tag: "STRETCH",
-                    title: `${formatCurrency(neededPerMo)} a month needed (${boost}% more than lately)`,
-                    desc: `${formatCurrency(currentYearTotal)} earned so far. ${formatCurrency(neededPerMo)} a month for the next ${remainingMonths} month${remainingMonths === 1 ? "" : "s"} reaches ${formatCurrency(annualTarget)}.`,
-                    color: "var(--money)"
-                });
-            }
-        }
-
-        // 5. Revenue Concentration & Single Point of Failure (SPOF)
-        if (stats.topSource) {
-            const topPct = stats.topSource.pct;
-            const secondary = stats.sourceBreakdown[1];
-            if (topPct >= 70) {
-                list.push({
-                    icon: <AlertCircle size={15} color="var(--money)"/>,
-                    tag: "ONE MAIN SOURCE",
-                    title: `${topPct.toFixed(0)}% comes from ${stats.topSource.name}`,
-                    desc: `${formatCurrency(stats.topSource.value)} of ${formatCurrency(stats.total)} comes from one source. A second source would make quiet months easier.`,
-                    color: "var(--money)"
-                });
-            } else {
-                list.push({
-                    icon: <Layers size={15} color="#8AA9C9"/>,
-                    tag: "SPREAD OUT",
-                    title: "Your income comes from several sources",
-                    desc: `Your top source (${stats.topSource.name}) is ${topPct.toFixed(0)}%, alongside ${secondary ? `${secondary.name} (${secondary.pct.toFixed(0)}%)` : "multiple streams"}.`,
-                    color: "#8AA9C9"
-                });
-            }
-        }
-
-        // 6. Earning Floor Power
-        if (stats.lowestNonZero.total > 0 && stats.trailing12Mean > 0) {
-            list.push({
-                icon: <Award size={15} color="var(--money)"/>,
-                tag: "LOWEST MONTH",
-                title: `Your lowest paid month was ${formatCurrency(stats.lowestNonZero.total)}`,
-                desc: `When you earn, it has never been less than ${formatCurrency(stats.lowestNonZero.total)}. Your best month was ${formatCurrency(stats.highest.total)}.`,
-                color: "var(--money)"
-            });
-        }
-
-        return list;
-    }, [stats, visibleEntries, coinsTargets, formatCurrency]);
-
     // Ledger filtered entries
     const filteredEntries = useMemo(() => {
         return visibleEntries.filter(e => {
@@ -1106,7 +730,30 @@ export default function CoinsPane({
         });
     }, [stats, coinsTargets, yearlyChartMode]);
 
+    // Shared model (D77): the grid, the signals and the assistant read the same numbers.
+    const monthCells = useMemo(() => buildMonths(visibleEntries, nowParts(), {year: CAREER_START_YEAR, month: CAREER_START_MONTH}), [visibleEntries]);
+    const monthRanges = useMemo(() => missingRanges(monthCells), [monthCells]);
+    const analysis = useMemo(() => analyseCoins(visibleEntries, coinsTargets), [visibleEntries, coinsTargets]);
+    const signals = useMemo(() => coinsSignals(analysis, formatCurrency), [analysis, formatCurrency]);
+    const sheetCell = sheetKey ? monthCells.find(c => c.key === sheetKey) ?? null : null;
+    // Sources he has used, most recent first; "No earnings" is a toggle, not a source.
+    const recentSources = useMemo(() => {
+        const seen = new Map<string, number>();
+        for (const e of visibleEntries) {
+            if (isNoEarningsSource(e.source) || !String(e.source || "").trim()) continue;
+            const at = e.year * 12 + e.month;
+            const name = sourceLabel(e.source);
+            seen.set(name, Math.max(seen.get(name) ?? 0, at));
+        }
+        return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    }, [visibleEntries]);
+    const markMissingZero = () => {
+        const keys = monthCells.filter(c => c.status === "missing").map(c => c.key);
+        if (keys.length) void persist([...coinsEntries, ...zeroRowsFor(keys)]);
+    };
+
     if (!loaded) {
+
         return (<div style={{padding: 40, textAlign: "center", color: "var(--text-secondary)"}} className="mono">
                 Loading Coins Ledger...
             </div>);
@@ -1199,20 +846,7 @@ export default function CoinsPane({
     const thisMonthLeft = Math.max(0, currentYearTargetMonthly - thisMonthEarned);
     const daysLeftInMonth = new Date(CURRENT_YEAR, CURRENT_MONTH, 0).getDate() - new Date().getDate() + 1;
 
-    const openEntryForm = () => {
-        setMode("monthly");
-        setEntryYear(CURRENT_YEAR);
-        setEntryMonth(CURRENT_MONTH);
-        setEditingEntry(null);
-        setOpenSections(prev => ({...prev, form: true}));
-        setTimeout(() => {
-            const inputEl = document.getElementById("stream-amt-0");
-            if (inputEl) {
-                inputEl.scrollIntoView({behavior: "smooth", block: "center"});
-                inputEl.focus();
-            }
-        }, 100);
-    };
+    const openEntryForm = () => setSheetKey(monthKey(CURRENT_YEAR, CURRENT_MONTH));
 
     const openMonthlyTarget = () => {
         setTargetActiveTab("yearly");
@@ -1547,10 +1181,10 @@ export default function CoinsPane({
                             color: "var(--text-primary)",
                             lineHeight: 1.1
                         }}>
-                            Coins Ledger & Analytics
+                            Coins
                         </h1>
                         <div className="coins-explainer" style={{fontSize: 13, color: "var(--text-secondary)", marginTop: 8}}>
-                            Live financial record of all career months worked, source distribution, and target pacing.
+                            Every month: what you earned, months with nothing earned, and months not logged yet. Tap a month to log it.
                         </div>
                     </div>
 
@@ -1622,484 +1256,41 @@ export default function CoinsPane({
                     </button>
                 </section>
 
-                {openSections.form && (<>
-                {/* 1. SECTION: LOG EARNINGS (UNIFIED NON-REDUNDANT MONTHLY & RANGE FORM) */}
-                <AccordionSection
-                    id="coins-entry-form"
-                    isOpen={openSections.form}
-                    onToggle={() => toggleSection("form")}
-                    icon={<Plus size={16} color="var(--money)"/>}
-                    title="LOG EARNINGS / NEW ENTRY"
-                    badge={<span className="mono tag-chip" style={{background: "var(--panel-border)", color: "var(--text-secondary)"}}>
-                            {editingEntry ? "Editing Entry" : (mode === "monthly" ? "Monthly Income" : "Date Range")}
-                        </span>}
-                >
-                    <div className="form-header-row">
-                        <div className="mono"
-                             style={{fontSize: 11.5, letterSpacing: "0.05em", color: "var(--text-secondary)", fontWeight: 600}}>
-                            {editingEntry ? "EDITING ENTRY" : "LOG MONTHLY EARNINGS"}
-                        </div>
-                        <div style={{display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap"}}>
-                            {!editingEntry && (<div style={{
-                                    display: "flex",
-                                    background: "var(--surface-2)",
-                                    border: "1px solid var(--panel-border)",
-                                    borderRadius: 3,
-                                    overflow: "hidden"
-                                }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setMode("monthly");
-                                            setError("");
-                                        }}
-                                        className="mono"
-                                        style={{
-                                            border: "none",
-                                            padding: "6px 14px",
-                                            fontSize: 11.5,
-                                            background: mode === "monthly" ? "var(--panel-border)" : "transparent",
-                                            color: mode === "monthly" ? "var(--text-primary)" : "var(--text-secondary)",
-                                            cursor: "pointer"
-                                        }}
-                                    >
-                                        Monthly Income
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setMode("range");
-                                            setError("");
-                                        }}
-                                        className="mono"
-                                        style={{
-                                            border: "none",
-                                            padding: "6px 14px",
-                                            fontSize: 11.5,
-                                            background: mode === "range" ? "var(--panel-border)" : "transparent",
-                                            color: mode === "range" ? "var(--text-primary)" : "var(--text-secondary)",
-                                            cursor: "pointer"
-                                        }}
-                                    >
-                                        Date Range
-                                    </button>
-                                </div>)}
+                <MissingBanner ranges={monthRanges} onMarkZero={markMissingZero} onFill={handleFillMissingRange}/>
 
-                            {editingEntry && (
-                                <button type="button" onClick={() => setEditingEntry(null)} className="row-btn"
-                                        style={{gap: 4}}>
-                                    <X size={13}/> Cancel Edit
-                                </button>)}
-                        </div>
-                    </div>
+                <MonthGrid cells={monthCells} symbol={currencySymbol} fmt={formatCurrency} nowYear={CURRENT_YEAR}
+                           onOpen={c => setSheetKey(c.key)}/>
 
-                    {/* EDIT SINGLE ENTRY */}
-                    {editingEntry && (<form onSubmit={submitEdit}>
-                            <div className="edit-entry-grid">
-                                <div>
-                                    <Label>Year</Label>
-                                    <select value={editingEntry.year} onChange={e => setEditingEntry({
-                                        ...editingEntry,
-                                        year: Number(e.target.value)
-                                    })}>
-                                        {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>Month</Label>
-                                    <select value={editingEntry.month} onChange={e => setEditingEntry({
-                                        ...editingEntry,
-                                        month: Number(e.target.value)
-                                    })}>
-                                        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>Amount ({currencySymbol})</Label>
-                                    <CurrencyAmountInput
-                                        id="edit-amount-input"
-                                        placeholder="0"
-                                        value={editingEntry.amount}
-                                        onChange={(_valStr, numVal) => setEditingEntry({
-                                            ...editingEntry,
-                                            amount: numVal ?? 0
-                                        })}
-                                        currency={currency}
-                                        showWords={true}
-                                    />
-                                </div>
-                                <div>
-                                    <Label>Source</Label>
-                                    <input
-                                        list="sources-edit-list"
-                                        value={editingEntry.source}
-                                        onChange={e => setEditingEntry({...editingEntry, source: e.target.value})}
-                                    />
-                                    <datalist id="sources-edit-list">
-                                        {SOURCE_PRESETS.map(s => <option key={s} value={s}/>)}
-                                    </datalist>
-                                </div>
-                                <div className="edit-entry-field-notes">
-                                    <Label>Notes</Label>
-                                    <input
-                                        value={editingEntry.notes}
-                                        onChange={e => setEditingEntry({...editingEntry, notes: e.target.value})}
-                                    />
-                                </div>
-                            </div>
-                            <div style={{display: "flex", gap: 10, flexWrap: "wrap"}}>
-                                <button
-                                    type="submit"
-                                    style={{
-                                        flex: 1,
-                                        minWidth: 140,
-                                        background: "var(--money)",
-                                        color: "var(--surface-2)",
-                                        border: "none",
-                                        padding: "10px 16px",
-                                        borderRadius: 3,
-                                        fontWeight: 700,
-                                        fontSize: 13,
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Update Entry
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingEntry(null)}
-                                    style={{
-                                        background: "var(--surface-2)",
-                                        border: "1px solid var(--panel-border)",
-                                        color: "var(--text-secondary)",
-                                        padding: "10px 16px",
-                                        borderRadius: 3,
-                                        fontSize: 13,
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </form>)}
+                {sheetCell && (<MonthSheet
+                    cell={sheetCell}
+                    entries={coinsEntries}
+                    cells={monthCells}
+                    recentSources={recentSources}
+                    fmt={formatCurrency}
+                    onClose={() => setSheetKey(null)}
+                    onNavigate={c => setSheetKey(c.key)}
+                    onSave={(y, m, rows, alsoFill) => {
+                        void persist(applyMonthDraft(coinsEntries, y, m, rows, alsoFill));
+                        setExpandedYear(y);
+                    }}
+                />)}
 
-                    {/* UNIFIED MONTHLY INCOME FORM (Supports 1 or more streams naturally!) */}
-                    {mode === "monthly" && !editingEntry && (<form onSubmit={submitMonthlyStreams}>
-                            <div className="month-picker-banner">
-                                <div>
-                                    <Label>Target Year</Label>
-                                    <select aria-label="Year" value={entryYear} onChange={e => setEntryYear(Number(e.target.value))}>
-                                        {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>Target Month</Label>
-                                    <select aria-label="Month" value={entryMonth} onChange={e => setEntryMonth(Number(e.target.value))}>
-                                        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                                    </select>
-                                </div>
-                                <div className="month-picker-total">
-                                    <span className="mono" style={{fontSize: 12, color: "var(--text-secondary)"}}>
-                                        Month Total:{" "}
-                                        <strong style={{color: "var(--money)", fontSize: 14}}>
-                                            {formatCurrency(streamRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0))}
-                                        </strong>
-                                    </span>
-                                    <span className="mono" style={{fontSize: 11, color: "var(--text-secondary)"}}>
-                                        across {streamRows.filter(s => parseFloat(s.amount) > 0).length} active
-                                        stream{streamRows.filter(s => parseFloat(s.amount) > 0).length === 1 ? "" : "s"}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div style={{display: "flex", flexDirection: "column", gap: 10, marginBottom: 14}}>
-                                {streamRows.map((stream, idx) => (<div key={stream.id} className="stream-row-card">
-                                        <div>
-                                            <Label>Source {streamRows.length > 1 ? `#${idx + 1}` : ""}</Label>
-                                            <input
-                                                list="sources-unified-list"
-                                                placeholder="Startup, Dividend, Job…"
-                                                value={stream.source}
-                                                onChange={e => updateStreamRow(stream.id, "source", e.target.value)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <Label>Amount ({currencySymbol})</Label>
-                                            <CurrencyAmountInput
-                                                id={`stream-amt-${idx}`}
-                                                placeholder="0"
-                                                value={stream.amount}
-                                                onChange={(valStr) => updateStreamRow(stream.id, "amount", valStr)}
-                                                currency={currency}
-                                                showWords={true}
-                                            />
-                                        </div>
-                                        <div className="stream-row-notes-col">
-                                            <Label>Notes (Optional)</Label>
-                                            <input
-                                                placeholder="e.g. Q3 dividend, contract retainer, bonus…"
-                                                value={stream.notes}
-                                                onChange={e => updateStreamRow(stream.id, "notes", e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="stream-row-delete-col">
-                                            <button
-                                                type="button"
-                                                onClick={() => removeStreamRow(stream.id)}
-                                                disabled={streamRows.length <= 1}
-                                                className="row-btn"
-                                                title="Remove Stream"
-                                                style={{opacity: streamRows.length <= 1 ? 0.2 : 1}}
-                                            >
-                                                <Trash2 size={14}/>
-                                            </button>
-                                        </div>
-                                    </div>))}
-                            </div>
-
-                            <datalist id="sources-unified-list">
-                                {SOURCE_PRESETS.map(s => <option key={s} value={s}/>)}
-                            </datalist>
-
-                            {/* Quick Add Stream Buttons */}
-                            <div style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 8,
-                                marginBottom: 16,
-                                flexWrap: "wrap"
-                            }}>
-                                <button
-                                    type="button"
-                                    onClick={() => addStreamRow()}
-                                    className="mono"
-                                    style={{
-                                        background: "var(--surface-2)",
-                                        border: "1px dashed var(--panel-border)",
-                                        color: "var(--text-primary)",
-                                        padding: "5px 10px",
-                                        borderRadius: 3,
-                                        fontSize: 11,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 4
-                                    }}
-                                >
-                                    <Plus size={12}/> Add Stream Row
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => addStreamRow("Broke / Nil", "0")}
-                                    className="mono"
-                                    style={{
-                                        background: "var(--surface-2)",
-                                        border: "1px solid var(--money)",
-                                        color: "var(--money)",
-                                        padding: "5px 10px",
-                                        borderRadius: 3,
-                                        fontSize: 11,
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 5,
-                                        fontWeight: 600
-                                    }}
-                                    title="Log a month with no earnings (for example between jobs, studying or on a break)"
-                                >
-                                    + Log a month with no earnings
-                                </button>
-                                <span className="mono" style={{fontSize: 11, color: "var(--text-tertiary)", marginLeft: 4}}>Quick Add:</span>
-                                {SOURCE_PRESETS.map(preset => (<button
-                                        key={preset}
-                                        type="button"
-                                        onClick={() => addStreamRow(preset, preset === "Broke / Nil" ? "0" : undefined)}
-                                        className="mono"
-                                        style={{
-                                            background: "var(--surface-2)",
-                                            border: preset === "Broke / Nil" ? "1px solid var(--money)" : "1px solid var(--panel-border)",
-                                            color: preset === "Broke / Nil" ? "var(--money)" : "var(--text-secondary)",
-                                            padding: "4px 8px",
-                                            borderRadius: 3,
-                                            fontSize: 11,
-                                            cursor: "pointer"
-                                        }}
-                                    >
-                                        + {preset === "Broke / Nil" ? "No earnings" : preset}
-                                    </button>))}
-                            </div>
-
-                            {error && (
-                                <div style={{color: "var(--danger)", fontSize: 12.5, marginBottom: 12}} className="mono">
-                                    {error}
-                                </div>)}
-
-                            {successMsg && (
-                                <div style={{color: "var(--accent)", fontSize: 12.5, marginBottom: 12}} className="mono">
-                                    {successMsg}
-                                </div>)}
-
-                            <button
-                                type="submit"
-                                style={{
-                                    width: "100%",
-                                    background: "var(--money)",
-                                    color: "var(--surface-2)",
-                                    border: "none",
-                                    padding: "11px 16px",
-                                    borderRadius: 3,
-                                    fontWeight: 700,
-                                    fontSize: 13,
-                                    cursor: "pointer",
-                                    letterSpacing: "0.03em"
-                                }}
-                            >
-                                {streamRows.filter(s => {
-                                    const a = parseFloat(s.amount.trim());
-                                    return !isNaN(a) && a >= 0 && s.source.trim().length > 0;
-                                }).length > 0 && streamRows.reduce((acc, s) => {
-                                    const a = parseFloat(s.amount.trim());
-                                    return !isNaN(a) && a >= 0 ? acc + a : acc;
-                                }, 0) === 0 ? `Record Honest Zero Income (${currencySymbol}0) for ${MONTHS[entryMonth - 1]} ${entryYear}` : `Save Income for ${MONTHS[entryMonth - 1]} ${entryYear}`}
-                            </button>
-                        </form>)}
-
-                    {/* DATE RANGE ENTRY */}
-                    {mode === "range" && !editingEntry && (<form onSubmit={submitRange}>
-                            <div className="range-endpoints" style={{marginBottom: 10}}>
-                                <div className="range-field-endpoint">
-                                    <Label>Start</Label>
-                                    <div className="range-endpoint-inner">
-                                        <select value={rangeDraft.startMonth} onChange={e => setRangeDraft({
-                                            ...rangeDraft,
-                                            startMonth: Number(e.target.value)
-                                        })}>
-                                            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                                        </select>
-                                        <select value={rangeDraft.startYear} onChange={e => setRangeDraft({
-                                            ...rangeDraft,
-                                            startYear: Number(e.target.value)
-                                        })}>
-                                            {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="range-field-endpoint">
-                                    <Label>End</Label>
-                                    <div className="range-endpoint-inner">
-                                        <select value={rangeDraft.endMonth} onChange={e => setRangeDraft({
-                                            ...rangeDraft,
-                                            endMonth: Number(e.target.value)
-                                        })}>
-                                            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                                        </select>
-                                        <select value={rangeDraft.endYear} onChange={e => setRangeDraft({
-                                            ...rangeDraft,
-                                            endYear: Number(e.target.value)
-                                        })}>
-                                            {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label>Amount per Month ({currencySymbol})</Label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="any"
-                                        placeholder="0"
-                                        value={rangeDraft.amount}
-                                        onChange={e => setRangeDraft({...rangeDraft, amount: e.target.value})}
-                                    />
-                                </div>
-                                <div>
-                                    <Label>Source</Label>
-                                    <input
-                                        list="sources-range"
-                                        value={rangeDraft.source}
-                                        onChange={e => setRangeDraft({...rangeDraft, source: e.target.value})}
-                                    />
-                                    <datalist id="sources-range">
-                                        {SOURCE_PRESETS.map(s => <option key={s} value={s}/>)}
-                                    </datalist>
-                                </div>
-                            </div>
-                            <div style={{marginBottom: 14}}>
-                                <Label>Notes</Label>
-                                <input
-                                    placeholder="Optional note for all entries in range"
-                                    value={rangeDraft.notes}
-                                    onChange={e => setRangeDraft({...rangeDraft, notes: e.target.value})}
-                                />
-                            </div>
-                            {error && (
-                                <div style={{color: "var(--danger)", fontSize: 12.5, marginBottom: 10}} className="mono">
-                                    {error}
-                                </div>)}
-                            {successMsg && (
-                                <div style={{color: "var(--accent)", fontSize: 12.5, marginBottom: 10}} className="mono">
-                                    {successMsg}
-                                </div>)}
-                            <button
-                                type="submit"
-                                style={{
-                                    width: "100%",
-                                    background: "var(--money)",
-                                    color: "var(--surface-2)",
-                                    border: "none",
-                                    padding: "11px 16px",
-                                    borderRadius: 3,
-                                    fontWeight: 700,
-                                    fontSize: 13,
-                                    cursor: "pointer",
-                                    letterSpacing: "0.03em"
-                                }}
-                            >
-                                Populate Range
-                            </button>
-                        </form>)}
-                </AccordionSection>
-                </>)}
-
-                {/* Money signals: kind, plain-word notes on the ledger */}
+                {/* Money signals: at most 4, computed by the shared model (same numbers the assistant sees) */}
                 <AccordionSection
                     id="coins-money-signals"
                     isOpen={openSections.signals}
                     onToggle={() => toggleSection("signals")}
                     icon={<Lightbulb size={16} color="var(--money)"/>}
-                    title={`MONEY SIGNALS (${smartInsights.length})`}
+                    title={`MONEY SIGNALS (${signals.length})`}
                 >
-                    {smartInsights.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
+                    {signals.length === 0 ? (<div style={{color: "var(--text-tertiary)", fontSize: 13, padding: "12px 0"}}>
                             Log your earnings to see money signals here.
-                        </div>) : (<div style={{
-                            display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12
-                        }}>
-                            {smartInsights.map((insight, idx) => (<div
-                                    key={idx}
-                                    style={{
-                                        background: "var(--surface-2)",
-                                        border: `1px solid color-mix(in srgb, ${insight.color} 45%, var(--panel-border))`,
-                                        borderRadius: 8,
-                                        padding: "12px 14px"
-                                    }}
-                                >
-                                    {/* icon + tag on one line; the title wraps freely beside or below them */}
-                                    <div style={{display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 8, rowGap: 6, marginBottom: 5}}>
-                                        {insight.icon}
-                                        <span className="mono tag-chip" style={{
-                                            background: `${insight.color}22`, color: 'var(--text-strong)', border: `1px solid ${insight.color}`, whiteSpace: 'nowrap', flexShrink: 0
-                                        }}>
-                                            {insight.tag}
-                                        </span>
-                                        <span style={{fontSize: 13, fontWeight: 600, color: "var(--text-primary)", flex: '1 1 180px', minWidth: 0}}>
-                                            {insight.title}
-                                        </span>
-                                    </div>
-                                    <div style={{fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5}}>
-                                        {insight.desc}
-                                    </div>
-                                </div>))}
-                        </div>)}
+                        </div>) : (<ul className="coins-signals">
+                            {signals.map(sg => (<li key={sg.id} className={`coins-signal is-${sg.tone}`}>
+                                    <strong>{sg.title}</strong>
+                                    <span>{sg.desc}</span>
+                                </li>))}
+                        </ul>)}
                 </AccordionSection>
 
                 {/* 2. SECTION: OVERVIEW METRICS, KEY INSIGHTS & SOURCE BREAKDOWN */}
@@ -3169,15 +2360,7 @@ export default function CoinsPane({
                                                 return (<div
                                                         key={mm}
                                                         title={cellTitle}
-                                                        onClick={() => {
-                                                            setMode("monthly");
-                                                            setEntryYear(y);
-                                                            setEntryMonth(mm);
-                                                            setOpenSections(prev => ({...prev, form: true}));
-                                                            setTimeout(() => {
-                                                                document.getElementById("coins-entry-form")?.scrollIntoView({behavior: "smooth"});
-                                                            }, 100);
-                                                        }}
+                                                        onClick={() => setSheetKey(k)}
                                                         style={{
                                                             width: 14,
                                                             height: 14,

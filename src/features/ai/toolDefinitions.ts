@@ -351,7 +351,7 @@ export const AI_TOOL_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_coins",
-            description: "Reads financial coins earnings summary and timeline data.",
+            description: "Reads the Coins earnings ledger as an analysis: month-by-month series (paid / ₹0 / missing), totals per year and per source, missing months, streaks, last 12 months, best month, and this month/year against the target. Pass includeEntries for the raw rows.",
             parameters: {
                 type: "object",
                 properties: {

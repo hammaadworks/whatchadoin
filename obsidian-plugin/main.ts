@@ -240,6 +240,13 @@ export default class WhatchadoinPlugin extends Plugin {
         return f;
     }
 
+    /** A note the app may change: only memos (frontmatter key set). Any other vault note is read-only to the app (2026-12-07 audit). */
+    private memoFile(path: unknown): TFile {
+        const f = this.noteFile(path);
+        if (!this.isMemo(f)) throw new Error(`"${f.basename}" is not a whatchadoin memo, so the app cannot change it.`);
+        return f;
+    }
+
     listMemos(): MemoMeta[] {
         return this.app.vault.getMarkdownFiles()
             .filter((f) => this.isMemo(f))
@@ -261,7 +268,7 @@ export default class WhatchadoinPlugin extends Plugin {
         const r = req as { path?: unknown; body?: unknown };
         if (typeof r?.body !== 'string') throw new Error('Memo text must be a string.');
         const body = r.body;
-        await this.app.vault.process(this.noteFile(r.path), (data) => splitFrontmatter(data).frontmatter + body);
+        await this.app.vault.process(this.memoFile(r.path), (data) => splitFrontmatter(data).frontmatter + body);
     }
 
     async setScopes(path: unknown, scopes: unknown): Promise<void> {
@@ -270,8 +277,13 @@ export default class WhatchadoinPlugin extends Plugin {
         await this.app.fileManager.processFrontMatter(this.noteFile(path), (fm) => { fm[MEMO_KEY] = clean; });
     }
 
+    async setMemoScopes(path: unknown, scopes: unknown): Promise<void> {
+        this.memoFile(path);
+        await this.setScopes(path, scopes);
+    }
+
     async unlinkMemo(path: unknown): Promise<void> {
-        await this.app.fileManager.processFrontMatter(this.noteFile(path), (fm) => { delete fm[MEMO_KEY]; });
+        await this.app.fileManager.processFrontMatter(this.memoFile(path), (fm) => { delete fm[MEMO_KEY]; });
     }
 
     /** A new note in the memo folder (or a sub-folder of it), never overwriting an existing one. */
@@ -295,7 +307,7 @@ export default class WhatchadoinPlugin extends Plugin {
     /** Renames the file in place; Obsidian updates every link to it (if the user's "update links" setting is on). */
     async renameMemo(req: unknown): Promise<string> {
         const r = req as { path?: unknown; name?: unknown };
-        const f = this.noteFile(r?.path);
+        const f = this.memoFile(r?.path);
         const base = safeNoteName(typeof r?.name === 'string' ? r.name : '');
         if (base === f.basename) return f.path;
         const dir = f.parent && f.parent.path !== '/' ? `${f.parent.path}/` : '';
@@ -672,7 +684,8 @@ class WhatchadoinView extends ItemView {
                 case 'memoCreate': result = await this.plugin.createMemo(req.payload); break;
                 case 'memoSetScopes': {
                     const r = req.payload as { path?: unknown; scopes?: unknown };
-                    await this.plugin.setScopes(r?.path, r?.scopes);
+                    // From the app: only an existing memo's scopes. Making a note a memo goes through Obsidian's own picker or command.
+                    await this.plugin.setMemoScopes(r?.path, r?.scopes);
                     break;
                 }
                 case 'memoUnlink': await this.plugin.unlinkMemo(req.payload); break;
