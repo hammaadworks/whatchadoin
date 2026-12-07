@@ -1,5 +1,5 @@
 import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
-import { MEMO_KEY, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
+import { MEMO_KEY, memoFrontmatter, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
 import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, newJournalNote } from '../src/utils/journal';
 import { stateJsonProblem } from '../src/utils/stateShape';
 
@@ -288,9 +288,7 @@ export default class WhatchadoinPlugin extends Plugin {
         let path = normalizePath(`${dir}/${base}.md`);
         for (let i = 2; this.app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${dir}/${base} ${i}.md`);
         // The frontmatter is written here, not via processFrontMatter: a body that itself starts with "---" must stay body.
-        // JSON strings are valid YAML scalars, so any routine name is quoted safely.
-        const scopes = parseScopes(Array.isArray(r.scopes) ? r.scopes : []);
-        const fm = `---\n${MEMO_KEY}: [${scopes.map((x) => JSON.stringify(x)).join(', ')}]\n---\n`;
+        const fm = memoFrontmatter(Array.isArray(r.scopes) ? r.scopes : []);
         const file = await this.app.vault.create(path, fm + (typeof r.body === 'string' ? r.body : ''));
         return file.path;
     }
