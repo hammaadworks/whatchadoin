@@ -713,14 +713,14 @@ export default function SettingsModal({
         </BaseModal>);
 }
 
-/** One setting for the Timelog (UX rule 5): the "How long?" row after ticking a habit. On unless turned off. */
+/** One setting for the Timelog (UX rule 5): "How long?" in the done message of a Track time habit (D101). On unless turned off. */
 function AskHowLongSetting() {
     const on = useAppState(s => s.settings.askHowLong !== false);
     return (
         <label style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', cursor: 'pointer'}}>
             <span>
                 <span style={{display: 'block', fontWeight: 600, color: 'var(--text-primary)'}}>Ask how long after ticking</span>
-                <span style={{fontSize: '0.85rem', color: 'var(--text-secondary)'}}>A quiet row offers the planned time; ignoring it saves nothing.</span>
+                <span style={{fontSize: '0.85rem', color: 'var(--text-secondary)'}}>For habits with Track time on, the done message offers to log the minutes. Ignoring it saves nothing.</span>
             </span>
             <span className="ios-switch">
                 <input type="checkbox" checked={on} onChange={e => storageManager.updateSettings({askHowLong: e.target.checked})}

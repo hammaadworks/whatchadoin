@@ -2056,6 +2056,12 @@ input[type="date"]::-webkit-date-and-time-value {
     .main-content.mobile-tab-calendar > .right-pane > .panel-header { cursor: default; }
 }
 .habit-extra-chip { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+/* D97 the day's minutes of a Track time habit; D103 streak; the +5m / +15m steps */
+.day-minutes { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.streak-chip { flex-shrink: 0; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); }
+button.step-btn { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 8%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); color: var(--text-strong); white-space: nowrap; }
+/* D88: which template a habit or bundle from "Other templates" lives on */
+.placement-chip { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--text-2); border: 1px solid var(--hairline); }
 
 /* ColorSwatchPicker: one picker for habits, goals and counters */
 .swatch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

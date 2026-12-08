@@ -1,33 +1,4 @@
-/* Timelog (audit Phase 3.1): "How long?" row, habit timer + header pill, planned vs actual, the Timelog tab. */
-
-/* "How long?" after a tick: one quiet row under the habit, never a modal */
-.howlong {
-    flex-basis: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-2);
-    padding: var(--s-2) 0 var(--s-1);
-    font-size: var(--fs-xs);
-    color: var(--text-2);
-    animation: howlongIn var(--dur-med) var(--ease-out);
-}
-.howlong-q { display: inline-flex; flex-direction: column; line-height: 1.15; font-weight: 600; color: var(--text); }
-.howlong-hint { font-weight: 400; color: var(--text-secondary); font-size: var(--fs-xs); }
-.howlong-custom { display: flex; align-items: center; gap: var(--s-2); }
-.howlong-custom input { width: 5.5rem; min-height: 32px; font-size: var(--fs-md); padding: 0 var(--s-2); }
-button.howlong-chip {
-    min-height: 32px; min-width: 44px; padding: 0 var(--s-3); border-radius: 999px;
-    background: transparent; color: var(--text); border: 1px solid var(--hairline-strong);
-    font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums;
-}
-button.howlong-chip:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
-button.howlong-chip.is-planned { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-button.howlong-skip { min-height: 32px; min-width: 32px; padding: 0; background: transparent; color: var(--text-3); border: none; }
-button.howlong-skip:hover { color: var(--text); background: var(--surface-2); }
-/* a done card is faded; keep it readable while it asks */
-.item-card.scratched:has(> .howlong) { opacity: 1; filter: none; }
-@keyframes howlongIn { from { opacity: 0; transform: translateY(-4px); } }
+/* Timelog (audit Phase 3.1): habit timer + header pill, planned vs actual, the Timelog tab ("How long?" lives in the toast, D101). */
 
 /* ▶/■ on a habit */
 button.timer-btn {

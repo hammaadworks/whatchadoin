@@ -2,8 +2,8 @@
 // Pure checks on src/utils/timeLog.ts, no data file. Run: pnpm test:timelog
 import assert from 'node:assert/strict';
 import { ok, passedCount } from './_harness.ts';
-import { addTimeEntry, editTimeEntry, deleteTimeEntry, minutesOf, summarizeTime, timeEntriesCsv, migrateRoutineTimeLogs, rangeEndingAt, howLongChoices, linkedMinutes } from '../src/utils/timeLog.ts';
-import { timelogTools, habitPlannedVsActual, shouldAskHowLong, runningTimer, plannedMinutes, plannedVsActual } from '../src/tools/timelog.ts';
+import { addTimeEntry, editTimeEntry, deleteTimeEntry, minutesOf, summarizeTime, timeEntriesCsv, migrateRoutineTimeLogs, rangeEndingAt, linkedMinutes, guessRange, parseQuickTime } from '../src/utils/timeLog.ts';
+import { timelogTools, habitPlannedVsActual, shouldAskHowLong, runningTimer, plannedMinutes, plannedVsActual, minutesOn, suggestLog, streakOf } from '../src/tools/timelog.ts';
 import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 
 const ctx = { today: '2026-12-07', newId: (() => { let n = 0; return () => `t${++n}`; })() };
@@ -86,23 +86,90 @@ ok('migration: old {startTime,endTime,desc} per routine → one shared list, 12 
 // ---------- "How long?" after a tick (UX rule 1): planned first, ranges end now, never invented ----------
 assert.deepEqual(rangeEndingAt(new Date(2026, 11, 7, 10, 15), 45), { date: '2026-12-07', start: '09:30', end: '10:15' });
 assert.deepEqual(rangeEndingAt(new Date(2026, 11, 7, 0, 20), 30), { date: '2026-12-06', start: '23:50', end: '00:20', overnight: true }, 'past midnight: starts the day before');
-assert.deepEqual(howLongChoices(30), [30, 45, 60], 'planned first, no duplicate');
-assert.deepEqual(howLongChoices(90), [90, 30, 45]);
-assert.deepEqual(howLongChoices(0), [30, 45, 60], 'no planned time: common lengths');
-ok('how long: chips planned-first; a picked length ends now (overnight handled)');
+ok('how long: a picked length ends now (overnight handled)');
+
+// ---------- D102 when a one-tap Log happened; D101 the ✎ box ----------
+const four = new Date(2026, 11, 8, 16, 0);
+assert.deepEqual(guessRange(four, 30, { start: 450, end: 480 }, 60), { date: '2026-12-08', start: '07:30', end: '08:00' }, 'push-ups 7:30-8 ticked at 4 pm: the planned slot');
+assert.deepEqual(guessRange(new Date(2026, 11, 8, 8, 30), 30, { start: 450, end: 480 }, 60), { date: '2026-12-08', start: '08:00', end: '08:30' }, 'within an hour of the slot: ends now');
+assert.deepEqual(guessRange(four, 30, null, 60), { date: '2026-12-08', start: '15:30', end: '16:00' }, 'untimed: ends now');
+assert.deepEqual(parseQuickTime('10', four), { date: '2026-12-08', start: '15:50', end: '16:00' });
+assert.deepEqual(parseQuickTime('1h30', four), { date: '2026-12-08', start: '14:30', end: '16:00' });
+assert.deepEqual(parseQuickTime('7:30-8', four), { date: '2026-12-08', start: '07:30', end: '08:00' }, 'a bare hour: the latest one not after now');
+assert.deepEqual(parseQuickTime('2-3', four), { date: '2026-12-08', start: '14:00', end: '15:00' });
+assert.deepEqual(parseQuickTime('7:30 20m', four), { date: '2026-12-08', start: '07:30', end: '07:50' });
+assert.deepEqual(parseQuickTime('2pm-3pm', four), { date: '2026-12-08', start: '14:00', end: '15:00' });
+for (const bad of ['abc', '8-7', '0', '7-7:20pm', '25:00-26']) assert.equal(parseQuickTime(bad, four), null, `refused: ${bad}`);
+ok('D102 smart guess (now vs planned slot); D101 ✎ parser ("10", "7:30-8", "7:30 20m"; never the future)');
 
 // ---------- state for the tools: one routine with Boxing (60m) and Dhikr (5m) ----------
 const base = createDefaultState();
 base.routines[0]!.habits = [{ id: 'hb', name: 'Boxing', time: '60' }, { id: 'hd', name: 'Dhikr', time: '5' }] as any;
 const at = (h: number, m: number, d = 7) => new Date(2026, 11, d, h, m);
 
-assert.equal(shouldAskHowLong(base, 'hb', '2026-12-07', '2026-12-07'), true);
-assert.equal(shouldAskHowLong(base, 'hd', '2026-12-07', '2026-12-07'), false, 'habits of 5 min or less: never asked');
-assert.equal(shouldAskHowLong(base, 'hb', '2026-12-06', '2026-12-07'), false, 'a past day: "ends now" would be invented');
-assert.equal(shouldAskHowLong({ ...base, settings: { ...base.settings, askHowLong: false } }, 'hb', '2026-12-07', '2026-12-07'), false, 'setting off');
-const logged = timelogTools.add_timelog!(base, { habit: 'Boxing', start: '07:00', end: '08:00', date: '2026-12-07' }).state!;
-assert.equal(shouldAskHowLong(logged, 'hb', '2026-12-07', '2026-12-07'), false, 'already has a linked entry today');
-ok('ask how long: on by default; off for short habits, past days, setting off, already logged');
+// D96/D100: only Track time habits ask; every other tick is just a tick
+assert.equal(shouldAskHowLong(base, 'hb', '2026-12-07', '2026-12-07'), false, 'Track time is off by default');
+const tracked = structuredClone(base);
+tracked.routines[0]!.habits = [{ id: 'hb', name: 'Boxing', time: '60', trackTime: true }, { id: 'hd', name: 'Dhikr', time: '5' }, { id: 'lld', name: 'LLD', time: '45', trackTime: true }] as any;
+assert.equal(shouldAskHowLong(tracked, 'hb', '2026-12-07', '2026-12-07'), true);
+assert.equal(shouldAskHowLong(tracked, 'hb', '2026-12-06', '2026-12-07'), false, 'a past day: "ends now" would be invented');
+assert.equal(shouldAskHowLong({ ...tracked, settings: { ...tracked.settings, askHowLong: false } }, 'hb', '2026-12-07', '2026-12-07'), false, 'setting off');
+const part = timelogTools.add_timelog!(tracked, { habit: 'Boxing', start: '07:00', end: '07:20', date: '2026-12-07' }).state!;
+assert.equal(shouldAskHowLong(part, 'hb', '2026-12-07', '2026-12-07'), true, 'a partial day still asks (sessions add up)');
+const full = timelogTools.add_timelog!(part, { habit: 'Boxing', start: '18:00', end: '18:40', date: '2026-12-07' }).state!;
+assert.equal(shouldAskHowLong(full, 'hb', '2026-12-07', '2026-12-07'), false, 'the plan is met: nothing left to ask');
+ok('ask how long: Track time only (D96), today only, setting, stops once the plan is met');
+
+// D97 the one bank: 3 × 15 min of LLD = 45 / 45, ticked by itself; 15 means 15
+let lld = tracked;
+for (const [a, b] of [['07:00', '07:15'], ['13:00', '13:15']]) lld = timelogTools.add_timelog!(lld, { habit: 'LLD', start: a, end: b, date: '2026-12-07' }).state!;
+assert.equal(minutesOn(lld, 'lld', '2026-12-07'), 30);
+assert.notEqual((lld.routines[0]!.dailyLogs as any)?.['2026-12-07']?.lld, true, '30 / 45 is not done (D98: showing up is not keeping your word)');
+const third = timelogTools.add_timelog!(lld, { habit: 'LLD', start: '21:00', end: '21:15', date: '2026-12-07' });
+assert.equal((third.state!.routines[0]!.dailyLogs as any)['2026-12-07'].lld, true, 'the third session reaches 45: ticked by itself');
+assert.equal((third.result as any).ticked, true);
+const stepped = (await import('../src/tools/progress.ts')).progressTools.log_partial_progress!(lld, { habitId: 'lld', progressAmount: 15, date: '2026-12-07' }).state!;
+assert.equal((stepped.routines[0]!.dailyLogs as any)['2026-12-07'].lld, true, '+15m step on top of 30 logged minutes completes it (one bank)');
+assert.equal(minutesOn(stepped, 'lld', '2026-12-07'), 45);
+// the timer: one short session no longer ticks a tracked habit
+const lldRun = timelogTools.start_timer!(tracked, { habit: 'LLD' }, { now: at(7, 0) }).state!;
+const lldStop = timelogTools.stop_timer!(lldRun, {}, { now: at(7, 15), newId: () => 'ls' });
+assert.notEqual((lldStop.state!.routines[0]!.dailyLogs as any)?.['2026-12-07']?.lld, true, '15 min of 45: not ticked');
+assert.equal((lldStop.result as any).ticked, false);
+assert.match(String((lldStop.result as any).message), /15 \/ 45/);
+// D101: the toast's one-tap Log offers what is left
+const sug = suggestLog(lld, 'lld', new Date());
+assert.ok(sug.minutes === 45 || sug.minutes === 15, 'left of the plan (today vs this fixed test day)');
+ok('D97 one bank: sessions add up, tick at the plan, steps count too; ■ after one short session does not tick');
+// review 2026-12-08: a +5m step never unticks a habit he already ticked; ■ only reports "ticked" when it changed the tick
+{
+    const prog = (await import('../src/tools/progress.ts')).progressTools;
+    const ticked = timelogTools.add_timelog!(tracked, { habit: 'Boxing', start: '06:00', end: '07:00', date: '2026-12-07' }).state!;
+    const stepAfter = prog.log_partial_progress!(ticked, { habitId: 'hb', progressAmount: 5, date: '2026-12-07' }).state!;
+    assert.equal((stepAfter.routines[0]!.dailyLogs as any)['2026-12-07'].hb, true, 'a step on a done habit keeps it done');
+    const doneFirst = (await import('../src/tools/habits.ts')).habitTools.toggle_habit_log!(base, { habitId: 'hb', date: '2026-12-07', completed: true }).state!;
+    const run2 = timelogTools.start_timer!(doneFirst, { habit: 'Boxing' }, { now: at(9, 0) }).state!;
+    assert.equal((timelogTools.stop_timer!(run2, {}, { now: at(9, 20), newId: () => 'z' }).result as any).ticked, false, 'already done: Undo must not untick it');
+    const noPlan = structuredClone(tracked);
+    (noPlan.routines[0]!.habits as any[]).push({ id: 'free', name: 'Free reading', trackTime: true });
+    const run3 = timelogTools.start_timer!(noPlan, { habit: 'Free reading' }, { now: at(10, 0) }).state!;
+    const st3 = timelogTools.stop_timer!(run3, {}, { now: at(10, 25), newId: () => 'y' });
+    assert.equal((st3.state!.routines[0]!.dailyLogs as any)['2026-12-07'].free, true, 'tracked with no planned length: ■ ticks (no plan to reach)');
+}
+ok('review fixes: steps never untick; ■ Undo safe on a done habit; tracked habit without a plan ticks on ■');
+
+
+// D98/D103 streak: planned days in a row with any showing up
+{
+    const st0 = structuredClone(tracked);
+    st0.routines[0]!.start = '2026-12-01';
+    st0.routines[0]!.dailyLogs = { '2026-12-05': { hb: true }, '2026-12-06': { hb: true } } as any;
+    st0.timeLogs = [{ id: 'x', date: '2026-12-07', start: '07:00', end: '07:10', habitId: 'hb' }] as any;
+    assert.equal(streakOf(st0, 'hb', '2026-12-07'), 3, '5th, 6th ticked + 10 min on the 7th');
+    assert.equal(streakOf(st0, 'hb', '2026-12-08'), 3, 'today not shown up yet: the run waits');
+    assert.equal(streakOf(st0, 'hb', '2026-12-09'), 0, 'a planned day with nothing (the 8th) ends it');
+}
+ok('D103 streak: showed up (tick or any minutes) on planned days; today waits; a missed day resets');
 
 // ---------- ▶/■ timer (UX rule 2): one at a time, survives reload, stop = tick + linked entry ----------
 let st = timelogTools.start_timer!(base, { habit: 'boxing' }, { now: at(7, 0) }).state!;
@@ -151,20 +218,24 @@ assert.equal(runningTimer({ ...base, timer: { habitId: 'hb', routineId: 'gone', 
 assert.equal(runningTimer({ ...base, timer: { habitId: 'nope', routineId: base.routines[0]!.id, start: at(7, 0).toISOString() } } as any)?.habit, undefined, 'a removed habit: no habit, nothing invented');
 ok('timer: start stored in state, one at a time, stop = tick + linked entry, <1 min or >1 day saves nothing');
 
-// ---------- planned vs actual (UX rule 4): quiet until 3 sessions, flagged only when off by >20% ----------
+// ---------- planned vs actual (UX rule 4): per day (D97), quiet until 3 timed days, flagged only when off by >20% ----------
 let pv = base;
 for (const [d, s0, e0] of [['2026-12-01', '07:00', '07:50'], ['2026-12-03', '07:00', '07:45']] as const) pv = timelogTools.add_timelog!(pv, { habit: 'Boxing', date: d, start: s0, end: e0 }).state!;
 assert.equal(habitPlannedVsActual(pv, 'hb', '2026-12-07').enoughData, false);
 pv = timelogTools.add_timelog!(pv, { habit: 'Boxing', date: '2026-12-05', start: '07:00', end: '07:40' }).state!;
 let pva = habitPlannedVsActual(pv, 'hb', '2026-12-07');
 assert.deepEqual([pva.plannedMinutes, pva.actualAvgMinutes, pva.enoughData, pva.offBy], [60, 45, true, true], '45 vs 60 is off by 25%');
+{   // two sessions on one day count as one 60 min day, not two short sessions
+    const split = timelogTools.add_timelog!(timelogTools.add_timelog!(pv, { habit: 'Boxing', date: '2026-12-02', start: '07:00', end: '07:30' }).state!, { habit: 'Boxing', date: '2026-12-02', start: '18:00', end: '18:30' }).state!;
+    assert.equal(habitPlannedVsActual(split, 'hb', '2026-12-07').days, 4);
+}
 pv = timelogTools.add_timelog!(pv, { habit: 'Boxing', date: '2026-12-06', start: '07:00', end: '08:20' }).state!;
 pva = habitPlannedVsActual(pv, 'hb', '2026-12-07');
 assert.deepEqual([pva.actualAvgMinutes, pva.offBy], [54, false], 'within 20%: shown quietly');
 // review note 3: a habit card selects only a number (planned) and the time list, never the whole state
 assert.equal(plannedMinutes(pv, 'hb'), 60);
 assert.deepEqual(plannedVsActual(60, pv.timeLogs, 'hb', '2026-12-07'), pva, 'the card computes from planned minutes + timeLogs alone');
-ok('planned vs actual: needs 3 sessions; offBy only past 20%');
+ok('planned vs actual: per day, needs 3 timed days; offBy only past 20%');
 
 // ---------- edit from the tab: a habit link can be cleared (the entry becomes free text) ----------
 const hl = timelogTools.add_timelog!(base, { habit: 'Boxing', start: '07:00', end: '08:00', date: '2026-12-07' });

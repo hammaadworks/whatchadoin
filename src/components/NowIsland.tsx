@@ -3,14 +3,15 @@ import {Check, ListChecks, Square} from 'lucide-react';
 import {useAppState} from '../hooks/useAppState';
 import {useTimer} from '../hooks/useTimeLogs';
 import {runTool} from '../services/sharedTools';
-import {toast} from '../utils/toast';
+import {announceTick} from '../services/habitTick';
 import {runningTimer} from '../tools/timelog';
 import {buildDailyGist, habitsOf} from '../utils/dailyGist';
 import {ymdLocal} from '../utils/localDate';
-import {countdown, pickIslandItem} from '../utils/nowIsland';
+import {countdown, PICK_LABEL as LABEL, pickIslandItem} from '../utils/nowIsland';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import type {Routine} from '../types/schema';
 import {clock, stopTimer, TimerButton} from './timelog/HabitTimer';
+import {DayMinutes} from './timelog/DayMinutes';
 
 export interface NowIslandProps {
     routine: Routine | null | undefined;
@@ -18,7 +19,6 @@ export interface NowIslandProps {
     onOpenGist?: () => void;
 }
 
-const LABEL = {now: 'Now', missed: 'Missed', next: 'Next'} as const;
 
 /** Centre of the top bar, on every tab: the running timer, else one nudge from today's timeline (utils/nowIsland.ts). */
 export default function NowIsland({routine, isPublicView, onOpenGist}: NowIslandProps) {
@@ -84,14 +84,15 @@ export default function NowIsland({routine, isPublicView, onOpenGist}: NowIsland
                     <span className="now-island-label">{LABEL[kind]}</span>
                     <span className="now-island-name">{habit.name}</span>
                     {kind === 'next' && <span className="now-island-meta">in {countdown(pick.inMinutes)}</span>}
+                    {kind !== 'next' && <DayMinutes habitId={habit.id} date={today}/>}
                 </button>
                 {kind !== 'next' && (<>
                     <TimerButton habitId={habit.id} name={habit.name}/>
                     <button type="button" className="now-island-btn is-tick" aria-label={`Mark ${habit.name} done`} title="Done"
                             onClick={() => {
                                 if (!runTool('toggle_habit_log', {habitId: habit.id, date: today, completed: true})) return;
-                                // a top-bar tap is easy to miss: say it, and allow one-tap undo
-                                toast(`${habit.name} done`, () => runTool('toggle_habit_log', {habitId: habit.id, date: today, completed: false}));
+                                announceTick({habitId: habit.id, name: habit.name, date: today, done: true,
+                                    undo: () => runTool('toggle_habit_log', {habitId: habit.id, date: today, completed: false})});
                             }}>
                         <Check size={14} strokeWidth={2.5}/>
                     </button>

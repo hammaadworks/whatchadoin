@@ -25,9 +25,16 @@ export function TimerButton({habitId, name}: {habitId: string; name: string}) {
     );
 }
 
+/** ■ (D95): saves the session, says so, and Undo takes it back (the entry, and the tick if ■ made one). */
 export function stopTimer() {
     const out = runTool('stop_timer');
-    if (out?.message) toast([out.message, ...(out.warnings ?? [])].join(' '));
+    if (!out?.message) return;
+    const entry = out.entry as {id: string; habitId?: string; date: string} | undefined;
+    const undo = entry ? () => {
+        runTool('delete_timelog', {id: entry.id});
+        if (out.ticked && entry.habitId) runTool('toggle_habit_log', {habitId: entry.habitId, date: entry.date, completed: false});
+    } : undefined;
+    toast([out.message, ...(out.warnings ?? [])].join(' '), undo);
 }
 
 export const clock = (ms: number) => {
@@ -37,7 +44,7 @@ export const clock = (ms: number) => {
     return h ? `${h}:${mmss}` : mmss;
 };
 
-/** "planned 30m · actual avg 38m" (UX rule 4): quiet until 3 timed sessions, highlighted only when off by >20%. */
+/** "planned 30m · actual avg 38m" (UX rule 4): per day; quiet until 3 timed days, highlighted only when off by >20%. */
 export function PlannedVsActual({habitId, plannedShown = false}: {habitId: string; plannedShown?: boolean}) {
     const planned = useAppState(s => plannedMinutes(s, habitId));
     const timeLogs = useTimeLogs();
@@ -45,7 +52,7 @@ export function PlannedVsActual({habitId, plannedShown = false}: {habitId: strin
     if (!pv.enoughData || !pv.plannedMinutes) return null;
     return (
         <span className={`time-insight${pv.offBy ? ' is-off' : ''}`}
-              title={`Average of ${pv.sessions} timed sessions in the last 2 weeks`}>
+              title={`Average of ${pv.days} timed days in the last 2 weeks`}>
             {plannedShown ? '' : `planned ${formatDuration(pv.plannedMinutes)} · `}actual avg {formatDuration(pv.actualAvgMinutes!)}
         </span>
     );

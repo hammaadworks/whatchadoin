@@ -198,9 +198,63 @@ export function rangeEndingAt(end: Date, minutes: number): Pick<TimeEntry, 'date
     return { date, start: hhmm(start), end: hhmm(end), ...(date !== ymdLocal(end) ? { overnight: true } : {}) };
 }
 
-/** The "How long?" chips after a tick: the planned length first, then common lengths, three in all. */
-export function howLongChoices(plannedMinutes: number): number[] {
-    return [...new Set([...(plannedMinutes > 0 ? [plannedMinutes] : []), 30, 45, 60])].slice(0, 3);
+/** A range on the clock of `day` (YYYY-MM-DD): start and end in minutes since midnight; an end at/after 24:00 rolls over. */
+export function rangeAt(day: string, startMin: number, endMin: number): Pick<TimeEntry, 'date' | 'start' | 'end' | 'overnight'> {
+    const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    return { date: day, start: fmt(startMin), end: fmt(endMin), ...(endMin >= 24 * 60 ? { overnight: true } : {}) };
+}
+
+/**
+ * D102: when the one-tap "Log" puts a session. Inside the habit's slot or up to `graceMin` after it (the island's
+ * Missed window), or with no slot today: the minutes end now. Later than that: the planned slot (push-ups 7:30-8:00
+ * ticked at 4 pm → 7:30-8:00), so a late tick does not invent an afternoon session.
+ */
+export function guessRange(now: Date, minutes: number, slot: { start: number; end: number } | null, graceMin: number) {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    if (!slot || nowMin <= slot.end + graceMin || slot.start + minutes > nowMin) return rangeEndingAt(now, minutes);
+    return rangeAt(ymdLocal(now), slot.start, slot.start + minutes);
+}
+
+/**
+ * The ✎ box after a tick (D101): "10" / "10m" / "1h30" = minutes ending now; "7:30-8", "7:30-8:15", "7:30 20m" = a range
+ * today. A bare hour reads as the latest such time not after now ("7:30" at 4 pm = 7:30 am; at 9 pm = 7:30 pm);
+ * "am"/"pm" or a 24 h hour (13-23) is taken as written. null = not understood, or a session ending in the future.
+ */
+export function parseQuickTime(text: string, now: Date): Pick<TimeEntry, 'date' | 'start' | 'end' | 'overnight'> | null {
+    const t = text.trim().toLowerCase().replace(/\s+/g, ' ');
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const dur = (x: string) => { const m = x.match(/^(?:(\d{1,2})\s*h)?\s*(?:(\d{1,3})\s*m?)?$/); if (!m || (!m[1] && !m[2])) return 0; return (Number(m[1] || 0) * 60) + Number(m[2] || 0); };
+    const clock = (x: string, notAfter: number): number | null => {
+        const m = x.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+        if (!m) return null;
+        let h = Number(m[1]); const min = Number(m[2] || 0);
+        if (h > 23 || min > 59) return null;
+        if (m[3]) { if (h > 12 || h === 0) return null; h = (h % 12) + (m[3] === 'pm' ? 12 : 0); return h * 60 + min; }
+        if (h >= 13 || h === 0) return h * 60 + min;
+        const pm = (h % 12 + 12) * 60 + min, am = (h % 12) * 60 + min;
+        return pm <= notAfter ? pm : am;
+    };
+    const plain = dur(t);
+    if (plain > 0 && !/[:-]/.test(t) && !/(am|pm)/.test(t) && (/[hm]/.test(t) || /^\d{1,3}$/.test(t))) {
+        return plain < 24 * 60 ? rangeEndingAt(now, plain) : null;
+    }
+    const range = t.match(/^(.+?)\s*(?:-|–|to)\s*(.+)$/);
+    if (range) {
+        const end = clock(range[2]!.trim(), nowMin);
+        if (end === null) return null;
+        const start = clock(range[1]!.trim(), end);
+        if (start === null || start >= end || end > nowMin) return null; // never a session in the future
+        return rangeAt(ymdLocal(now), start, end);
+    }
+    const sd = t.match(/^(\S+(?: ?(?:am|pm))?) (.+)$/);
+    if (sd) {
+        const minutes = dur(sd[2]!.trim());
+        if (!minutes) return null;
+        const start = clock(sd[1]!.trim(), Math.max(0, nowMin - minutes));
+        if (start === null || start + minutes > nowMin) return null;
+        return rangeAt(ymdLocal(now), start, start + minutes);
+    }
+    return null;
 }
 
 /** Minutes of the ranges linked to a minutes counter between two dates (shown on the counter, never added to its count). */

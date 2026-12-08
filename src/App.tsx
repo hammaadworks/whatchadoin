@@ -7,7 +7,7 @@ import {storedState} from './utils/templateBlocks';
 import {dispatchAppEvent} from './utils/events';
 import {askConfirm, confirmThen} from './components/askConfirm';
 import {isPublicItem} from './utils/publicItems';
-import {habitsOf, setHabitDone} from './utils/dailyGist';
+import {habitsOf} from './utils/dailyGist';
 import Toast from './components/Toast';
 import SharedToolRegistry from './features/ai/SharedToolRegistry';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
@@ -509,8 +509,6 @@ export default function App() {
     const setDayMapping = (mapping: any) => updateActiveRoutine({dayMapping: mapping});
 
     // Same write as the Daily Gist (setHabitDone), so unticking also clears a "done late" mark.
-    const toggleDailyGoal = (dateStr: string, goalId: string) =>
-        updateActiveRoutine(setHabitDone(activeRoutine, dateStr, goalId, !activeRoutine.dailyLogs?.[dateStr]?.[goalId]));
 
 
     const exportAllData = () => {
@@ -850,7 +848,6 @@ export default function App() {
                                 selectedTargetDate={activeCenterTab === 'calendar' ? selectedTargetDate : null}
                                 setSelectedTargetDate={setSelectedTargetDate}
                                 dailyLogs={activeRoutine.dailyLogs || {}}
-                                toggleDailyGoal={toggleDailyGoal}
                                 dayMapping={dayMapping}
                                 isCalendarTab={activeCenterTab === 'calendar'}
                                 activeRoutine={activeRoutine}

@@ -17,6 +17,7 @@ export interface HabitForm {
     areaId?: string;
     isPublic?: boolean;
     carryOver?: boolean;
+    trackTime?: boolean;
     /** YYYY-MM-DD; '' = from the routine's start */
     startDate?: string;
     /** comma separated in the form; stored as string[] */
@@ -67,6 +68,7 @@ export function habitToForm(goal: StoredHabit): HabitForm {
         areaId: goal.areaId || '',
         isPublic: !!goal.isPublic,
         carryOver: goal.carryOver !== false,
+        trackTime: goal.trackTime === true,
         startDate: typeof goal.startDate === 'string' ? goal.startDate : '',
         tags: parseTags(goal.tags).join(', '),
         templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
@@ -93,6 +95,7 @@ export function habitFromForm(form: HabitForm) {
         isPublic: !!form.isPublic,
         // Daily Gist carry-over: default (true) is stored as absent
         carryOver: form.carryOver === false ? false : undefined,
+        trackTime: form.trackTime ? true : undefined,
         // D74: first day it counts; empty = from the routine's start
         startDate: /^\d{4}-\d{2}-\d{2}$/.test(form.startDate || '') ? form.startDate : undefined,
         tags: parseTags(form.tags).length ? parseTags(form.tags) : undefined,

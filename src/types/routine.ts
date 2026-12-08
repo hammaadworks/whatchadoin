@@ -71,6 +71,8 @@ export interface Habit {
     type?: 'daily' | 'weekly' | string;
     /** D49: a missed day carries over to the Daily Gist until done. False for time-bound habits (default true). */
     carryOver?: boolean;
+    /** D96: ask "How long?" after a tick and count its minutes toward the plan (D97). Off unless he turns it on (D100). */
+    trackTime?: boolean;
     /** D74: first day this habit counts (YYYY-MM-DD), set when it is created; days before it are never "missed". Absent = the routine's start. */
     startDate?: string;
     /** D59: lowercase labels (e.g. "asr") for search; see utils/habitTags.ts. */

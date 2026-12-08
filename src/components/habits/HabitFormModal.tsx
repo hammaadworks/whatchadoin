@@ -533,6 +533,14 @@ export default function HabitFormModal({
                         <span className="habit-carry-hint">The first day it counts. Days before it are never shown as missed. Empty = from the routine's start.</span>
                     </label>
                     <label className="habit-carry-toggle">
+                        <input type="checkbox" className="checkbox-square" checked={!!form.trackTime}
+                               onChange={(e) => setForm({...form, trackTime: e.target.checked})}/>
+                        <span>
+                            <span className="habit-carry-title">Track time</span>
+                            <span className="habit-carry-hint">After a tick, ask how long it took. Sessions add up, and it ticks itself when they reach the planned length. Leave off for habits where only doing it matters.</span>
+                        </span>
+                    </label>
+                    <label className="habit-carry-toggle">
                         <input
                             type="checkbox"
                             className="checkbox-square"

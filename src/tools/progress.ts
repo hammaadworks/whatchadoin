@@ -9,6 +9,7 @@ import { carriesOver, dueOn, habitsOf } from '../utils/dailyGist.ts';
 import { datesBetween, todayYmd } from '../utils/localDate.ts';
 import {nowIso, type SharedTool, type ToolCtx} from './common.ts';
 import { habitMinutes } from './reads.ts';
+import { summarizeTime } from '../utils/timeLog.ts';
 
 type Logs = Record<string, Record<string, boolean>>;
 type Progress = Record<string, Record<string, { current: number; target: number; unit: string; updatedAt?: string }>>;
@@ -34,7 +35,8 @@ export const progressTools = {
             .filter((h) => dueOn(h, r, d) && (d >= today || carriesOver(h)) && logs[d]?.[h.id] !== true)
             .map((h) => {
                 const total = habitMinutes(h);
-                const left = Math.max(0, total - (progress[d]?.[h.id]?.current || 0));
+                // D98: the rest of a partial day carries over; logged minutes count toward it (D97 one bank)
+                const left = Math.max(0, total - (progress[d]?.[h.id]?.current || 0) - summarizeTime(s.timeLogs, { from: d, to: d, habitId: h.id }).totalMinutes);
                 return { date: d, habitId: h.id, habitName: h.name, durationMinutes: total, remainingMinutes: left > 0 ? left : total };
             }));
         if (!lagging.length) {
@@ -117,18 +119,21 @@ export const progressTools = {
         if (!habit) throw new Error(`Habit '${i.habitName || i.habitId}' not found.`);
         const target = habitMinutes(habit);
         const progress = active.habitProgress as Progress | undefined;
-        const current = (progress?.[date]?.[habit.id]?.current || 0) + amount;
-        const done = current >= target;
+        const current = Math.max(0, (progress?.[date]?.[habit.id]?.current || 0) + amount);
+        // D97 one bank: the day's time entries count toward the plan too
+        const logged = summarizeTime(s.timeLogs, { from: date, to: date, habitId: habit.id }).totalMinutes;
         const logs = active.dailyLogs as Logs | undefined;
+        // a step never unticks: a habit already done stays done (untick is toggle_habit_log's job)
+        const done = logs?.[date]?.[habit.id] === true || current + logged >= target;
         const state = withRoutine(s, {
             ...active,
             dailyLogs: { ...logs, [date]: { ...(logs?.[date] || {}), [habit.id]: done } },
             habitProgress: { ...progress, [date]: { ...(progress?.[date] || {}), [habit.id]: { current, target, unit, updatedAt: nowIso(ctx) } } }
         });
-        const remaining = Math.max(0, target - current);
+        const remaining = Math.max(0, target - current - logged);
         return {
             state,
-            result: { success: true, habitName: habit.name, date, logged: current, target, remaining, completed: done, message: done ? `Habit '${habit.name}' is now 100% complete for ${date}!` : `Logged ${amount} ${unit} for '${habit.name}'. ${remaining} ${unit} remaining.` }
+            result: { success: true, habitName: habit.name, date, logged: current + logged, target, remaining, completed: done, message: done ? `Habit '${habit.name}' is now 100% complete for ${date}!` : `Logged ${amount} ${unit} for '${habit.name}'. ${remaining} ${unit} remaining.` }
         };
     }
 } satisfies Record<string, SharedTool>;

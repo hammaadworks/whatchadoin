@@ -5,15 +5,16 @@ import SearchSortBar from '../SearchSortBar';
 import {parseTags} from '../../utils/habitTags';
 import {dropDayKey} from '../../utils/dailyGist';
 import OrderControls from '../OrderControls';
-import BundlesSection from './BundlesSection';
+import BundlesSection, { BundleCard } from './BundlesSection';
 import type { HabitBundle, HabitExperience } from '../../types/routine';
 import HabitExperienceModal from './HabitExperienceModal';
 import { moveItemRelativeTo } from '../../hooks/useDragReorder';
 import { getGoalColor, getCardBgStyle, parseDuration, getEffectiveHabitBlocks } from '@/utils.ts';
 import { formatTime } from '@/features/timeline/timeUtils';
 import { todayYmd } from '../../utils/localDate';
-import { HowLongRow } from '../timelog/HowLong';
-import { offerHowLong } from '../timelog/howLongOffer';
+import { announceTick } from '../../services/habitTick';
+import { DayMinutes, StreakChip } from '../timelog/DayMinutes';
+import { runTool } from '../../services/sharedTools';
 import { PlannedVsActual, TimerButton } from '../timelog/HabitTimer';
 
 interface HabitListProps {
@@ -40,13 +41,15 @@ interface HabitListProps {
     goalCounts: Record<string, number>;
     isRoutineDrawerOpen?: boolean;
     handleDragStart: (e: any, goal: any) => void;
-    toggleDailyGoal: (date: string, id: string) => void;
     duplicateHabit: (goal: any) => void;
     openEditHabit: (goal: any) => void;
     habits: any[];
     setHabits: (h: any[]) => void;
     onCardClick?: (habit: any) => void;
     habitBundles?: HabitBundle[];
+    /** D88: habits and bundles planned on other templates, each with its placement chip text */
+    otherHabits?: any[];
+    otherBundles?: Array<{ bundle: HabitBundle; placement: string }>;
     toggleBundleCompletion?: (bundle: HabitBundle) => void;
     openEditBundle?: (bundle: HabitBundle) => void;
     deleteBundle?: (bundle: HabitBundle) => void;
@@ -55,7 +58,6 @@ interface HabitListProps {
     isPublicView?: boolean;
     updateActiveRoutine?: (updates: any) => void;
     activeRoutine?: any;
-    habitProgress?: any;
 }
 
 export default function HabitList({
@@ -72,7 +74,6 @@ export default function HabitList({
     effectiveDate,
     dailyLogs,
     activeRoutine,
-    habitProgress,
     displayedRoutineGoals,
     habitOrderKey,
     checkRoutineAddressed,
@@ -83,13 +84,14 @@ export default function HabitList({
     goalCounts,
     isRoutineDrawerOpen: _isRoutineDrawerOpen,
     handleDragStart,
-    toggleDailyGoal,
     duplicateHabit,
     openEditHabit,
     habits,
     setHabits,
     onCardClick,
     habitBundles,
+    otherHabits = [],
+    otherBundles = [],
     toggleBundleCompletion,
     openEditBundle,
     deleteBundle,
@@ -197,50 +199,45 @@ export default function HabitList({
         return !!dayLog[goal.id];
     }, [effectiveDate, dailyLogs, matchingBlocksMap]);
 
+    /** Sets a habit done or not for the day: every block of it too when it is planned more than once. */
+    const setMasterDone = (goal: any, blocks: any[], done: boolean) => {
+        if (!effectiveDate) return;
+        if (blocks.length <= 1 || !updateActiveRoutine) {
+            runTool('toggle_habit_log', {habitId: goal.id, date: effectiveDate, completed: done});
+            return;
+        }
+        updateActiveRoutine({
+            dailyLogs: (prevLogs: any) => {
+                const currentLogs = prevLogs || {};
+                const dayLog = { ...(currentLogs[effectiveDate] || {}) };
+                if (done) dayLog[goal.id] = true; else delete dayLog[goal.id];
+                blocks.forEach((b: any, idx: number) => {
+                    if (done) dayLog[getInstanceKey(b, idx)] = true; else delete dayLog[getInstanceKey(b, idx)];
+                });
+                return { ...currentLogs, [effectiveDate]: dayLog };
+            },
+            // Same rule as setHabitsDone: an untick also clears "done late" and the day's step progress.
+            ...(done ? {} : {
+                lateDone: (prev: any) => dropDayKey(prev, effectiveDate, goal.id),
+                habitProgress: (prev: any) => dropDayKey(prev, effectiveDate, goal.id)
+            })
+        });
+    };
+
     const handleMasterToggle = (goal: any, blocks: any[]) => {
         if (!effectiveDate) return;
         const nowLog = (dailyLogs as any)?.[effectiveDate] || {};
         const wasComplete = nowLog[goal.id] === true || (blocks.length > 1 && blocks.every((b: any, idx: number) => !!nowLog[getInstanceKey(b, idx)]));
-        if (!wasComplete) offerHowLong(goal.id, goal.name, effectiveDate, 'habits');
+        setMasterDone(goal, blocks, !wasComplete);
+        announceTick({habitId: goal.id, name: goal.name, date: effectiveDate, done: !wasComplete, undo: () => setMasterDone(goal, blocks, wasComplete)});
+    };
 
-        if (blocks.length <= 1) {
-            toggleDailyGoal(effectiveDate, goal.id);
-            return;
-        }
-        if (updateActiveRoutine) {
-            updateActiveRoutine({
-                dailyLogs: (prevLogs: any) => {
-                    const currentLogs = prevLogs || {};
-                    const dayLog = { ...(currentLogs[effectiveDate] || {}) };
-                    const isCurrentlyComplete = dayLog[goal.id] === true || (blocks.length > 1 && blocks.every((b: any, idx: number) => !!dayLog[getInstanceKey(b, idx)]));
-                    const targetState = !isCurrentlyComplete;
-
-                    if (targetState) {
-                        dayLog[goal.id] = true;
-                        blocks.forEach((b: any, idx: number) => {
-                            dayLog[getInstanceKey(b, idx)] = true;
-                        });
-                    } else {
-                        delete dayLog[goal.id];
-                        blocks.forEach((b: any, idx: number) => {
-                            delete dayLog[getInstanceKey(b, idx)];
-                        });
-                    }
-
-                    return {
-                        ...currentLogs,
-                        [effectiveDate]: dayLog
-                    };
-                },
-                // Same rule as setHabitsDone: an untick also clears "done late" and the day's step progress.
-                ...(wasComplete ? {
-                    lateDone: (prev: any) => dropDayKey(prev, effectiveDate, goal.id),
-                    habitProgress: (prev: any) => dropDayKey(prev, effectiveDate, goal.id)
-                } : {})
-            });
-        } else {
-            toggleDailyGoal(effectiveDate, goal.id);
-        }
+    /** One planned block of a habit (a planned split): it says so like any tick, with Undo (flipping it back). */
+    const tickInstance = (goal: any, b: any, bIdx: number, blocks: any[], wasDone: boolean, at: string) => {
+        if (!effectiveDate) return;
+        toggleInstance(effectiveDate, goal.id, b, bIdx, blocks);
+        announceTick({name: `${goal.name} (${at})`, date: effectiveDate, done: !wasDone,
+            undo: () => toggleInstance(effectiveDate, goal.id, b, bIdx, blocks)});
     };
 
     const toggleInstance = (dateStr: string, goalId: string, targetBlock: any, targetIndex: number, blocks: any[]) => {
@@ -301,39 +298,9 @@ export default function HabitList({
         }
     };
 
+    // +5m / +15m (Track time habits): the same tool the assistant uses, so the day's minutes add up in one place (D97)
     const handleStepProgress = (goal: any, stepMinutes: number) => {
-        if (!effectiveDate || !updateActiveRoutine) return;
-        const baseMins = typeof goal.duration === 'number' && goal.duration > 0 ? goal.duration : (goal.time ? parseDuration(goal.time) : 15);
-        const targetAmount = baseMins > 0 ? baseMins : 15;
-
-        const currentLogs = { ...(dailyLogs || {}) };
-        const dayLog = { ...(currentLogs[effectiveDate] || {}) };
-
-        const currentProg = { ...(habitProgress || {}) };
-        const dayProg = { ...(currentProg[effectiveDate] || {}) };
-        const prevCurrent = dayProg[goal.id]?.current || (dayLog[goal.id] === true ? targetAmount : 0);
-        const newCurrent = Math.max(0, prevCurrent + stepMinutes);
-        const isComplete = newCurrent >= targetAmount;
-
-        dayLog[goal.id] = isComplete;
-        currentLogs[effectiveDate] = dayLog;
-
-        dayProg[goal.id] = {
-            current: newCurrent,
-            target: targetAmount,
-            unit: 'minutes',
-            updatedAt: new Date().toISOString()
-        };
-        currentProg[effectiveDate] = dayProg;
-
-        const updates: any = {
-            dailyLogs: currentLogs,
-            habitProgress: currentProg,
-            ...(isComplete ? {} : {lateDone: dropDayKey(activeRoutine?.lateDone, effectiveDate, goal.id)})
-        };
-
-
-        updateActiveRoutine(updates);
+        if (effectiveDate) runTool('log_partial_progress', {habitId: goal.id, progressAmount: stepMinutes, date: effectiveDate});
     };
 
     const activeGoals = displayedRoutineGoals.filter(g => !getIsCompleted(g));
@@ -445,6 +412,8 @@ export default function HabitList({
                         >
                             <div style={{display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0}}>
                                 <span className="item-title" style={{
+                                    flex: '1 1 5rem',
+                                    minWidth: 0,
                                     wordBreak: 'break-word',
                                     whiteSpace: 'pre-wrap',
                                     lineHeight: 1.3,
@@ -454,7 +423,8 @@ export default function HabitList({
                                 }}>
                                     {goal.name}
                                 </span>
-                                {goal.offDay && <span className="habit-extra-chip" title="Not planned for this day: ticking it records an extra">extra</span>}
+                                {goal.offDay && !goal.placement && <span className="habit-extra-chip" title="Not planned for this day: ticking it records an extra">extra</span>}
+                                {!isPublicView && <StreakChip habitId={goal.id}/>}
                                 {isAddressed && (
                                     <CheckCircle2
                                         size={12}
@@ -463,6 +433,7 @@ export default function HabitList({
                                     />
                                 )}
                             </div>
+                            {goal.placement && <span className="placement-chip" title={`Planned on ${goal.placement}; ticking it here records an extra`}>{goal.placement}</span>}
 
                             <div style={{
                                 display: 'flex',
@@ -489,70 +460,13 @@ export default function HabitList({
                                         onClick={(e) => e.stopPropagation()}
                                         style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                                     >
-                                        {(() => {
-                                            const prog = habitProgress?.[effectiveDate]?.[goal.id];
-                                            const currentM = prog?.current || (isCompletedForView ? baseMins : 0);
-                                            const remainingM = Math.max(0, baseMins - currentM);
-                                            const isPartial = currentM > 0 && currentM < baseMins;
-
-                                            return (
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                                    {isPartial && (
-                                                        <span
-                                                            style={{
-                                                                fontSize: '10px',
-                                                                fontWeight: 'bold',
-                                                                color: 'var(--accent)',
-                                                                background: 'color-mix(in srgb, var(--accent) 15%, transparent)',
-                                                                border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-                                                                borderRadius: '4px',
-                                                                padding: '1px 5px',
-                                                                whiteSpace: 'nowrap'
-                                                            }}
-                                                            title={`${currentM}m of ${baseMins}m logged (${remainingM}m remaining)`}
-                                                        >
-                                                            {currentM}m/{baseMins}m
-                                                        </span>
-                                                    )}
-                                                    <button className="hit-44"
-                                                        type="button"
-                                                        onClick={() => handleStepProgress(goal, 5)}
-                                                        style={{
-                                                            fontSize: '9.5px',
-                                                            fontWeight: 'bold',
-                                                            padding: '1px 5px',
-                                                            borderRadius: '4px',
-                                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
-                                                            border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
-                                                            color: 'var(--text-strong)',
-                                                            cursor: 'pointer',
-                                                            whiteSpace: 'nowrap'
-                                                        }}
-                                                        title="Add 5 minutes to this habit"
-                                                    >
-                                                        +5m
-                                                    </button>
-                                                    <button className="hit-44"
-                                                        type="button"
-                                                        onClick={() => handleStepProgress(goal, 15)}
-                                                        style={{
-                                                            fontSize: '9.5px',
-                                                            fontWeight: 'bold',
-                                                            padding: '1px 5px',
-                                                            borderRadius: '4px',
-                                                            background: 'color-mix(in srgb, var(--ink) 8%, transparent)',
-                                                            border: '1px solid color-mix(in srgb, var(--ink) 15%, transparent)',
-                                                            color: 'var(--text-strong)',
-                                                            cursor: 'pointer',
-                                                            whiteSpace: 'nowrap'
-                                                        }}
-                                                        title="Add 15 minutes to this habit"
-                                                    >
-                                                        +15m
-                                                    </button>
-                                                </div>
-                                            );
-                                        })()}
+                                        <DayMinutes habitId={goal.id} date={effectiveDate}/>
+                                        {goal.trackTime && [5, 15].map(step => (
+                                            <button key={step} className="hit-44 step-btn" type="button"
+                                                    onClick={() => handleStepProgress(goal, step)} title={`Add ${step} minutes to today`}>
+                                                +{step}m
+                                            </button>
+                                        ))}
                                     </div>
                                 )}
 
@@ -743,7 +657,6 @@ export default function HabitList({
                         </button>
                     </div>
                 </div>
-                <HowLongRow habitId={goal.id} from="habits"/>
 
                 {/* Accordion Drawer Content */}
                 {isExpanded && isMultiInstance && (
@@ -825,7 +738,7 @@ export default function HabitList({
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         if (effectiveDate) {
-                                            toggleInstance(effectiveDate, goal.id, b, bIdx, blocks);
+                                            tickInstance(goal, b, bIdx, blocks, isInstDone, startStr);
                                         }
                                     }}
                                     style={{
@@ -846,7 +759,7 @@ export default function HabitList({
                                                 type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    toggleInstance(effectiveDate, goal.id, b, bIdx, blocks);
+                                                    tickInstance(goal, b, bIdx, blocks, isInstDone, startStr);
                                                 }}
                                                 style={{
                                                     width: '18px',
@@ -985,6 +898,7 @@ export default function HabitList({
                         onDragStartBundle={handleDragStartBundle || (() => {})}
                         isPublicView={isPublicView}
                         openAddBundle={openAddBundle || (() => {})}
+                        elsewhere={otherBundles.length}
                     />
                 )}
 
@@ -1035,6 +949,22 @@ export default function HabitList({
                     </div>
                 )}
                 {completedGoals.map((g, idx) => renderGoal(g, idx, completedGoals))}
+                {otherHabits.length + otherBundles.length > 0 && (
+                    <details className="hairline-fold">
+                        <summary>
+                            <span>Other templates · {otherHabits.length + otherBundles.length}</span>
+                            <ChevronDown size={14} className="routine-archive-chev" aria-hidden="true" />
+                        </summary>
+                        <div className="hairline-fold-body">
+                            {otherBundles.map(({bundle, placement}) => (
+                                <BundleCard key={bundle.id} bundle={bundle} placement={placement} habits={habits} effectiveDate={effectiveDate} dailyLogs={dailyLogs}
+                                            toggleBundleCompletion={toggleBundleCompletion || (() => {})} openEditBundle={openEditBundle || (() => {})}
+                                            deleteBundle={deleteBundle || (() => {})} onDragStartBundle={handleDragStartBundle || (() => {})}/>
+                            ))}
+                            {otherHabits.map((g, idx) => renderGoal(g, idx, otherHabits))}
+                        </div>
+                    </details>
+                )}
                 {displayedRoutineGoals.length === 0 && (
                     <div style={{
                         display: 'flex',

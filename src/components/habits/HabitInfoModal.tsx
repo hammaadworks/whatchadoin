@@ -1,4 +1,5 @@
 import type {StoredHabit} from '../../utils/habitForm';
+import {StreakChip} from '../timelog/DayMinutes';
 import {Calendar, Clock, Globe, Layers, Pencil, Sparkles} from 'lucide-react';
 import BaseModal from '../BaseModal';
 import HabitDesc from './HabitDesc';
@@ -110,6 +111,7 @@ export default function HabitInfoModal({
                             <span>{timeStr}</span>
                         </div>
                     )}
+                    <StreakChip habitId={habit.id}/>
                     {habit.isPublic && (
                         <div style={{display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--success)'}}>
                             <Globe size={13} />

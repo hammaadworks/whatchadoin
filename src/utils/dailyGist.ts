@@ -125,6 +125,22 @@ export function habitOnTemplate(h: Habit, routine: Routine, templateId: string |
     return days.length === 0 || days.some(d => templateForDay(routine, d)?.id === templateId);
 }
 
+/** D90: a bundle belongs to a template only when the bundle itself is placed on it (not when one of its habits is). */
+export function bundleOnTemplate(bundle: { id: string }, routine: Routine, templateId: string | null | undefined): boolean {
+    if (!templateId) return true;
+    const t = (routine.templates || []).find(x => x.id === templateId);
+    return !!t && (t.blocks || []).some((b: any) => b.isBundle && b.bundleId === bundle.id);
+}
+
+/** D88/D92: the chip on an item in "Other templates": its template names, and "on no day" when no weekday uses them. */
+export function placementLabel(routine: Routine, isOn: (templateId: string) => boolean): string {
+    const on = (routine.templates || []).filter(t => isOn(t.id));
+    const onSomeDay = [0, 1, 2, 3, 4, 5, 6].some(d => { const t = templateForDay(routine, d); return !!t && on.some(x => x.id === t.id); });
+    if (!on.length) return 'on no day';
+    const names = on.map(t => t.name || 'Untitled').join(', ');
+    return onSomeDay ? names : `${names} · on no day`;
+}
+
 /**
  * Planned weekdays (0 = Sunday); empty = every day. Daily habits: targetDays only.
  * Weekly habits: targetDays, else the weekdays whose template schedules the habit, else day words in the name or

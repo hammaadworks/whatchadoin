@@ -94,6 +94,7 @@ export const habitTools = {
             type: i.type === 'weekly' ? 'weekly' : 'daily',
             ...goalLinks(i),
             isPublic: startsPublic('habit', i.isPublic),
+            ...(i.trackTime === true || i.trackTime === 'true' ? { trackTime: true } : {}),
             ...(tags.length ? { tags } : {})
         };
         applyColourChoice(s, habit, i);
@@ -123,6 +124,10 @@ export const habitTools = {
         if (i.carryOver !== undefined) {
             if (i.carryOver === false || i.carryOver === 'false') h.carryOver = false;
             else delete h.carryOver; // the default (true) is stored as absent
+        }
+        if (i.trackTime !== undefined) {
+            if (i.trackTime === true || i.trackTime === 'true') h.trackTime = true;
+            else delete h.trackTime; // off (the default, D100) is stored as absent
         }
         if (i.tags !== undefined) {
             const tags = parseTags(i.tags);

@@ -16,9 +16,10 @@ import {parseTags} from '../utils/habitTags';
 import type {Routine} from '../types/routine';
 import type {CounterItem} from '../types/counter';
 import type {WhatchadoinState} from '../types/schema';
-import {HowLongRow} from './timelog/HowLong';
-import {offerHowLong} from './timelog/howLongOffer';
+import {announceTick} from '../services/habitTick';
+import {DayMinutes} from './timelog/DayMinutes';
 import {PlannedVsActual, TimerButton} from './timelog/HabitTimer';
+import {countdown, PICK_LABEL, pickIslandItem} from '../utils/nowIsland';
 
 interface DailyGistProps {
     routine: Routine;
@@ -129,6 +130,8 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
     const [missAll, setMissAll] = useState(false);
     useEffect(() => { void missedNotedToday(routine, today).then(setNoted); }, [routine.id, routine.name, today]);
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    // D93: the same one habit the Now island shows (one rule, utils/nowIsland.ts)
+    const pick = pickIslandItem(gist.habits, nowMin);
     const missed = noted ? gist.habits.filter(h => !h.weekly && !h.done && h.endTime !== null && h.endTime <= nowMin && !noted.has(h.name)) : [];
     const missReady = missed.filter(h => drafts[h.id]?.status && drafts[h.id]?.reason);
     const setDraft = (id: string, d: MissDraft) => setDrafts(prev => ({...prev, [id]: d}));
@@ -158,10 +161,15 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
     const milestonesDue = allMilestones ? gist.milestones.due : gist.milestones.due.slice(-MILESTONE_LIMIT);
 
     const tickHabit = (h: GistHabit) => {
-        if (!h.done) offerHowLong(h.id, h.name, today, 'gist');
         updateRoutineWith(r => toggleGistHabit(r, today, h));
+        const day = h.doneOn || today;
+        announceTick({habitId: h.id, name: h.name, date: today, done: !h.done,
+            undo: () => updateRoutineWith(r => setHabitDone(r, h.done ? day : today, h.id, h.done))});
     };
-    const tickLate = (habitId: string, date: string, done: boolean) => updateRoutineWith(r => setHabitDone(r, date, habitId, done, {late: true}));
+    const tickLate = (habitId: string, name: string, date: string, done: boolean) => {
+        updateRoutineWith(r => setHabitDone(r, date, habitId, done, {late: true}));
+        announceTick({name, date, done, undo: () => updateRoutineWith(r => setHabitDone(r, date, habitId, !done, {late: true}))});
+    };
     const addToCounter = (id: string, delta: number) => { recordCounterDelta(counters, id, delta); }; // saves; the screen follows the store
     const togglePin = (id: string) => {
         const next = pinned.has(id) ? [...pinned].filter(x => x !== id) : [...pinned, id];
@@ -218,15 +226,18 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 </summary>
                                 <ul className="gist-list gist-habits">
                                     {list.map(h => (
-                                        <li key={h.id} className={`gist-row ${h.done ? 'is-done' : ''}`}>
+                                        <li key={h.id} className={`gist-row ${h.done ? 'is-done' : ''}${pick?.habit.id === h.id ? ` is-pick is-${pick.kind}` : ''}`}>
                                             <label className="gist-check">
                                                 <input type="checkbox" className="checkbox-square" checked={h.done} onChange={() => tickHabit(h)}/>
                                                 <span className="gist-name">{h.name}</span>
+                                                {pick?.habit.id === h.id && (
+                                                    <span className="gist-pick">{PICK_LABEL[pick.kind]}{pick.kind === 'next' ? ` · in ${countdown(pick.inMinutes)}` : ''}</span>
+                                                )}
                                             </label>
+                                            <DayMinutes habitId={h.id} date={today}/>
                                             {habitMeta(h) && <span className="gist-meta">{habitMeta(h)}</span>}
                                             {!h.done && <TimerButton habitId={h.id} name={h.name}/>}
                                             <PlannedVsActual habitId={h.id}/>
-                                            <HowLongRow habitId={h.id} from="gist"/>
                                         </li>
                                     ))}
                                 </ul>
@@ -359,13 +370,13 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                         <div className="gist-chips">
                                             {c.lateToday.map(d => (
                                                 <button key={d} type="button" className="gist-chip is-done" aria-pressed="true"
-                                                        onClick={() => tickLate(c.habitId, d, false)} title="Done late. Tap to undo.">
+                                                        onClick={() => tickLate(c.habitId, c.name, d, false)} title="Done late. Tap to undo.">
                                                     {chipLabel(d, today)} <span className="gist-chip-note">done late</span>
                                                 </button>
                                             ))}
                                             {shown.map(d => (
                                                 <button key={d} type="button" className="gist-chip" aria-pressed="false"
-                                                        onClick={() => tickLate(c.habitId, d, true)} aria-label={`Mark ${c.name} done late for ${dayLabel(d)}`}>
+                                                        onClick={() => tickLate(c.habitId, c.name, d, true)} aria-label={`Mark ${c.name} done late for ${dayLabel(d)}`}>
                                                     {chipLabel(d, today)}
                                                 </button>
                                             ))}

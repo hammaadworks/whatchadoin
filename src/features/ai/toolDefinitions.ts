@@ -144,6 +144,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     linkedLifeGoalId: { type: "string", description: "Optional ID of a Life Goal to link to" },
                     linkedMoneyGoalId: { type: "string", description: "Optional ID of a Money Goal to link to" },
                     isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default true: new habits start public)" },
+                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up and the habit ticks itself at its planned length. Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
                     tags: { type: "array", items: { type: "string" }, description: "Optional lowercase tags for search, e.g. [\"asr\"] (the salah slot it sits in)." }
                 },
                 required: ["name"]
@@ -512,6 +513,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
                     carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
+                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up and the habit ticks itself at its planned length. Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
                     tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." }
                 }
             }

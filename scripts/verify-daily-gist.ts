@@ -221,5 +221,21 @@ ok('8 life areas: union by id in the Gist/import merge, local wins');
 }
 ok('8 journal for AI: parseJournal (date, 24 h time, routine, text, mentions with ids, missed reasons), monthsBetween');
 
+{
+    // D88/D90/D92: what goes into "Other templates", and the chip it carries
+    const { bundleOnTemplate, placementLabel, habitOnTemplate } = gistMod;
+    const r: any = { ...routine, templates: [...routine.templates, { id: 'ram', name: 'Ramadan', blocks: [] }],
+        habitBundles: [{ id: 'bx', name: 'Morning', items: [] }] };
+    r.templates = r.templates.map((t: any) => t.id === 'sat' ? { ...t, blocks: [...t.blocks, { id: 'bb', isBundle: true, bundleId: 'bx', startTime: 300, duration: 20 }] } : t);
+    assert.equal(bundleOnTemplate({ id: 'bx' }, r, 'sat'), true, 'a bundle placed on Sat belongs to Sat');
+    assert.equal(bundleOnTemplate({ id: 'bx' }, r, 'sun'), false, 'not on a template it is not placed on');
+    assert.equal(bundleOnTemplate({ id: 'bx' }, r, null), true, 'no template chosen: everything is today');
+    assert.equal(placementLabel(r, tid => bundleOnTemplate({ id: 'bx' }, r, tid)), 'Sat');
+    assert.equal(placementLabel(r, tid => habitOnTemplate({ id: 'z', name: 'Z', templateIds: ['ram'] } as any, r, tid)), 'Ramadan · on no day', 'a template no weekday uses');
+    assert.equal(placementLabel(r, () => false), 'on no day');
+    assert.equal(habitOnTemplate({ id: 'j', name: 'Journal' } as any, r, 'mon'), true, 'D92: no template = every day (never "unscheduled")');
+}
+ok('9 other templates: bundle placement (D90), chip text with "on no day" (D92)');
+
 console.log(`\nverify-daily-gist: ${passedCount()} checks passed`);
 process.exit(0);

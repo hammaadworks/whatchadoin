@@ -3,6 +3,7 @@
  * the current unticked habit, else the one skipped most recently (ended within the hour), else the next one.
  */
 export const MISSED_WINDOW_MIN = 60;
+export const PICK_LABEL = {now: 'Now', missed: 'Missed', next: 'Next'} as const;
 /** a current habit not started this long after its start gets a soft accent */
 export const NUDGE_AFTER_MIN = 10;
 

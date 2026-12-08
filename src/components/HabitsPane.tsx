@@ -32,7 +32,9 @@ import {
     formatDuration
 } from '../utils';
 import type { HabitBundle, Routine } from '../types/routine';
-import { habitOnTemplate, setHabitsDone } from '../utils/dailyGist';
+import { bundleOnTemplate, habitOnTemplate, placementLabel } from '../utils/dailyGist';
+import { announceTick } from '../services/habitTick';
+import { runTool } from '../services/sharedTools';
 import HabitList from './habits/HabitList';
 import HabitWeeklyPieView from './habits/HabitWeeklyPieView';
 import MilestonesView from './habits/MilestonesView';
@@ -66,7 +68,6 @@ interface HabitsPaneProps {
     selectedTargetDate: string | null;
     setSelectedTargetDate: (date: string) => void;
     dailyLogs: any;
-    toggleDailyGoal: (date: string, id: string) => void;
     dayMapping: any;
         activeRoutine: any;
     updateActiveRoutine?: (updates: any) => void;
@@ -100,7 +101,6 @@ export default function HabitsPane({
                                        selectedTargetDate,
                                        setSelectedTargetDate,
                                        dailyLogs,
-                                       toggleDailyGoal,
                                        dayMapping,
                                                                               activeRoutine,
                                        updateActiveRoutine,
@@ -187,14 +187,11 @@ export default function HabitsPane({
     const publicFilter = (item: any) => !isPublicView || isPublicItem(item);
     const {allGoals} = getAllGoalsForMention((routineGoals || []).filter(publicFilter), (habits || []).filter(publicFilter), (lifeGoals || []).filter(publicFilter), '', (moneyGoals || []).filter(publicFilter), (quickTasks || []).filter(publicFilter));
 
+    /** "Mon 8 Dec": the one date label of this pane (header and Timelog). */
     const formatHeaderDate = (dateString: string) => {
         if (!dateString) return '';
         const [y, m, d] = dateString.split('-').map(Number); // local date, not UTC (new Date('YYYY-MM-DD') is UTC midnight)
-        const date = new Date(y || 1970, (m || 1) - 1, d || 1);
-        const day = date.getDate();
-        const month = date.toLocaleString('en-US', {month: 'long'});
-        const getOrdinalNum = (n: number) => n + (n > 0 ? (['th', 'st', 'nd', 'rd'][(n > 3 && n < 21) || n % 10 > 3 ? 0 : n % 10] || '') : '');
-        return `${getOrdinalNum(day)} ${month}`;
+        return new Date(y || 1970, (m || 1) - 1, d || 1).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
     };
 
     const effectiveDate = (isCalendarTab && !selectedTargetDate) ? todayYmd() : selectedTargetDate;
@@ -309,8 +306,6 @@ export default function HabitsPane({
         e.dataTransfer.setData('isPublic', (isPublicItem(goal)) ? 'true' : 'false');
     };
 
-    const habitBundles: HabitBundle[] = activeRoutine?.habitBundles || [];
-
     const openAddBundle = () => {
         setEditingBundle(null);
         setShowBundleModal(true);
@@ -359,9 +354,11 @@ export default function HabitsPane({
         const targetDone = !isCurrentlyDone;
 
         if (effectiveDate) {
-            if (updateActiveRoutine && activeRoutine) {
-                updateActiveRoutine(setHabitsDone(activeRoutine, effectiveDate, bundle.items.map(i => i.habitId), targetDone));
-            }
+            const before = bundle.items.map(i => ({habitId: i.habitId, done: (dailyLogs as any)?.[effectiveDate]?.[i.habitId] === true}));
+            if (!runTool('toggle_habit_bundle', {bundleId: bundle.id, date: effectiveDate, completed: targetDone})) return;
+            // Undo puts each habit back as it was (a half-done bundle stays half done)
+            announceTick({name: bundle.name, date: effectiveDate, done: targetDone,
+                undo: () => before.forEach(b => runTool('toggle_habit_log', {habitId: b.habitId, date: effectiveDate, completed: b.done}))});
         } else {
             const updatedHabits = (habits || []).map(h => {
                 if (bundle.items.some(i => i.habitId === h.id)) {
@@ -473,22 +470,34 @@ export default function HabitsPane({
             .map(g => (planned.has(g.id) ? g : {...g, offDay: true}));
     }
 
-    if (habitFilterRoutineGoalId) {
-        const routineGoal = routineGoals?.find(sg => sg.id === habitFilterRoutineGoalId);
-        if (routineGoal) {
-            const txt = (routineGoal.name || '').toLowerCase().trim();
-            displayedRoutineGoals = displayedRoutineGoals.filter(g => {
-                const rIds = Array.isArray(g.routineGoalIds) ? g.routineGoalIds : (g.routineGoalId ? [g.routineGoalId] : []);
-                const gName = (g.name || '').toLowerCase().trim();
-                return rIds.includes(habitFilterRoutineGoalId) || (txt && gName === txt) || (txt && g.desc && g.desc.toLowerCase().trim() === txt);
-            });
+    // Goal filter (from a goal's badge): applies to today's list and to "Other templates" alike.
+    const filterGoal = routineGoals?.find(sg => sg.id === habitFilterRoutineGoalId);
+    const matchesGoalFilter = (g: any) => {
+        if (habitFilterRoutineGoalId) {
+            if (!filterGoal) return true;
+            const txt = (filterGoal.name || '').toLowerCase().trim();
+            const rIds = Array.isArray(g.routineGoalIds) ? g.routineGoalIds : (g.routineGoalId ? [g.routineGoalId] : []);
+            const gName = (g.name || '').toLowerCase().trim();
+            return rIds.includes(habitFilterRoutineGoalId) || (txt && gName === txt) || (txt && g.desc && g.desc.toLowerCase().trim() === txt);
         }
-    } else if (habitFilterLifeGoalId) {
-        displayedRoutineGoals = displayedRoutineGoals.filter(g => {
+        if (habitFilterLifeGoalId) {
             const lIds = Array.isArray(g.lifeGoalIds) ? g.lifeGoalIds : (g.lifeGoalId ? [g.lifeGoalId] : []);
             return lIds.includes(habitFilterLifeGoalId);
-        });
-    }
+        }
+        return true;
+    };
+    displayedRoutineGoals = displayedRoutineGoals.filter(matchesGoalFilter);
+
+    // D88/D91/D92: habits planned on other templates sit in a closed fold at the bottom; a tick there is an extra.
+    // Search already lists every habit, so the fold only shows without a search.
+    const otherHabits = searchQuery ? [] : allVisibleHabits
+        .filter(g => !habitOnTemplate(g, scheduleRoutine, currentTemplateId) && matchesGoalFilter(g))
+        .map(g => ({...g, offDay: true, placement: placementLabel(scheduleRoutine, tid => habitOnTemplate(g, scheduleRoutine, tid))}));
+    // D90: a bundle is today's only when the bundle itself is placed on today's template.
+    const allBundles: HabitBundle[] = activeRoutine?.habitBundles || [];
+    const todayBundles = allBundles.filter(b => bundleOnTemplate(b, scheduleRoutine, currentTemplateId));
+    const otherBundles = allBundles.filter(b => !bundleOnTemplate(b, scheduleRoutine, currentTemplateId))
+        .map(b => ({bundle: b, placement: placementLabel(scheduleRoutine, tid => bundleOnTemplate(b, scheduleRoutine, tid))}));
 
     // Chronological by default (his rule 2026-12-06): habits with no block today come first ("sometime in the day"),
     // then by their first block's start time in this template; ties keep the bank order.
@@ -596,25 +605,32 @@ export default function HabitsPane({
             </div>
         ) : (
             <>
-                <div className="panel-header" onClick={toggleExpanded} style={{
+                <div className="panel-header" onClick={isRoutineDrawerOpen ? undefined : toggleExpanded} style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '12px 16px',
-                    cursor: 'pointer',
-                    borderBottom: isExpanded ? '1px solid var(--panel-border)' : 'none',
+                    cursor: isRoutineDrawerOpen ? 'default' : 'pointer',
+                    borderBottom: isExpanded || isRoutineDrawerOpen ? '1px solid var(--panel-border)' : 'none',
                     userSelect: 'none'
                 }}>
                     <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--text-strong)', flex: 1, minWidth: 0}}>
                         {effectiveDate ? (<>
                             <CheckCircle2 size={18} color="var(--accent)" style={{flexShrink: 0}} />
-                            <span>{isCalendarTab ? `Habits for ${formatHeaderDate(effectiveDate)}` : `Check ${formatHeaderDate(effectiveDate)}`}</span>
+                            <span>Habits · {formatHeaderDate(effectiveDate)}</span>
                         </>) : (<>
                             <ListTodo size={18} color="var(--accent)" style={{flexShrink: 0}} />
-                            <span>{isCalendarTab ? 'Habits' : 'Routine'}</span>
+                            <span>Habits</span>
                         </>)}
                     </h2>
                     <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
+                        {isRoutineDrawerOpen ? (
+                            <button type="button" className="icon-btn" aria-label="Close habits"
+                                    onClick={() => setIsRoutineDrawerOpen?.(false)}
+                                    style={{padding: '8px', background: 'var(--panel-border)', borderRadius: '50%'}}>
+                                <X size={18}/>
+                            </button>
+                        ) : (
                         <button
                             type="button"
                             className="mobile-accordion-toggle-btn accordion-icon"
@@ -633,6 +649,7 @@ export default function HabitsPane({
                                 }}
                             />
                         </button>
+                        )}
                         {onTogglePcCollapse && (
                             <button
                                 type="button"
@@ -652,22 +669,6 @@ export default function HabitsPane({
         <div ref={routinePaneContentRef} className="routine-pane-content" style={{
             display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0
         }}>
-            {isRoutineDrawerOpen && (<div style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px',
-            }}>
-                <h2 style={{margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px'}}>
-                    <ListTodo size={20} color="var(--accent)"/>
-                    Habits
-                </h2>
-                <button
-                    className="icon-btn"
-                    aria-label="Close habits"
-                    onClick={() => setIsRoutineDrawerOpen && setIsRoutineDrawerOpen(false)}
-                    style={{padding: '8px', background: 'var(--panel-border)', borderRadius: '50%'}}
-                >
-                    <X size={18}/>
-                </button>
-            </div>)}
             <TabBar label="Habits view" tabs={[{id: 'mark_goals', label: isCalendarTab ? 'Mark Habits' : 'Habits'}, {id: 'timelog', label: 'Timelog'}, {id: 'milestones', label: 'Milestones'}]}
                     active={calendarSubTab} onSelect={handleTabChange}
                     style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>
@@ -710,13 +711,14 @@ export default function HabitsPane({
                         goalCounts={goalCounts}
                         isRoutineDrawerOpen={isRoutineDrawerOpen}
                         handleDragStart={handleDragStart}
-                        toggleDailyGoal={toggleDailyGoal}
                         duplicateHabit={duplicateHabit}
                         openEditHabit={openEditHabit}
                         habits={habits}
                         setHabits={setHabits}
                         onCardClick={(habit) => setInfoHabitId(habit.id)}
-                        habitBundles={habitBundles}
+                        habitBundles={todayBundles}
+                        otherHabits={otherHabits}
+                        otherBundles={otherBundles}
                         toggleBundleCompletion={toggleBundleCompletion}
                         openEditBundle={openEditBundle}
                         deleteBundle={confirmDeleteBundle}
@@ -725,7 +727,6 @@ export default function HabitsPane({
                         isPublicView={isPublicView}
                         updateActiveRoutine={updateActiveRoutine}
                         activeRoutine={activeRoutine}
-                        habitProgress={activeRoutine?.habitProgress || {}}
                     />
                 )
             )}
