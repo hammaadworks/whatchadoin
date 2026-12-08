@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import type {ToastDetail} from '../utils/toast';
 
 /** One polite live-region message at a time; an Undo keeps it on screen longer (WCAG 2.2.1: user can act in time). */
@@ -20,7 +21,8 @@ export default function Toast() {
         };
     }, []);
 
-    return (
+    // on <body> so it shows above open modals and sheets (an Undo hidden behind a sheet is no Undo)
+    return createPortal(
         <div className="toast-region" role="status" aria-live="polite" aria-atomic="true">
             {item && (
                 <div className="toast">
@@ -40,6 +42,7 @@ export default function Toast() {
                     <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => setItem(null)}>×</button>
                 </div>
             )}
-        </div>
+        </div>,
+        document.body
     );
 }

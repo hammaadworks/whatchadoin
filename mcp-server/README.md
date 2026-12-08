@@ -125,7 +125,7 @@ The app is the source of truth (`src/types/*`, `src/hooks/useWebMCPIntegration.t
 Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the idempotency fields and a few aliases on top.
 
 - **Overview:** `read_state`, `read_schedule`, `get_daily_summary`, `read_lagging`, `read_daily_gist`, `add_journal_entry`, `read_journal` (month or from/to range, parsed entries with mention ids; Daily Gist, design log sections 33, 38, 40, D82)
-- **Routines:** `create_routine`, `switch_routine`, `edit_routine`, `delete_routine`
+- **Routines:** `create_routine`, `switch_routine`, `edit_routine`, `archive_routine` (archive or restore), `delete_routine` (archived routines only)
 - **Templates and schedule:** `create_template`, `edit_template`, `delete_template`, `map_template_to_day`, `schedule_myday_block`, `move_block`, `delete_myday_block`
 - **Habits:** `add_habit`, `edit_habit`, `delete_habit`, `toggle_habit_log`, `read_habit_bundles`, `toggle_habit_bundle`, `auto_fill_habit`, `log_partial_progress`
 - **Goals:** `add_life_goal`, `add_routine_goal`, `add_money_goal`, `edit_goal`, `delete_goal`, `toggle_goal`

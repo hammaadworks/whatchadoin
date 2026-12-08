@@ -2,7 +2,9 @@ import {confirmThen} from './askConfirm';
 import {storageManager} from '../services/storageManager';
 import * as React from 'react';
 
-import { Layers, Plus, Settings, Copy, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Layers, Plus, Settings, Copy, Trash2 } from 'lucide-react';
+import { runTool } from '../services/sharedTools';
+import { toast } from '../utils/toast';
 import { isReservedRoutineName } from '../services/memoScope';
 import BaseModal from './BaseModal';
 
@@ -17,7 +19,11 @@ export interface Routine {
   templates: any[];
   activeTemplateId: string;
   dayMapping: Record<string, string>;
+  archivedAt?: string;
 }
+
+/** "3 Dec" from a local YYYY-MM-DD. */
+const shortDate = (ymd: string) => new Date(`${ymd}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 export interface RoutineModalProps {
   showRoutineModal: boolean;
@@ -54,6 +60,27 @@ export default function RoutineModal({
     setRoutines(routines.map((r: Routine) => r.id === editRoutine.id ? { ...r, ...updates } : r));
   };
 
+  const liveRoutines = routines.filter((r: Routine) => !r.archivedAt);
+  const archivedRoutines = routines.filter((r: Routine) => r.archivedAt);
+  const canArchive = liveRoutines.length > 1;
+
+  // same shared tools as the assistant and the MCP, so the rules (never the last live one, delete only archived) hold everywhere
+  const archive = (r: Routine) => {
+    if (runTool('archive_routine', { routineId: r.id })) toast(`Archived ${r.name}`, () => runTool('archive_routine', { routineId: r.id, archived: false }));
+  };
+  const restore = (r: Routine) => {
+    if (runTool('archive_routine', { routineId: r.id, archived: false })) toast(`Restored ${r.name}`);
+  };
+  const remove = (r: Routine) => confirmThen({
+    title: `Delete ${r.name}?`,
+    message: 'Its habits, schedule, logs and memos are deleted for good. This cannot be undone.',
+    confirmText: 'Delete',
+    isDanger: true,
+    onConfirm: () => {
+      if (runTool('delete_routine', { routineId: r.id })) storageManager.updateMemos(r.id, [], []);
+    },
+  });
+
   return (
     <BaseModal
       isOpen={showRoutineModal}
@@ -68,17 +95,17 @@ export default function RoutineModal({
     >
       {routineModalView === 'list' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {routines.map((r: Routine) => (
+          {liveRoutines.map((r: Routine) => (
             <div 
               key={r.id} 
               onClick={() => {
                 setActiveRoutineId(r.id);
                 setShowRoutineModal(false);
               }}
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: activeRoutineId === r.id ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'color-mix(in srgb, var(--ink) 8%, transparent)', border: activeRoutineId === r.id ? '1px solid var(--accent)' : '1px solid var(--panel-border)', borderRadius: '8px', cursor: 'pointer' }}
+              style={{ display: 'flex', gap: '8px', alignItems: 'center', padding: '12px 16px', background: activeRoutineId === r.id ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'color-mix(in srgb, var(--ink) 8%, transparent)', border: activeRoutineId === r.id ? '1px solid var(--accent)' : '1px solid var(--panel-border)', borderRadius: '8px', cursor: 'pointer' }}
             >
-              <div>
-                <div style={{ fontWeight: '600', color: activeRoutineId === r.id ? 'var(--accent)' : 'var(--text-strong)' }}>{r.name}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: '600', overflowWrap: 'anywhere', color: activeRoutineId === r.id ? 'var(--accent)' : 'var(--text-strong)' }}>{r.name}</div>
                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
                   {r.start && r.end ? `${r.start} to ${r.end}` : 'No Dates Set'}
                 </div>
@@ -89,12 +116,22 @@ export default function RoutineModal({
                   setEditingRoutineId(r.id);
                   setRoutineModalView('edit');
                 }}
-                className="icon-btn" 
+                className="icon-btn routine-row-btn"
                 aria-label={`Edit ${r.name}`}
-                style={{ padding: '8px', background: 'var(--bg)', borderRadius: '6px', border: '1px solid var(--panel-border)' }}
               >
                 <Settings size={14} color="var(--text-secondary)" />
               </button>
+              {canArchive && (
+                <button
+                  type="button"
+                  onClick={(e: React.MouseEvent) => { e.stopPropagation(); archive(r); }}
+                  className="icon-btn routine-row-btn"
+                  aria-label={`Archive ${r.name}`}
+                  title={`Archive ${r.name}`}
+                >
+                  <Archive size={14} />
+                </button>
+              )}
             </div>
           ))}
           
@@ -121,6 +158,31 @@ export default function RoutineModal({
           >
             <Plus size={16} /> Create New Routine
           </button>
+
+          {archivedRoutines.length > 0 && (
+            <details className="routine-archive">
+              <summary>
+                <span className="routine-archive-label">Archived · {archivedRoutines.length}</span>
+                <ChevronDown size={14} className="routine-archive-chev" aria-hidden="true" />
+              </summary>
+              <ul className="routine-archive-list">
+                {archivedRoutines.map((r: Routine) => (
+                  <li key={r.id} className="routine-archive-row">
+                    <div className="routine-archive-text">
+                      <span className="routine-archive-name">{r.name}</span>
+                      <span className="routine-archive-date">Archived {shortDate(r.archivedAt!)}</span>
+                    </div>
+                    <button type="button" className="secondary routine-restore-btn" onClick={() => restore(r)} aria-label={`Restore ${r.name}`}>
+                      <ArchiveRestore size={14} aria-hidden="true" /> Restore
+                    </button>
+                    <button type="button" className="icon-btn routine-delete-btn" onClick={() => remove(r)} aria-label={`Delete ${r.name}`} title={`Delete ${r.name}`}>
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -207,35 +269,20 @@ export default function RoutineModal({
               <Copy size={14} /> Duplicate
             </button>
 
-            <button 
-              onClick={() => {
-                confirmThen({
-                  title: 'Delete Routine',
-                  message: 'Are you sure you want to delete this routine?',
-                  isDanger: true,
-                  onConfirm: () => {
-                    storageManager.updateMemos(editRoutine.id, [], []);
-                    const newRoutines = routines.filter((v: Routine) => v.id !== editRoutine.id);
-                    if (newRoutines.length === 0) {
-                      const vanillaId = Date.now().toString();
-                      setRoutines([{ id: vanillaId, name: 'Vanilla', desc: '', start: '', end: '', routineGoals: [], habits: [], templates: [{ id: 't1', name: 'Vanilla whatchadoin', blocks: [] }], activeTemplateId: 't1', dayMapping: { Monday: '', Tuesday: '', Wednesday: '', Thursday: '', Friday: '', Saturday: '', Sunday: '' } }]);
-                      setActiveRoutineId(vanillaId);
-                    } else {
-                      setRoutines(newRoutines);
-                      if (activeRoutineId === editRoutine.id) {
-                        const firstId = newRoutines[0]?.id;
-                        if (firstId) setActiveRoutineId(firstId);
-                      }
-                    }
-                    setRoutineModalView('list');
-                  },
-                });
-              }} 
-              className="secondary" 
-              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', color: 'var(--danger)', fontSize: '13px', border: '1px solid color-mix(in srgb, var(--danger) 20%, transparent)', background: 'color-mix(in srgb, var(--danger) 5%, transparent)' }}
+            <button
+              type="button"
+              onClick={() => { archive(editRoutine); setRoutineModalView('list'); }}
+              disabled={!canArchive}
+              className="secondary"
+              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', fontSize: '13px', border: '1px solid var(--panel-border)', opacity: canArchive ? 1 : 0.5, cursor: canArchive ? 'pointer' : 'not-allowed' }}
             >
-              <Trash2 size={14} /> Delete Routine
+              <Archive size={14} /> Archive
             </button>
+            {!canArchive && (
+              <div role="note" style={{ flex: '1 1 100%', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Your only active routine can't be archived. Create another first.
+              </div>
+            )}
           </div>
         </div>
       )}

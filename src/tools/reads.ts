@@ -33,7 +33,7 @@ export const readTools = {
                 coins: s.coins,
                 currency: s.settings.currency,
                 lifeAreas: s.settings.lifeAreas ?? [],
-                routines: s.routines.map((r) => ({ id: r.id, name: r.name, start: r.start, end: r.end, isActive: r.id === active.id })),
+                routines: s.routines.map((r) => ({ id: r.id, name: r.name, start: r.start, end: r.end, isActive: r.id === active.id, ...(r.archivedAt ? { archivedAt: r.archivedAt } : {}) })),
                 activeRoutine: { id: active.id, name: active.name, start: active.start, end: active.end, activeTemplateId: active.activeTemplateId },
                 templates: (active.templates || []).map((t) => ({ id: t.id, name: t.name, blocksCount: (t.blocks || []).length, blocks: (t.blocks || []).map(blockView) })),
                 dayMapping: normalizeDayMapping(active.dayMapping as Record<string, string>),

@@ -60,12 +60,15 @@ export function loadState(input: unknown): WhatchadoinState {
     const goals = paintGoals({ life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) }, lifeAreas);
     const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)
         .map((r: Routine) => fillRoutine(paintRoutine(r, lifeAreas), goals));
+    // At least one routine stays live (two devices could each archive the other's active one); it is the one to show.
+    if (routines.every((r) => r.archivedAt)) delete (routines.find((r) => r.id === raw.activeRoutineId) ?? routines[0]!).archivedAt;
+    const live = routines.filter((r) => !r.archivedAt);
     return {
         version: raw.version || 1,
         updatedAt: raw.updatedAt || new Date().toISOString(),
         revision: typeof raw.revision === 'number' ? raw.revision : 1,
         ...(typeof raw.lineage === 'string' && raw.lineage ? { lineage: raw.lineage } : {}),
-        activeRoutineId: routines.some((r) => r.id === raw.activeRoutineId) ? raw.activeRoutineId : routines[0]!.id,
+        activeRoutineId: live.some((r) => r.id === raw.activeRoutineId) ? raw.activeRoutineId : live[0]!.id,
         routines,
         plans: memosFrom(raw),
         goals,

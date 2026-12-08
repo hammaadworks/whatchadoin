@@ -50,7 +50,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "switch_routine",
-            description: "Switches the active Routine to another existing Routine by routineId.",
+            description: "Switches the active Routine to another existing Routine by routineId. Archived routines must be restored first (archive_routine with archived: false).",
             parameters: {
                 type: "object",
                 properties: {
@@ -570,12 +570,27 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "delete_routine",
-            description: "Deletes a routine by routineId or name. Cannot delete if it is the only routine.",
+            description: "Permanently deletes an ARCHIVED routine by routineId or name. An active routine must be archived first (archive_routine). Ask the user before deleting.",
             parameters: {
                 type: "object",
                 properties: {
                     routineId: { type: "string", description: "ID of the routine to delete" },
                     name: { type: "string", description: "Name of the routine to delete" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "archive_routine",
+            description: "Archives a routine (hides it from the routine picker, keeps all its data) or restores it with archived: false. Archiving the active routine switches to another active one; the last active routine cannot be archived.",
+            parameters: {
+                type: "object",
+                properties: {
+                    routineId: { type: "string", description: "ID of the routine" },
+                    name: { type: "string", description: "Name of the routine" },
+                    archived: { type: "boolean", description: "true (default) archives; false restores" }
                 }
             }
         }

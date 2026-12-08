@@ -2,7 +2,7 @@
 // the browser (WebMCP), the in-app assistant and the app's own buttons all run these. Run: pnpm test:tools
 import assert from 'node:assert/strict';
 import { ok, passedCount } from './_harness.ts';
-import { createDefaultState } from '../src/utils/loadState.ts';
+import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 import { sharedTools } from '../src/tools/index.ts';
 
 let n = 0;
@@ -194,11 +194,24 @@ ok('habits: add (duration, days → templates, links, Auto colour, public, tags)
     s = run('edit_routine', s, { routineId: r.id, name: 'Trains 2', end: '2026-12-31' }).state;
     assert.deepEqual([s.routines[1].name, s.routines[1].end], ['Trains 2', '2026-12-31']);
     assert.throws(() => run('edit_routine', s, { gistCounterIds: ['nope'] }), /Unknown counter/);
-    s = run('delete_routine', { ...s, activeRoutineId: r.id }, { routineId: r.id }).state;
-    assert.deepEqual([s.routines.length, s.activeRoutineId], [1, s.routines[0].id], 'deleting the active routine activates another');
-    assert.throws(() => run('delete_routine', s, { routineId: s.routines[0].id }), /only routine/);
+    assert.throws(() => run('delete_routine', s, { routineId: r.id }), /archive it first/);
+    s = run('archive_routine', { ...s, activeRoutineId: r.id }, { routineId: r.id }).state;
+    assert.deepEqual([s.routines[1].archivedAt, s.activeRoutineId], ['2026-12-07', s.routines[0].id], 'archiving the active routine activates a live one');
+    assert.throws(() => run('switch_routine', s, { routineId: r.id }), /archived; restore/);
+    assert.throws(() => run('archive_routine', s, { routineId: s.routines[0].id }), /only active routine/);
+    assert.equal(run('read_state', s, {}).result.routines[1].archivedAt, '2026-12-07', 'read_state shows archived');
+    const restored = run('archive_routine', s, { routineId: r.id, archived: false }).state;
+    assert.equal('archivedAt' in restored.routines[1], false, 'restore drops the field');
+    const back = run('create_routine', s, { name: 'Trains 2' });
+    assert.deepEqual([back.result.deduped, 'archivedAt' in back.state.routines[1], back.state.activeRoutineId], [true, false, r.id], 'same name restores an archived routine');
+    s = run('delete_routine', s, { routineId: r.id }).state;
+    assert.deepEqual([s.routines.length, s.activeRoutineId], [1, s.routines[0].id], 'an archived routine deletes; the active one stays');
+    const all = loadState({ ...s, routines: [{ ...s.routines[0], archivedAt: '2026-12-01' }] });
+    assert.equal(all.routines[0].archivedAt, undefined, 'loading never leaves every routine archived');
+    const twoArch = loadState({ ...restored, activeRoutineId: r.id, routines: [restored.routines[0], { ...restored.routines[1], archivedAt: '2026-12-01' }] });
+    assert.equal(twoArch.activeRoutineId, restored.routines[0].id, 'loading never keeps an archived routine active');
 }
-ok('routines: create (active, one schedule, unique ids, memo words refused, same name switches), switch, edit, delete');
+ok('routines: create (active, one schedule, unique ids, memo words refused, same name switches/restores), switch, edit, archive/restore, delete archived only');
 
 // ---------- schedule: templates, day mapping, blocks (one day changes alone) ----------
 {

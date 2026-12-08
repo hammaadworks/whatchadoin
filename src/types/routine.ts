@@ -137,6 +137,8 @@ export interface Routine {
     lateDone?: Record<string, Record<string, string>>;
     /** date -> habitId -> the description's "- [ ]" steps ticked that day, by their text (older entries: index); resets daily. */
     descChecks?: Record<string, Record<string, Array<string | number>>>;
+    /** Archived on this local date (YYYY-MM-DD): hidden from the picker, data kept; absent = active. Never the active routine. */
+    archivedAt?: string;
     [key: string]: unknown;
 }
 

@@ -19,6 +19,7 @@ function routineRef(s: WhatchadoinState, i: Inputs, fallbackActive = false): Rou
     return r;
 }
 
+const unarchived = ({ archivedAt: _a, ...r }: Routine): Routine => r;
 const withRoutine = (s: WhatchadoinState, r: Routine): WhatchadoinState => ({ ...s, routines: s.routines.map((x) => (x.id === r.id ? r : x)) });
 
 export const routineTools = {
@@ -27,8 +28,10 @@ export const routineTools = {
         const name = pickName(i);
         if (!name) throw new Error('Routine name is required.');
         refuseMemoWord(name);
-        const existing = findExisting(s.routines, i, (r) => normName(r.name), normName(name));
-        if (existing) return { state: { ...s, activeRoutineId: existing.id }, result: deduped('routine', existing.name, existing, { activeRoutineId: existing.id }) };
+        const found = findExisting(s.routines, i, (r) => normName(r.name), normName(name));
+        // the same name again brings an archived routine back rather than making a twin
+        const existing = found?.archivedAt ? unarchived(found) : found;
+        if (existing) return { state: { ...withRoutine(s, existing), activeRoutineId: existing.id }, result: deduped('routine', existing.name, existing, { activeRoutineId: existing.id }) };
         const templateId = ctx.newId?.() ?? `t-${crypto.randomUUID()}`;
         const routine: Routine = {
             id: newId(i, ctx),
@@ -51,6 +54,7 @@ export const routineTools = {
     switch_routine: (s, i) => {
         if (!i.routineId && !i.name) throw new Error('routineId is required.');
         const r = routineRef(s, i);
+        if (r.archivedAt) throw new Error(`Routine '${r.name}' is archived; restore it first (archive_routine with archived: false).`);
         return { state: { ...s, activeRoutineId: r.id }, result: { success: true, activeRoutineId: r.id, activeRoutineName: r.name, message: `Switched active routine to '${r.name}'.` } };
     },
 
@@ -77,11 +81,25 @@ export const routineTools = {
         return { state: withRoutine(s, r), result: { success: true, routine: r, message: `Updated routine '${r.name}'.` } };
     },
 
-    delete_routine: (s, i) => {
-        if (s.routines.length <= 1) throw new Error('Cannot delete the only routine.');
+    /** Archive (default) or restore a routine. Archived = out of the picker, data kept; the last live routine stays live. */
+    archive_routine: (s, i, ctx = {}) => {
         const r = routineRef(s, i);
-        const routines = s.routines.filter((x) => x.id !== r.id);
-        const activeRoutineId = s.activeRoutineId === r.id ? routines[0]!.id : s.activeRoutineId;
-        return { state: { ...s, routines, activeRoutineId }, result: { success: true, message: `Deleted routine '${r.name}'.` } };
+        if (i.archived === false) {
+            if (!r.archivedAt) return { result: { success: true, routine: r, message: `Routine '${r.name}' is not archived.` } };
+            return { state: withRoutine(s, unarchived(r)), result: { success: true, message: `Restored routine '${r.name}'.` } };
+        }
+        if (r.archivedAt) return { result: { success: true, routine: r, message: `Routine '${r.name}' is already archived.` } };
+        const live = s.routines.filter((x) => !x.archivedAt && x.id !== r.id);
+        if (!live.length) throw new Error(`'${r.name}' is your only active routine; create or restore another before archiving it.`);
+        const next = withRoutine(s, { ...r, archivedAt: ctx.today || todayYmd() });
+        const activeRoutineId = s.activeRoutineId === r.id ? live[0]!.id : s.activeRoutineId;
+        return { state: { ...next, activeRoutineId }, result: { success: true, activeRoutineId, message: `Archived routine '${r.name}'.` } };
+    },
+
+    /** Deletes an archived routine for good (archive first, so a live routine is never one tap from gone). */
+    delete_routine: (s, i) => {
+        const r = routineRef(s, i);
+        if (!r.archivedAt) throw new Error(`Routine '${r.name}' is active; archive it first, then delete it from Archived.`);
+        return { state: { ...s, routines: s.routines.filter((x) => x.id !== r.id) }, result: { success: true, message: `Deleted routine '${r.name}'.` } };
     }
 } satisfies Record<string, SharedTool>;
