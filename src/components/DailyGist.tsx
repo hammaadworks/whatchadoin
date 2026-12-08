@@ -18,7 +18,7 @@ import type {CounterItem} from '../types/counter';
 import type {WhatchadoinState} from '../types/schema';
 import {HowLongRow} from './timelog/HowLong';
 import {offerHowLong} from './timelog/howLongOffer';
-import {PlannedVsActual} from './timelog/HabitTimer';
+import {PlannedVsActual, TimerButton} from './timelog/HabitTimer';
 
 interface DailyGistProps {
     routine: Routine;
@@ -224,6 +224,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                                 <span className="gist-name">{h.name}</span>
                                             </label>
                                             {habitMeta(h) && <span className="gist-meta">{habitMeta(h)}</span>}
+                                            {!h.done && <TimerButton habitId={h.id} name={h.name}/>}
                                             <PlannedVsActual habitId={h.id}/>
                                             <HowLongRow habitId={h.id} from="gist"/>
                                         </li>

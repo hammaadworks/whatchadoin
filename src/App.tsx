@@ -1,5 +1,6 @@
 import TabBar from './components/TabBar';
 import GoalsPane from './components/GoalsPane';
+import PaneResizer from './components/PaneResizer';
 import {safeLazy} from './utils/safeLazy';
 import {useSyncSettings} from './hooks/useSyncSettings';
 import {storedState} from './utils/templateBlocks';
@@ -75,6 +76,19 @@ class TabErrorBoundary extends React.Component<{ tabName: string; children: Reac
             </div>);
         }
         return this.props.children;
+    }
+}
+
+/** Side-pane widths (px) and rails, remembered per device (his ask 2026-12-08: drag to resize, shrink or hide). */
+type PaneLayout = {left?: number; right?: number; leftCollapsed?: boolean; rightCollapsed?: boolean};
+const PANE_LAYOUT_KEY = 'whatchadoin_pane_layout';
+function readPaneLayout(): PaneLayout {
+    try {
+        const v = JSON.parse(localStorage.getItem(PANE_LAYOUT_KEY) || '{}');
+        const px = (n: unknown) => (typeof n === 'number' && n >= 200 && n <= 2000 ? n : undefined);
+        return {left: px(v.left), right: px(v.right), leftCollapsed: v.leftCollapsed === true, rightCollapsed: v.rightCollapsed === true};
+    } catch {
+        return {};
     }
 }
 
@@ -229,9 +243,16 @@ export default function App() {
     const [isMidPaneExpanded, setIsMidPaneExpanded] = useState<boolean>(true);
     const [isPublicView, setIsPublicView] = useState(false);
     const [isLeftPaneExpanded, setIsLeftPaneExpanded] = useState<boolean>(false);
-    const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState<boolean>(false);
-    const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
-    const [isRightPaneExpanded, setIsRightPaneExpanded] = useState<boolean>(false);
+    const [paneLayout, setPaneLayout] = useState<PaneLayout>(readPaneLayout);
+    useEffect(() => {
+        try { localStorage.setItem(PANE_LAYOUT_KEY, JSON.stringify(paneLayout)); } catch { /* storage blocked: layout resets next launch */ }
+    }, [paneLayout]);
+    const isLeftPaneCollapsed = !!paneLayout.leftCollapsed;
+    const isRightPaneCollapsed = !!paneLayout.rightCollapsed;
+    const setIsLeftPaneCollapsed = (v: boolean) => setPaneLayout(p => ({...p, leftCollapsed: v}));
+    const resizePane = (side: 'left' | 'right') => (width: number | null | undefined) =>
+        setPaneLayout(p => width === null ? {...p, [`${side}Collapsed`]: true}
+            : {...p, [`${side}Collapsed`]: false, [side]: width});
     const [isRoutineDrawerOpen, setIsRoutineDrawerOpen] = useState<boolean>(false);
     const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
     const [isGistOpen, setIsGistOpen] = useState<boolean>(false);
@@ -239,12 +260,10 @@ export default function App() {
 
     useEffect(() => {
         const handleResize = () => {
-            if (getContainerWidth() < 1180) {
-                setIsLeftPaneCollapsed(false);
-                setIsRightPaneCollapsed(false);
-                setIsRightPaneExpanded(false);
-            }
+            // the narrow layout has no rails; a collapsed pane would render empty there
+            if (getContainerWidth() < 1180) setPaneLayout(p => (p.leftCollapsed || p.rightCollapsed ? {...p, leftCollapsed: false, rightCollapsed: false} : p));
         };
+        handleResize(); // the saved layout may hold a rail from a wide window
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
     }, []);
@@ -601,7 +620,11 @@ export default function App() {
                 }}
             />
 
-            <main className={`main-content mobile-tab-${mobileTab} ${isLeftPaneCollapsed ? 'pc-left-collapsed' : ''} ${isRightPaneCollapsed ? 'pc-right-collapsed' : ''} ${isRightPaneExpanded ? 'pc-right-expanded' : ''}`}>
+            <main className={`main-content mobile-tab-${mobileTab} ${isLeftPaneCollapsed ? 'pc-left-collapsed' : ''} ${isRightPaneCollapsed ? 'pc-right-collapsed' : ''}`}
+                  style={{
+                      ...(paneLayout.left ? {'--pane-left-width': `${paneLayout.left}px`} : {}),
+                      ...(paneLayout.right ? {'--pane-right-width': `${paneLayout.right}px`} : {}),
+                  } as React.CSSProperties}>
                 <h1 className="sr-only">whatchadoin: your day, goals and habits</h1>
                 <aside className={`panel pane left-pane ${isLeftPaneExpanded ? '' : 'mobile-collapsed'} ${isLeftPaneCollapsed ? 'pc-collapsed' : ''}`}
                        style={{display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', minHeight: 0}}>
@@ -686,6 +709,7 @@ export default function App() {
                         </>
                     )}
                 </aside>
+                <PaneResizer side="left" label="Goals" collapsed={isLeftPaneCollapsed} onResize={resizePane('left')}/>
 
                 <div className={`myday-area timeline-area ${mobileTab === 'calendar' ? (isMobileCalendarOpen ? 'mobile-calendar-open' : 'mobile-calendar-collapsed') : (isMidPaneExpanded ? '' : 'mobile-collapsed')}`} style={{
                     display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, padding: 0
@@ -808,6 +832,7 @@ export default function App() {
                         </TabErrorBoundary>
                     </div>
                 </div>
+                <PaneResizer side="right" label="Habits" collapsed={isRightPaneCollapsed} onResize={resizePane('right')}/>
                 {isRoutineDrawerOpen && (<div
                     className="mobile-drawer-overlay"
                     onClick={() => setIsRoutineDrawerOpen(false)}
@@ -840,19 +865,7 @@ export default function App() {
                                 isMobileAccordionOpen={mobileTab === 'calendar' ? isMobileHabitsOpen : undefined}
                                 onToggleMobileAccordion={mobileTab === 'calendar' ? () => setIsMobileHabitsOpen(!isMobileHabitsOpen) : undefined}
                                 isPcCollapsed={isRightPaneCollapsed}
-                                onTogglePcCollapse={() => {
-                                    setIsRightPaneCollapsed(prev => {
-                                        if (!prev) setIsRightPaneExpanded(false);
-                                        return !prev;
-                                    });
-                                }}
-                                isPcExpanded={isRightPaneExpanded}
-                                onTogglePcExpand={() => {
-                                    setIsRightPaneExpanded(prev => {
-                                        if (!prev) setIsRightPaneCollapsed(false);
-                                        return !prev;
-                                    });
-                                }}
+                                onTogglePcCollapse={() => setPaneLayout(p => ({...p, rightCollapsed: !p.rightCollapsed}))}
                     />
                 </React.Suspense>
             </main>
@@ -898,7 +911,15 @@ export default function App() {
                 }}
                 showFab={mobileTab !== 'calendar'}
                 isRoutineDrawerOpen={isRoutineDrawerOpen}
-                setIsRoutineDrawerOpen={setIsRoutineDrawerOpen}
+                setIsRoutineDrawerOpen={(open: boolean) => {
+                    // Calendar already shows the day's habits under the month: open that section, never a second copy as a drawer.
+                    if (open && mobileTab === 'calendar') {
+                        setIsMobileHabitsOpen(true);
+                        requestAnimationFrame(() => document.querySelector('.main-content > .right-pane')?.scrollIntoView({behavior: 'smooth', block: 'start'}));
+                        return;
+                    }
+                    setIsRoutineDrawerOpen(open);
+                }}
                 activeLeftTab={activeLeftTab}
                 setCalendarSubTab={setCalendarSubTab}
             />

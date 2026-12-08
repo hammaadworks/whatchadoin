@@ -34,25 +34,8 @@ button.timer-btn {
     flex-shrink: 0; width: 24px; height: 24px; padding: 0; border-radius: 999px;
     background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.now-card-main button.timer-btn { width: 32px; height: 32px; }
 button.timer-btn:hover { background: var(--accent-soft); }
 button.timer-btn.is-running { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.now-card-main button.timer-btn { align-self: center; margin-left: auto; }
-
-/* header pill "● Boxing 12:34 ■" */
-.timer-pill {
-    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 2px 0 10px; min-width: 0;
-    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
-    font-size: var(--fs-xs); font-weight: 600;
-}
-.timer-pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: chipPulse 1.4s ease-in-out infinite; }
-.timer-pill-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.timer-pill-clock { font-variant-numeric: tabular-nums; }
-button.timer-pill-stop { width: 24px; height: 24px; padding: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
-@container app (max-width: 600px) {
-    .timer-pill { gap: 4px; padding-left: 8px; }
-    .timer-pill-name, .timer-pill-dot { display: none; }
-}
 
 /* planned vs actual: quiet text, tinted only when off by more than 20% */
 .time-insight { font-size: 11px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -105,5 +88,57 @@ button.timelog-btn { min-height: 36px; padding: 0 var(--s-3); font-size: var(--f
 .counter-linked { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
-    .howlong, .timer-pill-dot { animation: none; }
+    .howlong, .now-island-dot, .now-island { animation: none; }
 }
+
+/* Now island: the middle of the top bar (NowIsland.tsx, D86). One quiet capsule; accent only when a timer runs
+   or a habit is 10+ min overdue, so it nudges without nagging. */
+.header.hv2 > .now-island-slot { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+.now-island {
+    display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: min(100%, 440px);
+    height: 40px; padding: 0 4px 0 6px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--hairline); color: var(--text);
+    transition: background-color var(--dur-med) var(--ease-out), border-color var(--dur-med) var(--ease-out);
+    animation: islandIn var(--dur-med) var(--ease-out) both;
+}
+.now-island.is-next { background: transparent; border-color: transparent; }
+.now-island.is-late { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
+.now-island.is-running { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+button.now-island-main {
+    display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; line-height: 1;
+    background: transparent; border: 0; border-radius: 999px; color: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.now-island-label { flex: none; font-size: var(--fs-xs); font-weight: 600; color: var(--accent); }
+.now-island.is-missed .now-island-label, .now-island.is-next .now-island-label { color: var(--text-2); }
+.now-island-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-strong); }
+.now-island.is-next .now-island-name { font-weight: 500; color: var(--text); }
+.now-island-meta, .now-island-clock { flex: none; font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.now-island-clock { color: var(--accent); font-weight: 600; }
+.now-island-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: chipPulse 1.4s ease-in-out infinite; }
+.now-island button.timer-btn, button.now-island-btn { flex: none; width: 32px; height: 32px; }
+button.now-island-btn {
+    display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px;
+    background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+button.now-island-btn:hover { background: var(--accent-soft); }
+button.now-island-btn.is-stop { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.now-island button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@keyframes islandIn { from { opacity: 0; transform: scale(0.96); } }
+
+/* the routine switch moves into the ⋯ menu only where the bar is too tight for both (his pick, 2026-12-08) */
+.header-routine-menu-item { display: none; }
+@container app (max-width: 699px) {
+    .header.hv2 > .header-center-wrapper { display: none; }
+    .header-controls .header-routine-menu-item { display: flex; }
+    .header.hv2 > .header-left-group .header-wordmark { display: none; }
+    .now-island { height: 36px; }
+    .now-island.is-now .now-island-label { display: none; }
+    button.now-island-main { padding: 0 6px; gap: 6px; }
+    .now-island button.timer-btn, button.now-island-btn { width: 30px; height: 30px; }
+}
+/* at rest: the way into the Daily Gist, quiet but clearly a button */
+.now-island.is-rest { background: var(--surface-2); }
+.now-island.is-rest button.now-island-main { padding: 0 12px; }
+.now-island.is-rest .now-island-name { font-weight: 600; color: var(--text-strong); }
+.now-island-icon { flex: none; color: var(--accent); }
+button.now-island-main:hover .now-island-name { color: var(--accent); }

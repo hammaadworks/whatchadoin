@@ -15,8 +15,6 @@ import {
     ChevronDown,
     Clock,
     ListTodo,
-    Maximize2,
-    Minimize2,
     PanelRightClose,
     PanelRightOpen,
     PieChart as PieChartIcon,
@@ -83,8 +81,6 @@ interface HabitsPaneProps {
     onToggleMobileAccordion?: () => void;
     isPcCollapsed?: boolean;
     onTogglePcCollapse?: () => void;
-    isPcExpanded?: boolean;
-    onTogglePcExpand?: () => void;
 }
 
 export default function HabitsPane({
@@ -120,8 +116,6 @@ export default function HabitsPane({
                                        onToggleMobileAccordion,
                                        isPcCollapsed,
                                        onTogglePcCollapse,
-                                       isPcExpanded,
-                                       onTogglePcExpand
                                    }: HabitsPaneProps) {
     const [habitViewMode, setHabitViewMode] = useState<'list' | 'pie'>('list');
     const [showAllMilestones, setShowAllMilestones] = useState(true);
@@ -639,25 +633,6 @@ export default function HabitsPane({
                                 }}
                             />
                         </button>
-                        {onTogglePcExpand && (
-                            <button
-                                type="button"
-                                className="pc-pane-toggle-btn icon-btn"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onTogglePcExpand();
-                                }}
-                                title={isPcExpanded ? "Compact Habits pane" : "Expand Habits pane (Wide mode)"}
-                                aria-label={isPcExpanded ? "Compact Habits pane" : "Expand Habits pane (Wide mode)"}
-                                style={isPcExpanded ? {
-                                    color: 'var(--accent)',
-                                    borderColor: 'var(--accent)',
-                                    background: 'color-mix(in srgb, var(--accent) 15%, transparent)'
-                                } : undefined}
-                            >
-                                {isPcExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                            </button>
-                        )}
                         {onTogglePcCollapse && (
                             <button
                                 type="button"
@@ -708,8 +683,6 @@ export default function HabitsPane({
                         lifeGoals={lifeGoals}
                         moneyGoals={moneyGoals}
                         isPublicView={isPublicView}
-                        isPcExpanded={isPcExpanded}
-                        onTogglePcExpand={onTogglePcExpand}
                         onBackToList={() => setHabitViewMode('list')}
                         onCardClick={(habit) => setInfoHabitId(habit.id)}
                     />

@@ -57,85 +57,57 @@ export default function GoalCard({
     const bgStyle = getCardBgStyle(hex);
     const timeInfo = formatCompactDuration(goal.createdAt, goal.completedAt, goal.completed, goal.id);
 
-    return (
-        <div
-            className={`item-card ${goal.completed ? 'scratched' : ''}`}
-            style={{
-                minHeight: 'var(--row-h)',
-                padding: '6px 0',
-                display: 'flex',
-                alignItems: 'center',
-                ...bgStyle
-            }}
-        >
-            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', minWidth: 0}}>
-                <div style={{display: 'flex', gap: '8px', alignItems: 'center', flex: 1, minWidth: 0}}>
-                    <OrderControls
-                        canMoveUp={canMoveUp}
-                        canMoveDown={canMoveDown}
-                        onMoveUp={onMoveUp || (() => {})}
-                        onMoveDown={onMoveDown || (() => {})}
-                        disabled={isReorderDisabled}
-                    />
+    // "2M" reads as minutes next to "45m" elsewhere; spell months out on the quiet line
+    const age = timeInfo?.formatted.replace(/^(\d+)M$/, '$1 mo');
 
-                    <input
-                        name="auto_field_9"
-                        type="checkbox"
-                        className="checkbox-square"
-                        checked={goal.completed || false}
-                        onChange={() => onToggle(goal.id)}
-                        aria-label={`Done: ${goal.name}`}
-                        style={{flexShrink: 0}}
-                    />
-                    <div 
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (onCardClick) onCardClick(goal);
-                        }}
-                        style={{
-                            flex: 1,
-                            minWidth: 0,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'center',
-                            cursor: 'pointer'
-                        }}
-                    >
-                        <span className="item-title clamp-2" title={goal.name}>
-                            {goal.name}
-                        </span>
-                        {goal.desc && (
-                            <span className="item-sub clamp-1" title={goal.desc}>
-                                {goal.desc}
+    return (
+        <div className={`item-card goal-row ${goal.completed ? 'scratched' : ''}`} style={bgStyle}>
+            <input
+                name="auto_field_9"
+                type="checkbox"
+                className="checkbox-square"
+                checked={goal.completed || false}
+                onChange={() => onToggle(goal.id)}
+                aria-label={`Done: ${goal.name}`}
+            />
+            <div className="goal-row-text" onClick={(e) => {
+                e.stopPropagation();
+                if (onCardClick) onCardClick(goal);
+            }}>
+                <span className="item-title clamp-2" title={goal.name}>{goal.name}</span>
+                {(age || goal.desc || linkedCount > 0) && (
+                    <span className="goal-row-sub">
+                        {age && (
+                            <span className="goal-row-age" title={timeInfo!.fullText}>
+                                {timeInfo!.isCompleted && <span aria-hidden="true">✓ </span>}{age}
                             </span>
                         )}
-                    </div>
-                </div>
-                <div className="item-meta">
-                    {timeInfo && (
-                        <span className="meta-text" title={timeInfo.fullText}>
-                            {timeInfo.isCompleted && <span aria-hidden="true">✓ </span>}
-                            {timeInfo.formatted}
-                        </span>
-                    )}
-                    {linkedCount > 0 && (
-                        <button
-                            type="button"
-                            className="meta-link"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onBadgeClick(goal.id);
-                            }}
-                            title="Linked routine goals and habits (open)"
-                            aria-label={`${linkedCount} linked, open`}
-                        >
-                            {linkedCount}
-                        </button>
-                    )}
-                    <button className="icon-btn tap-target" onClick={() => onEdit(goal)} aria-label={`Edit ${goal.name}`}>
-                        <Pencil size={16}/>
-                    </button>
-                </div>
+                        {linkedCount > 0 && (
+                            <button type="button" className="meta-link" title="Linked routine goals and habits (open)"
+                                    aria-label={`${linkedCount} linked, open`}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onBadgeClick(goal.id);
+                                    }}>
+                                {linkedCount} linked
+                            </button>
+                        )}
+                        {goal.desc && <span className="goal-row-desc" title={goal.desc}>{goal.desc}</span>}
+                    </span>
+                )}
+            </div>
+            {/* rarely used: shown on hover / keyboard focus with a mouse, always on touch (index.css .goal-row-tools) */}
+            <div className="goal-row-tools">
+                <OrderControls
+                    canMoveUp={canMoveUp}
+                    canMoveDown={canMoveDown}
+                    onMoveUp={onMoveUp || (() => {})}
+                    onMoveDown={onMoveDown || (() => {})}
+                    disabled={isReorderDisabled}
+                />
+                <button className="icon-btn tap-target" onClick={() => onEdit(goal)} aria-label={`Edit ${goal.name}`}>
+                    <Pencil size={16}/>
+                </button>
             </div>
         </div>
     );

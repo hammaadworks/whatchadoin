@@ -1,4 +1,3 @@
-import {TimerButton} from './timelog/HabitTimer';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {ymdLocal} from '../utils/localDate';
 import * as React from 'react';
@@ -7,7 +6,6 @@ import {Clock, Target, X, ZoomIn, ZoomOut, Package} from 'lucide-react';
 import BaseModal from './BaseModal';
 import MyDayMaker from './MyDayMaker';
 import MyDayTimeline from './myday/MyDayTimeline';
-import {formatTime} from './myday/timeFormat';
 import type {RoutineUpdate, Template} from './myday/types';
 import type {Habit} from '../types/routine';
 
@@ -16,7 +14,6 @@ import {storageManager} from '../services/storageManager';
 import {DAYS_OF_WEEK} from '../utils/time';
 import {useTemplateActions} from '../hooks/useTemplateActions';
 
-const cleanBlockName = (name?: string) => (name || '').replace(/^\[(.*)\]$/, '$1').trim() || 'Untitled';
 
 const days: string[] = [...DAYS_OF_WEEK];
 
@@ -85,16 +82,6 @@ export default function MyDay({
     const isTodayTemplate = !!activeTemplate && (activeRoutine as any)?.dayMapping?.[todayDate.toLocaleDateString('en-US', {weekday: 'long'})] === activeTemplate.id;
     const todayLog: Record<string, unknown> = (activeRoutine as any)?.dailyLogs?.[todayKey] || {};
     const todayName = new Date().toLocaleDateString('en-US', {weekday: 'long'});
-    const nowNext = (() => {
-        if (!activeTemplate || dayMapping?.[todayName] !== activeTemplateId) return null;
-        const blocks = [...(activeTemplate.blocks || [])]
-            .filter((b: any) => (b.duration || 0) > 0 && visibleIn(isPublicView)(b))
-            .sort((a: any, b: any) => (a.startTime ?? 0) - (b.startTime ?? 0));
-        const current = blocks.find((b: any) => (b.startTime ?? 0) <= currentTimeMins && currentTimeMins < (b.startTime ?? 0) + b.duration);
-        const next = blocks.find((b: any) => (b.startTime ?? 0) > currentTimeMins);
-        if (!current && !next && blocks.length === 0) return null;
-        return {current, next};
-    })();
 
     // Open on today's template (and switch again when the date rolls over). Picking another template is a
     // preview: it holds until the next open or the next day, so a past preview never hides today's plan.
@@ -179,21 +166,6 @@ export default function MyDay({
             duplicateTemplate={duplicateTemplate}
             deleteTemplate={deleteTemplate}
         />
-
-        {nowNext && (
-            <div className="now-card" aria-live="polite">
-                <div className="now-card-main">
-                    <span className="now-card-label">{nowNext.current ? 'Now' : 'Free now'}</span>
-                    <span className="now-card-title">{nowNext.current ? cleanBlockName(nowNext.current.name) : (nowNext.next ? 'Nothing scheduled' : 'Day complete')}</span>
-                    {nowNext.current?.habitId && !todayLog[nowNext.current.habitId] &&
-                        <TimerButton habitId={nowNext.current.habitId} name={cleanBlockName(nowNext.current.name)}/>}
-                </div>
-                <div className="now-card-sub">
-                    {nowNext.current && <span>until {formatTime(nowNext.current.startTime + nowNext.current.duration)}</span>}
-                    {nowNext.next && <span>Next: {cleanBlockName(nowNext.next.name)} at {formatTime(nowNext.next.startTime)}</span>}
-                </div>
-            </div>
-        )}
 
         <MyDayTimeline
             blocks={activeTemplate ? activeTemplate.blocks : []}

@@ -16,8 +16,6 @@ import {
     X,
     Sparkles,
     Info,
-    Maximize2,
-    Minimize2,
     ChevronDown,
     ChevronUp,
     CalendarClock
@@ -97,8 +95,6 @@ interface HabitWeeklyPieViewProps {
     lifeGoals?: any[];
     moneyGoals?: any[];
     isPublicView?: boolean;
-    isPcExpanded?: boolean;
-    onTogglePcExpand?: () => void;
     onBackToList?: () => void;
     onCardClick?: (habit: any) => void;
 }
@@ -112,8 +108,6 @@ export default function HabitWeeklyPieView({
     lifeGoals = [],
     moneyGoals = [],
     isPublicView = false,
-    isPcExpanded = false,
-    onTogglePcExpand,
     onBackToList,
     onCardClick
 }: HabitWeeklyPieViewProps) {
@@ -139,7 +133,7 @@ export default function HabitWeeklyPieView({
         return () => observer.disconnect();
     }, []);
 
-    const isWideLayout = isPcExpanded || containerWidth >= 490;
+    const isWideLayout = containerWidth >= 490;
 
     // 1. Resolve the week's templates for each of the 7 days
     const weekSchedule = useMemo(() => {
@@ -1527,27 +1521,6 @@ export default function HabitWeeklyPieView({
                             <ArrowUpDown size={12} color="var(--accent)" />
                         </button>
 
-                        {/* Wide Mode Toggle (if available) */}
-                        {onTogglePcExpand && (
-                            <button
-                                type="button"
-                                onClick={onTogglePcExpand}
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    background: isPcExpanded ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'color-mix(in srgb, var(--ink) 4%, transparent)',
-                                    border: `1px solid ${isPcExpanded ? 'var(--accent)' : 'var(--panel-border)'}`,
-                                    color: isPcExpanded ? 'var(--accent)' : 'var(--text-secondary)',
-                                    padding: '4px 6px',
-                                    borderRadius: '6px',
-                                    fontSize: '11px',
-                                    cursor: 'pointer'
-                                }}
-                                title={isPcExpanded ? "Compact Pane View" : "Expand Pane (Wide View)"}
-                            >
-                                {isPcExpanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                            </button>
-                        )}
                     </div>
                 </div>
 

@@ -2,7 +2,7 @@ import {dispatchAppEvent} from '../utils/events';
 import {useState, useEffect, useMemo, useRef} from 'react';
 import {useAppState} from '../hooks/useAppState';
 import type {Dispatch, SetStateAction} from 'react';
-import {ArrowDownUp, Command, Ellipsis, Globe, ListChecks, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
+import {ArrowDownUp, CalendarRange, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
 import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
@@ -10,7 +10,7 @@ import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
 import {calculateDailyMetrics, dispatchDataOf} from '../utils/dispatchModel';
 import {todayYmd} from '../utils/localDate';
-import {TimerPill} from './timelog/HabitTimer';
+import NowIsland, {type NowIslandProps} from './NowIsland';
 
 interface Routine {
     id?: string;
@@ -127,21 +127,6 @@ export default function Header({
     // The everyday actions. Wide: inline in the header. Narrow: the top of the ⋯ menu.
     const primaryActions = () => (
         <>
-            {onOpenGist && (
-                <button
-                    type="button"
-                    className="header-action header-gist-btn"
-                    onClick={() => {
-                        setMenuOpen(false);
-                        onOpenGist();
-                    }}
-                    title="Daily Gist: tick everything for today"
-                    aria-label="Daily Gist"
-                >
-                    <ListChecks size={16}/>
-                    <span className="header-btn-text">Daily Gist</span>
-                </button>
-            )}
             <button
                 type="button"
                 className="header-action"
@@ -218,7 +203,6 @@ export default function Header({
                         <span className="sync-chip-text">{syncChip.label}</span>
                     </span>
                 )}
-                <TimerPill isPublicView={isPublicView}/>
             </div>
 
             <div className="header-center-wrapper">
@@ -228,6 +212,8 @@ export default function Header({
                     setShowRoutineModal={setShowRoutineModal}
                 />
             </div>
+
+            <NowIsland routine={activeRoutine as NowIslandProps['routine']} isPublicView={isPublicView} onOpenGist={onOpenGist}/>
 
             <div className="header-primary-actions" role="group" aria-label="Main actions">
                 {primaryActions()}
@@ -245,6 +231,16 @@ export default function Header({
             </button>
 
             <div id="header-controls" className={`header-controls ${menuOpen ? 'open' : ''}`} role="group" aria-label="Tools and settings">
+                {/* phones: the island takes the bar's middle, so the routine switch lives here */}
+                <button type="button" className="header-action header-routine-menu-item" onClick={() => {
+                    setMenuOpen(false);
+                    setRoutineModalView('list');
+                    setShowRoutineModal(true);
+                }}>
+                    <CalendarRange size={16} aria-hidden="true"/>
+                    <span className="header-btn-text">Routine</span>
+                    <span className="header-action-value">{activeRoutine?.name || 'Select'}</span>
+                </button>
                 <div className="header-menu-primary">
                     {primaryActions()}
                 </div>

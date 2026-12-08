@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { ok, passedCount } from './_harness.ts';
 import { addDays, datesBetween, formatDay, parseYmd, sundayOf, todayYmd, weekdayOf, ymdLocal } from '../src/utils/localDate.ts';
+import { countdown, pickIslandItem } from '../src/utils/nowIsland.ts';
+import { resolvePaneWidth } from '../src/components/PaneResizer.tsx';
 import { formatMinutesToTime, normalizeDayMapping, normalizeDayName, parseTimeStringToMinutes } from '../src/utils/time.ts';
 
 // ---------- dates ----------
@@ -108,6 +110,29 @@ ok('one weekday parser for app and MCP');
     const later = [...next, { id: 'later' }];
     assert.deepEqual(restoreRemoved(later, removed, live).map(x => x.id), ['a', 'b', 'c', 'new', 'later'], 'undo restores places and keeps newer items');
     ok('clear completed: works on the live list; undo puts items back without dropping new ones');
+}
+
+// ---------- pane resize ----------
+assert.equal(resolvePaneWidth(100, 1600, 340), null, 'a drag past the snap point hides the pane');
+assert.equal(resolvePaneWidth(180, 1600, 340), 240, 'a small open pane keeps a readable minimum');
+assert.equal(resolvePaneWidth(1200, 1600, 340), 1600 - 340 - 360 - 32, 'the middle pane keeps 360px');
+assert.equal(resolvePaneWidth(420.4, 1600, 340), 420);
+ok('pane resize: snap to rail, minimum width, middle pane keeps room');
+
+// ---------- now island ----------
+{
+    const h = (id: string, startTime: number | null, endTime: number | null, done = false) => ({ id, name: id, startTime, endTime, done });
+    const day = [h('fajr', 300, 330), h('adhkar', 330, 345, true), h('hifz', 360, 405), h('anytime', null, null), h('zuhr', 750, 760)];
+    assert.deepEqual(pickIslandItem(day, 305), { kind: 'now', habit: day[0], late: false }, 'current unticked habit');
+    assert.equal((pickIslandItem(day, 320) as { late: boolean }).late, true, 'due 10+ min and not started: soft nudge');
+    assert.deepEqual(pickIslandItem(day, 340), { kind: 'missed', habit: day[0] }, 'current slot done: the habit skipped most recently');
+    assert.deepEqual(pickIslandItem(day, 420), { kind: 'missed', habit: day[2] }, 'most recent miss wins');
+    assert.deepEqual(pickIslandItem(day, 500), { kind: 'next', habit: day[4], inMinutes: 250 }, 'misses older than an hour are left to the Gist');
+    assert.equal(pickIslandItem(day, 900), null, 'day finished');
+    assert.equal(pickIslandItem([h('x', 300, 300)], 300), null, 'zero-length blocks never show');
+    assert.equal(countdown(25), '25m');
+    assert.equal(countdown(65), '1h 05m');
+    ok('now island: now, else missed within the hour, else next; never anytime habits');
 }
 
 console.log(`\nverify-helpers: ${passedCount()} checks passed`);

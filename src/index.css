@@ -106,49 +106,56 @@ body {
     display: none;
 }
 
-.pc-pane-toggle-btn {
+.pc-pane-toggle-btn,
+.pane-resizer {
     display: none;
 }
 
 @container app (min-width: 1180px) {
+    /* five columns: Goals | handle | main | handle | Habits; the handles are the gaps (drag to resize, PaneResizer.tsx) */
     .main-content {
-        grid-template-columns: var(--pane-side-width) 1fr var(--pane-side-width);
+        --left-col: min(var(--pane-left-width, var(--pane-side-width)), 40cqw);
+        --right-col: min(var(--pane-right-width, var(--pane-side-width)), 50cqw);
+        grid-template-columns: var(--left-col) 16px minmax(0, 1fr) 16px var(--right-col);
+        gap: 0;
         transition: grid-template-columns 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .main-content.pc-left-collapsed:not(.pc-right-collapsed) {
-        grid-template-columns: var(--pane-collapsed-width) 1fr var(--pane-side-width);
+    .main-content.pc-left-collapsed { --left-col: var(--pane-collapsed-width); }
+    .main-content.pc-right-collapsed { --right-col: var(--pane-collapsed-width); }
+    .main-content.is-resizing { transition: none; cursor: col-resize; user-select: none; }
+
+    .main-content > .left-pane { grid-column: 1; grid-row: 1; }
+    .main-content > .pane-resizer-left { grid-column: 2; grid-row: 1; }
+    .main-content > .myday-area { grid-column: 3; grid-row: 1; }
+    .main-content > .pane-resizer-right { grid-column: 4; grid-row: 1; }
+    .main-content > .right-pane { grid-column: 5; grid-row: 1; }
+
+    .pane-resizer {
+        display: block;
+        position: relative;
+        cursor: col-resize;
+        touch-action: none;
+        outline: none;
     }
 
-    .main-content.pc-right-collapsed:not(.pc-left-collapsed) {
-        grid-template-columns: var(--pane-side-width) 1fr var(--pane-collapsed-width);
+    .pane-resizer::after {
+        content: '';
+        position: absolute;
+        top: 12px;
+        bottom: 12px;
+        left: 50%;
+        width: 2px;
+        margin-left: -1px;
+        border-radius: 2px;
+        background: transparent;
+        transition: background-color var(--dur-fast) var(--ease-out);
     }
 
-    .main-content.pc-left-collapsed.pc-right-collapsed {
-        grid-template-columns: var(--pane-collapsed-width) 1fr var(--pane-collapsed-width);
-    }
-
-    .main-content.pc-right-expanded:not(.pc-left-collapsed) {
-        grid-template-columns: var(--pane-side-width) 1fr var(--pane-side-expanded-width);
-    }
-
-    .main-content.pc-right-expanded.pc-left-collapsed {
-        grid-template-columns: var(--pane-collapsed-width) 1fr var(--pane-side-expanded-width);
-    }
-
-    .main-content > .left-pane {
-        grid-column: 1;
-        grid-row: 1;
-    }
-
-    .main-content > .myday-area {
-        grid-column: 2;
-        grid-row: 1;
-    }
-
-    .main-content > .right-pane {
-        grid-column: 3;
-        grid-row: 1;
+    .pane-resizer:hover::after,
+    .pane-resizer:focus-visible::after,
+    .main-content.is-resizing .pane-resizer::after {
+        background: color-mix(in srgb, var(--accent) 55%, transparent);
     }
 
     .main-content > .left-pane.pc-collapsed,
@@ -567,6 +574,61 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
     color: var(--text);
     word-break: break-word;
     white-space: normal;
+}
+
+/* goal row (his pick 2026-12-08: the name leads): dot · circle · name over one quiet line · tools on demand */
+.item-card.goal-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    min-height: var(--row-h);
+    padding: var(--s-2) 0;
+}
+.item-card.goal-row::before { margin-right: 0; }
+.goal-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+}
+.goal-row-sub {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+}
+.goal-row-age { flex: none; font-variant-numeric: tabular-nums; }
+.goal-row-sub > * + *::before { content: '·'; margin-right: 6px; color: var(--text-3); }
+.goal-row-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-row-sub .meta-link { flex: none; font-size: inherit; }
+.goal-row-tools { display: flex; align-items: center; flex: none; }
+@media (hover: hover) and (pointer: fine) {
+    .item-card.goal-row { position: relative; }
+    .goal-row-tools {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        padding-left: var(--s-5);
+        /* opaque: the hovered row is --surface-light (3% ink) over the pane, so match it exactly */
+        --row-hover-bg: color-mix(in srgb, var(--ink) 3%, var(--panel-bg));
+        background: linear-gradient(to right, transparent, var(--row-hover-bg) var(--s-5));
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    .item-card.goal-row:hover .goal-row-tools,
+    .item-card.goal-row:focus-within .goal-row-tools { opacity: 1; pointer-events: auto; }
+    .item-card.goal-row:focus-within { background: var(--surface-light); }
+}
+
+/* goal titles sit closer to the 13px habit titles (his ask 2026-12-08: "the text is very big") */
+.left-pane .item-title {
+    font-size: var(--fs-sm);
 }
 
 .th-active-on {

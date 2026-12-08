@@ -427,3 +427,6 @@ button.gist-action:disabled {
 /* habit edit form: Starts on (D74) */
 .habit-start-field { display: flex; flex-direction: column; gap: 4px; }
 .habit-start-field input { max-width: 220px; }
+
+/* ▶/■ in a gist row: a full tap target around the small round button */
+.gist-row > button.timer-btn { width: 32px; height: 32px; }

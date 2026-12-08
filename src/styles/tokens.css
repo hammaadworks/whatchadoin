@@ -83,7 +83,6 @@
     --font-main: var(--font-ui);
     --font-header: var(--font-serif);
     --pane-side-width: clamp(280px, 24cqw, 380px);
-    --pane-side-expanded-width: clamp(480px, 38cqw, 680px);
     --pane-collapsed-width: 48px;
 }
 
