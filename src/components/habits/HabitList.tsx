@@ -1,9 +1,9 @@
 import {confirmThen} from '../askConfirm';
 import * as React from 'react';
-import { Plus, CheckCircle2, Clock, Copy, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
+import { Plus, CheckCircle2, Clock, Copy, Repeat, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
 import {parseTags} from '../../utils/habitTags';
-import {dropDayKey} from '../../utils/dailyGist';
+import {carriesOver, dropDayKey} from '../../utils/dailyGist';
 import OrderControls from '../OrderControls';
 import BundlesSection, { BundleCard } from './BundlesSection';
 import type { HabitBundle, HabitExperience } from '../../types/routine';
@@ -453,6 +453,12 @@ export default function HabitList({
                                         <Clock size={10}/> {(() => { const m = parseDuration(goal.time ?? goal.duration); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; })()}
                                     </div>
                                 )}
+                                {carriesOver(goal) && (
+                                    <span title="Carries over: if missed, it stays in the Daily Gist until done" aria-label="Carries over"
+                                          style={{display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--text-secondary)', fontSize: '11px'}}>
+                                        <Repeat size={10} aria-hidden="true"/>
+                                    </span>
+                                )}
                                 {!isPublicView && <PlannedVsActual habitId={goal.id} plannedShown/>}
 
                                 {effectiveDate && (
@@ -830,14 +836,14 @@ export default function HabitList({
 
     return (
         <>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexShrink: 0 }}>
                 <button
                     onClick={openAddHabit} className={`secondary ${isCalendarTab ? '' : 'desktop-only-btn'}`}
                     style={{
                         flex: 1,
                         justifyContent: 'center',
                         gap: '6px',
-                        padding: '10px',
+                        padding: '8px',
                         borderStyle: 'dashed'
                     }}
                 >
@@ -850,7 +856,7 @@ export default function HabitList({
                             flex: 1,
                             justifyContent: 'center',
                             gap: '6px',
-                            padding: '10px',
+                            padding: '8px',
                             borderStyle: 'dashed',
                             borderColor: 'var(--accent)',
                             color: 'var(--accent)'

@@ -43,7 +43,7 @@ export default function GoalsPane({
                                       onRoutineGoalBadgeClick, onLifeGoalBadgeClick, onNavigateToCoins
                                   }: GoalsPaneProps) {
     const headerTabs = (<TabBar label="Goal type" tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
-                               style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
+                               style={{marginBottom: '8px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
 
     return (<div style={{
         display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0

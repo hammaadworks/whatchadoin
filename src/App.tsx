@@ -970,7 +970,7 @@ export default function App() {
             {/* Footer to convey end of scroll */}
             <footer className="app-footer" style={{
                 textAlign: 'center',
-                padding: '12px 0 0 0',
+                padding: '4px 0 0 0',
                 color: 'var(--text-secondary)',
                 fontSize: '12px',
                 flexShrink: 0,
@@ -979,8 +979,6 @@ export default function App() {
                 gap: '6px'
             }}>
                 <QuotesWidget/>
-                <div>Made with <span style={{color: 'var(--accent)'}}>♥</span> by
-                    whatchadoin &copy; {new Date().getFullYear()}</div>
 
             </footer>
         </div>

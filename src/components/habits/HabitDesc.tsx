@@ -1,5 +1,16 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import {getVaultMemos} from '../../services/vaultMemos';
+
+/** "[[Note]]" / "[[Note|label]]" become links to the vault note (a "#note:" href passes the Markdown URL filter). */
+const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+const withNoteLinks = (md: string) => md.replace(WIKILINK, (_m, note: string, label?: string) => `[${label || note}](#note:${encodeURIComponent(note.trim())})`);
+
+async function openVaultNote(link: string) {
+    const vault = getVaultMemos();
+    const path = vault && await vault.resolve(link, '');
+    if (vault && path) await vault.open(path);
+}
 
 /** A Markdown task line: "- [ ] x", "* [x] x", "1. [ ] x". */
 const TASK_LINE = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/;
@@ -27,7 +38,10 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
     const done = new Set(checked);
     return (
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-            a: ({node: _n, ...p}) => <a {...p} target="_blank" rel="noopener noreferrer"/>,
+            a: ({node: _n, href, ...p}) => href?.startsWith('#note:')
+                // outside Obsidian there is no vault: the name stays as plain text
+                ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6))); }}/> : <span>{p.children}</span>)
+                : <a {...p} href={href} target="_blank" rel="noopener noreferrer"/>,
             input: ({node: _n, ...p}) => (p.type === 'checkbox' ? null : <input {...p}/>), // li draws its own
             li: ({node, children, className, ...p}) => {
                 const task = lines.get(node?.position?.start.line ?? -1);
@@ -43,7 +57,7 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
                 );
             },
         }}>
-            {text}
+            {withNoteLinks(text)}
         </ReactMarkdown>
     );
 }

@@ -74,7 +74,6 @@ export default function SearchSortBar({
                     background: isActive ? 'var(--accent)' : '',
                     color: isActive ? 'var(--on-accent)' : 'currentColor',
                     borderColor: isActive ? 'var(--accent)' : '',
-                    height: 'var(--tap)', width: 'var(--tap)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',

@@ -127,10 +127,10 @@ export default function RoutineGoalPane({
                     style={{
                         width: '100%',
                         flexShrink: 0,
-                        marginBottom: '16px',
+                        marginBottom: '8px',
                         justifyContent: 'center',
                         gap: '8px',
-                        padding: '12px',
+                        padding: '8px',
                         borderStyle: 'dashed'
                     }}
                 >

@@ -1180,7 +1180,7 @@ input, textarea {
     align-items: center;
     justify-content: space-between;
     gap: var(--s-3);
-    min-height: 36px;
+    min-height: 30px;
     padding: 0 var(--s-4);
     border-top: 1px solid var(--hairline);
     font-size: var(--fs-xs);
@@ -1256,6 +1256,8 @@ input, textarea {
 
 .search-filter-btn {
     flex-shrink: 0;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
     border-radius: var(--radius);
 }
@@ -1267,7 +1269,7 @@ input, textarea {
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    padding: 16px 24px 24px;
+    padding: 8px 16px 12px;
 }
 @container app (max-width: 768px) {
     .goals-pane-content { padding: 12px 14px 6px; }
@@ -1493,7 +1495,8 @@ input, textarea {
     display: none !important;
 }
 
-.time-block[data-compact]:is(:focus-within, :hover) {
+/* Opens on hover; not while dragging, so the green drop marker stays in view (his report 2026-12-09) */
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) {
     height: auto !important;
     min-height: 64px !important;
     overflow: visible;
@@ -1502,13 +1505,13 @@ input, textarea {
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.3) !important;
 }
 
-.time-block[data-compact]:is(:focus-within, :hover) .time-block-meta,
-.time-block[data-compact]:is(:focus-within, :hover) > div > button,
-.time-block[data-compact]:is(:focus-within, :hover) > button {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-meta,
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > div > button,
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > button {
     display: inline-flex !important;
 }
 
-.time-block[data-compact]:is(:focus-within, :hover) > div {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > div {
     flex-wrap: wrap !important;
 }
 
@@ -1525,7 +1528,7 @@ input, textarea {
     display: inline;
 }
 
-.time-block[data-compact]:is(:focus-within, :hover) .time-block-range {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-range {
     display: none;
 }
 
@@ -1774,7 +1777,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 /* editing a short block: the title keeps its own line, the time controls wrap beneath it */
-.time-block[data-compact]:is(:focus-within, :hover) .time-block-title {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-title {
     flex: 1 0 100% !important;
     white-space: normal !important;
 }
@@ -2840,3 +2843,141 @@ button.icon-btn.routine-row-btn:hover { color: var(--text-strong); }
 button.secondary.routine-restore-btn { min-height: 2.75rem; padding: 0 var(--s-3); display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; font-size: 13px; border: 1px solid var(--panel-border); flex-shrink: 0; }
 button.icon-btn.routine-delete-btn { min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--danger); flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .routine-archive-chev { transition: none; } }
+
+/* Side panes on a wide (mouse) layout: compact controls so the list gets the height (his ask 2026-12-09).
+   Narrow layouts keep the 44px touch targets. */
+@container app (min-width: 1180px) {
+    :is(.goals-pane-content, .routine-pane-content) :is(.tab, .search-input) {
+        min-height: 34px;
+    }
+    :is(.goals-pane-content, .routine-pane-content) .search-input { padding-block: 6px; }
+    :is(.goals-pane-content, .routine-pane-content) .search-filter-btn { width: 36px; height: 36px; }
+}
+
+/* The block being dragged fades; the drop marker shows where it will land */
+.time-block[data-moving] {
+    opacity: 0.35 !important;
+}
+
+/* ---------- Templates & Weekly Schedule (MyDayMaker.tsx): one week row, each day names its template ---------- */
+.week-schedule {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-4) var(--s-3);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.week-schedule-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.week-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.week-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 6px 0 8px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.week-day:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--panel-border));
+    color: var(--text-strong);
+}
+
+.week-day-name {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.week-day-tpl {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    letter-spacing: -0.02em;
+    font-weight: 500;
+}
+
+/* the day on show */
+.week-day[data-shown] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+/* other days that use the same template: you see at a glance which days an edit changes */
+.week-day[data-same] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--text-strong);
+}
+
+.week-day[data-unscheduled] {
+    border-style: dashed;
+}
+
+.week-day-today {
+    position: absolute;
+    bottom: 3px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.week-day[data-shown] .week-day-today {
+    background: var(--on-accent);
+}
+
+.week-assign label,
+.week-offday > span {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.week-offday-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+button.week-offday-chip {
+    padding: 4px 12px;
+    min-height: 32px;
+    border-radius: 999px;
+    border: 1px dashed var(--panel-border);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+}
+
+button.week-offday-chip[aria-pressed="true"] {
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+}

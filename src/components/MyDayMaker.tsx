@@ -41,7 +41,7 @@ export default function MyDayMaker({
     const shownDay = pickedDay && (dayMapping[pickedDay] === activeTemplateId || !templates.some((t: Template) => t.id === dayMapping[pickedDay]))
         ? pickedDay
         : daysOfActive.includes(todayName) ? todayName : daysOfActive[0] ?? null;
-    const otherDays = shownDay ? daysOfActive.filter(d => d !== shownDay) : [];
+    const offDayTemplates = templates.filter((t: Template) => !days.some(d => dayMapping[d] === t.id));
     const templateName = (id?: string) => templates.find((t: Template) => t.id === id)?.name ?? 'Unscheduled';
 
     /** Viewing only: shows the day's template; never changes the weekly mapping. */
@@ -114,97 +114,62 @@ export default function MyDayMaker({
             >
                 <div style={{display: 'flex', flexDirection: 'column', gap: '20px'}}>
 
-                    {/* Template Selection */}
-                    <div>
-                        <label style={{
-                            display: 'block',
-                            marginBottom: '8px',
-                            fontSize: '13px',
-                            color: 'var(--text-secondary)'
-                        }}>Current Template</label>
-                        <Dropdown
-                            value={activeTemplateId}
-                            onChange={(val) => { setPickedDay(null); setActiveTemplateId(String(val)); }}
-                            options={templates.map((t: Template) => ({value: t.id, label: t.name}))}
-                            placeholder="Select Template..."
-                        />
-                    </div>
-
-                    {/* Weekly Schedule: tapping a day only shows it; reassigning is the explicit dropdown below */}
-                    <div className="th-active-on" style={{
-                        background: 'color-mix(in srgb, var(--ink) 6%, transparent)',
-                        padding: '16px 12px',
-                        borderRadius: '12px',
-                        border: '1px solid color-mix(in srgb, var(--ink) 5%, transparent)',
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '14px'
-                    }}>
-                        <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
-                            <CalendarDays size={16} color="var(--accent)"/>
-                            <span style={{fontSize: '14px', color: 'var(--text-primary)', fontWeight: '600'}}>Weekly Schedule</span>
+                    {/* One week row: each day shows its template; tapping a day opens it (the day decides the template on show) */}
+                    <section className="week-schedule" aria-labelledby="week-schedule-title">
+                        <div className="week-schedule-head">
+                            <CalendarDays size={16} color="var(--accent)" aria-hidden="true"/>
+                            <span id="week-schedule-title">Weekly Schedule</span>
                         </div>
-                        <div className="day-btn-container" role="group" aria-label="Days of the week"
-                             style={{display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', justifyItems: 'center', alignItems: 'center', width: '100%', boxSizing: 'border-box'}}>
+                        <div className="week-grid" role="group" aria-label="Days of the week">
                             {days.map(day => {
-                                const isSelected = day === shownDay;
-                                const isUnscheduled = !templates.some((t: Template) => t.id === dayMapping[day]);
+                                const tplId = dayMapping[day];
+                                const isUnscheduled = !templates.some((t: Template) => t.id === tplId);
                                 const isToday = day === todayName;
                                 return (
                                     <button
                                         key={day}
                                         type="button"
-                                        aria-pressed={isSelected}
+                                        aria-pressed={day === shownDay}
                                         onClick={() => showDay(day)}
-                                        className={`day-btn ${isSelected ? 'active' : ''}`}
-                                        title={`${day}${isToday ? ' (today)' : ''}: ${isUnscheduled ? 'unscheduled' : templateName(dayMapping[day])}`}
-                                        style={{
-                                            position: 'relative',
-                                            width: '38px',
-                                            height: '38px',
-                                            maxWidth: '100%',
-                                            aspectRatio: '1 / 1',
-                                            borderRadius: '50%',
-                                            padding: 0,
-                                            fontSize: '11px',
-                                            fontWeight: isSelected ? '700' : '600',
-                                            border: isSelected ? '1.5px solid var(--accent)' : isUnscheduled ? '1px dashed var(--panel-border)' : '1px solid var(--panel-border)',
-                                            background: isSelected ? 'var(--accent)' : 'color-mix(in srgb, var(--ink) 5%, transparent)',
-                                            color: isSelected ? 'var(--on-accent)' : 'var(--text-secondary)',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            flexShrink: 0
-                                        }}
+                                        className="week-day"
+                                        data-shown={day === shownDay ? 'true' : undefined}
+                                        data-same={day !== shownDay && !isUnscheduled && tplId === activeTemplateId ? 'true' : undefined}
+                                        data-unscheduled={isUnscheduled ? 'true' : undefined}
+                                        title={`${day}${isToday ? ' (today)' : ''}: ${templateName(tplId)}`}
                                     >
-                                        {day.substring(0, 3)}
-                                        {isToday && <span aria-hidden="true" style={{position: 'absolute', bottom: '4px', width: '4px', height: '4px', borderRadius: '50%', background: isSelected ? 'var(--on-accent)' : 'var(--accent)'}}/>}
+                                        <span className="week-day-name">{day.substring(0, 3)}</span>
+                                        <span className="week-day-tpl">{isUnscheduled ? '—' : templateName(tplId)}</span>
+                                        {isToday && <span className="week-day-today" aria-label="today"/>}
                                     </button>
                                 );
                             })}
                         </div>
                         {shownDay && (
-                            <div style={{width: '100%', textAlign: 'left'}}>
-                                <label style={{display: 'block', marginBottom: '8px', fontSize: '13px', color: 'var(--text-secondary)'}}>
-                                    {shownDay} uses
-                                </label>
+                            <div className="week-assign">
+                                <label>{shownDay} uses</label>
                                 <Dropdown
                                     value={dayMapping[shownDay] || ''}
                                     onChange={(val) => assignDay(shownDay, String(val))}
                                     options={[{value: '', label: 'Unscheduled'}, ...templates.map((t: Template) => ({value: t.id, label: t.name}))]}
                                     placeholder="Assign a template..."
                                 />
-                                {otherDays.length > 0 && (
-                                    <div style={{marginTop: '8px', fontSize: '11px', color: 'var(--text-secondary)'}}>
-                                        Also used on {otherDays.map(d => d.substring(0, 3)).join(', ')}
-                                    </div>
-                                )}
                             </div>
                         )}
-                    </div>
+                        {offDayTemplates.length > 0 && (
+                            <div className="week-offday">
+                                <span>Not on any day</span>
+                                <div className="week-offday-list">
+                                    {offDayTemplates.map((t: Template) => (
+                                        <button key={t.id} type="button" className="week-offday-chip"
+                                                aria-pressed={t.id === activeTemplateId && !shownDay}
+                                                onClick={() => { setPickedDay(null); setActiveTemplateId(t.id); }}>
+                                            {t.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </section>
 
                     {/* Actions */}
                     <div>
@@ -213,7 +178,7 @@ export default function MyDayMaker({
                             marginBottom: '8px',
                             fontSize: '13px',
                             color: 'var(--text-secondary)'
-                        }}>Template Actions</label>
+                        }}>{activeTemplate?.name ? `Template: ${activeTemplate.name}` : 'Template'}</label>
                         <div className="th-actions"
                              style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
                             <button className="secondary action-btn template-action-btn" onClick={() => {

@@ -1,12 +1,13 @@
 import type {StoredHabit} from '../../utils/habitForm';
 import {StreakChip} from '../timelog/DayMinutes';
-import {Calendar, Clock, Globe, Layers, Pencil, Sparkles} from 'lucide-react';
+import {Calendar, CalendarClock, Clock, Globe, Layers, Lock, Pencil, Repeat, Sparkles, Timer} from 'lucide-react';
 import BaseModal from '../BaseModal';
 import HabitDesc from './HabitDesc';
 import LinkedMilestonesSection from './LinkedMilestonesSection';
 import {getGoalColor} from '../../utils';
 import {parseTags} from '../../utils/habitTags';
 import {todayYmd} from '../../utils/localDate';
+import {carriesOver} from '../../utils/dailyGist';
 import type {Routine, RoutineGoal} from '../../types/routine';
 import type {LifeGoal, MoneyGoal} from '../../types/goals';
 
@@ -39,7 +40,7 @@ export default function HabitInfoModal({
     const hexes = getGoalColor(habit, routineGoals, lifeGoals, moneyGoals);
     const primaryColor = hexes[0] || habit.color || 'var(--accent)';
     const timeStr = habit.time || (typeof habit.duration === 'number' && habit.duration > 0 ? `${habit.duration}m` : '');
-    const cadenceStr = habit.cadence === 'weekly' ? 'Weekly' : 'Daily';
+    const cadenceStr = (habit.type ?? habit.cadence) === 'weekly' ? 'Weekly' : 'Daily';
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const targetDaysStr = Array.isArray(habit.targetDays) && habit.targetDays.length > 0
         ? habit.targetDays.map((d: number) => dayNames[d] || d).join(', ')
@@ -112,12 +113,18 @@ export default function HabitInfoModal({
                         </div>
                     )}
                     <StreakChip habitId={habit.id}/>
-                    {habit.isPublic && (
-                        <div style={{display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--success)'}}>
-                            <Globe size={13} />
-                            <span style={{fontSize: '12px'}}>Public</span>
+                    {/* Always show each setting's state, so nothing needs Edit to check (his ask 2026-12-09). */}
+                    {[
+                        habit.trackTime ? {Icon: Timer, label: 'Tracks time'} : {Icon: Timer, label: 'Not timed', off: true},
+                        carriesOver(habit) ? {Icon: Repeat, label: 'Carries over'} : {Icon: Repeat, label: 'No carry-over', off: true},
+                        ...(habit.startDate ? [{Icon: CalendarClock, label: `Starts ${new Date(`${habit.startDate}T00:00`).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`}] : []),
+                        habit.isPublic ? {Icon: Globe, label: 'Public', color: 'var(--success)'} : {Icon: Lock, label: 'Private', off: true},
+                    ].map(({Icon, label, off, color}: {Icon: typeof Timer; label: string; off?: boolean; color?: string}) => (
+                        <div key={label} style={{display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: color || (off ? 'var(--text-secondary)' : 'var(--text-primary)')}}>
+                            <Icon size={13} color={color || (off ? 'currentColor' : primaryColor)} aria-hidden="true"/>
+                            <span>{label}</span>
                         </div>
-                    )}
+                    ))}
                 </div>
 
                 {parseTags(habit.tags).length > 0 && (

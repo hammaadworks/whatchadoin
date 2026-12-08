@@ -138,12 +138,12 @@ export default function MoneyPane({
                     onClick={openAddMoneyGoal}
                     className="secondary desktop-only-btn"
                     style={{
-                        marginBottom: '16px',
+                        marginBottom: '8px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '8px',
-                        padding: '12px',
+                        padding: '8px',
                         background: 'var(--panel-bg)',
                         border: '1px dashed var(--panel-border)',
                         color: 'var(--text-secondary)'

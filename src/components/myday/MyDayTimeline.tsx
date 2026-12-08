@@ -9,6 +9,9 @@ import {BlockTimeInputs} from './BlockTimeInputs';
 import {getLayout, MIN_BLOCK_PX} from './layout';
 import {formatRange, formatTime} from './timeFormat';
 
+/** A transparent drag image: while moving a block, the drop marker is the only preview (it shows the real landing spot). */
+const EMPTY_DRAG_IMAGE = typeof Image !== 'undefined' ? Object.assign(new Image(), {src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}) : null;
+
 export interface MyDayTimelineProps {
     /** The active template's blocks (none when no template is active). */
     blocks: TemplateBlock[];
@@ -40,6 +43,11 @@ export default function MyDayTimeline({
                                       }: MyDayTimelineProps) {
     const [expandedBundleIds, setExpandedBundleIds] = useState<Record<string, boolean>>({});
     const [dragHoverMins, setDragHoverMins] = useState<number | null>(null);
+    /** The block being moved: where it was grabbed (minutes below its start), its length and look. Null for drags from the habit list. */
+    const [moving, setMovingState] = useState<{id: string; grabMins: number; duration: number; name: string; color?: string} | null>(null);
+    // The handlers read the ref: a dragend can re-render before the drop handler runs, and state would read null there.
+    const movingRef = useRef(moving);
+    const setMoving = (m: typeof moving) => { movingRef.current = m; setMovingState(m); };
 
     const laidOutBlocks = getLayout(blocks, zoomLevel);
     const scale = buildTimelineScale(laidOutBlocks, zoomLevel, MIN_BLOCK_PX);
@@ -62,15 +70,15 @@ export default function MyDayTimeline({
         e.dataTransfer.dropEffect = 'move';
     };
 
+    /** The block's new start: the cursor minus where the block was grabbed, so it lands where its top edge is shown. */
     const getSnappedMinutes = (y: number) => {
-        let mins = Math.floor(scale.minAt(y) / 15) * 15;
-        if (mins < 0) return 0;
-        if (mins > 1440 - 15) return 1440 - 15;
-        return mins;
+        const mins = Math.round((scale.minAt(y) - (movingRef.current?.grabMins ?? 0)) / 15) * 15;
+        return Math.min(Math.max(mins, 0), 1440 - 15);
     };
 
     const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
         e.preventDefault();
+        e.stopPropagation(); // the grid and the scroll box both listen: handle one drop once
         setDragHoverMins(null);
 
         const gridEl = timelineGridRef.current || e.currentTarget;
@@ -79,6 +87,7 @@ export default function MyDayTimeline({
         const y = clientY - rect.top;
 
         const startMinutes = getSnappedMinutes(y);
+        setMoving(null);
         onDrop(e.dataTransfer, startMinutes);
     };
 
@@ -89,14 +98,12 @@ export default function MyDayTimeline({
         const rect = gridEl.getBoundingClientRect();
         const clientY = (typeof e.clientY === 'number' && e.clientY !== 0) ? e.clientY : ((e.nativeEvent as any)?.clientY ?? (e.nativeEvent as any)?.changedTouches?.[0]?.clientY ?? (e.nativeEvent as any)?.touches?.[0]?.clientY ?? 0);
         const y = clientY - rect.top;
-        let startMinutes = Math.floor(scale.minAt(y) / 15) * 15;
-        if (startMinutes < 0) startMinutes = 0;
-        if (startMinutes > 1440 - 15) startMinutes = 1440 - 15;
-        setDragHoverMins(startMinutes);
+        setDragHoverMins(getSnappedMinutes(y));
     };
 
     useEffect(() => {
-        const handleGlobalDragEnd = () => setDragHoverMins(null);
+        // after the drop handler, which still needs the grab point
+        const handleGlobalDragEnd = () => setTimeout(() => { setDragHoverMins(null); setMoving(null); }, 0);
         window.addEventListener('dragend', handleGlobalDragEnd);
         window.addEventListener('touchend', handleGlobalDragEnd); // Catch touch ends too for polyfill safety
         return () => {
@@ -118,6 +125,7 @@ export default function MyDayTimeline({
         <div
             ref={timelineGridRef}
             className="timeline-grid"
+            data-dragging={dragHoverMins !== null ? "true" : undefined}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             onDragEnter={handleDragEnter}
@@ -197,28 +205,36 @@ export default function MyDayTimeline({
                 </div>
             </div>)}
 
-            {/* Hover Phantom Indicator */}
-            {dragHoverMins !== null && (<div
-                style={{
-                    position: 'absolute',
-                    top: `${scale.y(dragHoverMins)}px`,
-                    left: '10px',
-                    right: '20px',
-                    height: `${Math.max(scale.y(dragHoverMins + 30) - scale.y(dragHoverMins), MIN_BLOCK_PX)}px`,
-                    background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-                    border: '2px dashed var(--accent)',
-                    borderRadius: '6px',
-                    zIndex: 20,
-                    pointerEvents: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: '0 12px'
-                }}
-            >
-                <span style={{
-                    fontSize: '13px', fontWeight: 'bold', color: 'var(--accent)'
-                }}>Drop to schedule at {formatTime(dragHoverMins)}</span>
-            </div>)}
+            {/* Drop marker: the moved block at its real length, exactly where it will land */}
+            {dragHoverMins !== null && (() => {
+                const dur = moving?.duration || 30;
+                const top = scale.y(dragHoverMins);
+                const tint = moving?.color || 'var(--accent)';
+                return (<div
+                    className="drop-marker"
+                    style={{
+                        position: 'absolute',
+                        top: `${top}px`,
+                        left: '10px',
+                        right: '20px',
+                        height: `${Math.max(scale.y(dragHoverMins + dur) - top, MIN_BLOCK_PX)}px`,
+                        background: `color-mix(in srgb, ${tint} 55%, var(--bg))`,
+                        border: '2px dashed var(--accent)',
+                        borderTop: '3px solid var(--accent)',
+                        borderRadius: '4px',
+                        zIndex: 50, // above blocks, even a hovered one that opened up (z 40)
+                        pointerEvents: 'none',
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        padding: '2px 8px',
+                        boxShadow: '0 8px 24px rgb(0 0 0 / 0.35)'
+                    }}
+                >
+                    <span style={{
+                        fontSize: '12px', fontWeight: 700, color: 'var(--on-accent)', background: 'var(--accent)', padding: '1px 8px', borderRadius: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%'
+                    }}>{moving ? `${moving.name} · ` : ''}{formatRange(dragHoverMins, dragHoverMins + dur)}</span>
+                </div>);
+            })()}
 
             {/* Overlapping GCal-style Blocks */}
             {laidOutBlocks.map(block => {
@@ -273,12 +289,16 @@ export default function MyDayTimeline({
                     data-compact={!isExpanded && (blockPx < 56 || (block.width ?? 100) < 60) ? 'true' : undefined}
                     data-done={isDone ? 'true' : undefined}
                     data-past={isPast ? 'true' : undefined}
+                    data-moving={moving?.id === block.id ? 'true' : undefined}
                     data-crowded={!isExpanded && (block.width ?? 100) < 60 ? 'true' : undefined}
                     draggable={!isMasked}
                     onDragStart={isMasked ? undefined : (e) => {
                         e.dataTransfer.setData('source', 'timeline');
                         e.dataTransfer.setData('blockId', block.originalId || block.id);
                         e.dataTransfer.effectAllowed = 'move';
+                        const grabMins = scale.minAt(blockTop + (e.clientY - e.currentTarget.getBoundingClientRect().top)) - block.startTime;
+                        setMoving({id: block.id, grabMins: Math.max(0, grabMins), duration: block.duration, name: block.name, color: block.color});
+                        if (EMPTY_DRAG_IMAGE) e.dataTransfer.setDragImage(EMPTY_DRAG_IMAGE, 0, 0);
                     }}
                     style={{
                         top: `${blockTop}px`,

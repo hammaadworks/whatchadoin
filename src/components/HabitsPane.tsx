@@ -671,7 +671,7 @@ export default function HabitsPane({
         }}>
             <TabBar label="Habits view" tabs={[{id: 'mark_goals', label: isCalendarTab ? 'Mark Habits' : 'Habits'}, {id: 'timelog', label: 'Timelog'}, {id: 'milestones', label: 'Milestones'}]}
                     active={calendarSubTab} onSelect={handleTabChange}
-                    style={{marginBottom: '16px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>
+                    style={{marginBottom: '8px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>
 
             {calendarSubTab === 'mark_goals' && (
                 habitViewMode === 'pie' ? (
