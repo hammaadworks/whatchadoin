@@ -1,7 +1,7 @@
 {
   "id": "whatchadoin",
   "name": "whatchadoin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minAppVersion": "1.5.0",
   "description": "A file-first life planner (routine, habits, goals, money, tasks) inside Obsidian. All data lives in one JSON file in your vault, so iCloud, AI agents and the plugin share it.",
   "author": "hammaadworks",
