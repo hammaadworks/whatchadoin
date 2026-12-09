@@ -3,12 +3,14 @@
  * and the Daily Gist. Reading and writing a month note is platform work, so it goes through a JournalStore.
  */
 import type { WhatchadoinState } from '../types/schema.ts';
-import { getTargetForDate, rolloverCounterIfNeeded } from '../utils/counterModel.ts';
-import { appendJournalMemo, buildDailyGist, habitsOf, tickJournalHabit } from '../utils/dailyGist.ts';
+import { getTargetForDate } from '../utils/counterModel.ts';
+import { rolloverScoped } from '../utils/counterScope.ts';
+import { appendJournalMemo, buildDailyGist, habitsOf } from '../utils/dailyGist.ts';
+import { tickHabits } from './habits.ts';
 import { dispatchDataOf, getResolvedPlatformSlots } from '../utils/dispatchModel.ts';
 import { entriesOn, journalEntry, journalMemoId, journalTitle, monthsBetween, parseJournal, type Mentionable } from '../utils/journal.ts';
 import { todayYmd } from '../utils/localDate.ts';
-import { activeRoutine, withActiveRoutine, type ToolCtx, type ToolOut } from './common.ts';
+import { activeRoutine, type ToolCtx, type ToolOut } from './common.ts';
 
 /** The months a read_journal call asks for: `from`/`to` (YYYY-MM), or one `month`, default this month. */
 export function journalMonths(i: Record<string, any> = {}, today = todayYmd()): string[] {
@@ -102,7 +104,10 @@ const tools = {
         const at = ctx.now ?? new Date();
         const { note } = await store.append(date, journalEntry(date, text, at, activeRoutine(get()).name), at);
         const s = get();
-        return { state: withActiveRoutine(s, (r) => tickJournalHabit(r, date)), result: { success: true, date, note, message: `Journal entry added to ${note}.` } };
+        // the one tick rule (steps and their counter links follow); an already done habit stays as it is
+        const hid = activeRoutine(s).journalHabitId;
+        const state = typeof hid === 'string' && habitsOf(activeRoutine(s)).some((h) => h.id === hid) ? tickHabits(s, date, [hid], true, {}, ctx) : s;
+        return { state, result: { success: true, date, note, message: `Journal entry added to ${note}.` } };
     },
 
     /** The day as the Daily Gist shows it (D48): habits, tasks, milestones, money, counters, dispatch and today's journal. */
@@ -110,11 +115,11 @@ const tools = {
         const date = dateOf(i, ctx);
         const today = ctx.today ?? todayYmd();
         const s = get();
-        const gist = buildDailyGist({ routine: activeRoutine(s), tasks: s.tasks.quick, milestones: s.milestones, milestonesDone: s.milestonesDone, coins: s.coins, counters: s.counters }, date);
+        const gist = buildDailyGist({ routine: activeRoutine(s), tasks: s.tasks.quick, milestones: s.milestones, milestonesDone: s.milestonesDone, coins: s.coins, counters: s.counters, routines: s.routines }, date);
         const counters = gist.counterIds.flatMap((id) => {
             const c0 = s.counters.find((x) => x.id === id);
             if (!c0) return [];
-            const c = date === today ? rolloverCounterIfNeeded(c0, today) : c0;
+            const c = date === today ? rolloverScoped(c0, today, s.routines) : c0;
             return [{ id: c.id, name: c.name, cadence: c.cadence, unit: c.unit, today: c.todayCount || 0, target: getTargetForDate(c, date), carried: c.backlog || 0, quickSteps: c.quickSteps || [1, 5, 10] }];
         });
         const dispatch = dispatchDataOf(s.contentDispatch);

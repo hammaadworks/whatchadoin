@@ -73,6 +73,8 @@ export interface Habit {
     carryOver?: boolean;
     /** D96: ask "How long?" after a tick and count its minutes toward the plan (D97). Off unless he turns it on (D100). */
     trackTime?: boolean;
+    /** D106: with Track time, the habit ticks itself once the day's minutes reach its planned length. Off = minutes are only logged; only he ticks it (push-ups: the count is the goal, not the time). */
+    autoDone?: boolean;
     /** D74: first day this habit counts (YYYY-MM-DD), set when it is created; days before it are never "missed". Absent = the routine's start. */
     startDate?: string;
     /** D59: lowercase labels (e.g. "asr") for search; see utils/habitTags.ts. */

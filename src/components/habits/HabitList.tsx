@@ -1,9 +1,9 @@
 import {confirmThen} from '../askConfirm';
 import * as React from 'react';
-import { Plus, CheckCircle2, Clock, Copy, Repeat, Pencil, ListTodo, Package, ChevronDown, Check, Info, Video, Sparkles, FileText, Star } from 'lucide-react';
+import { Plus, CheckCircle2, Clock, Copy, Globe, Inbox, Timer, Pencil, ListTodo, Package, ChevronDown, Check, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
 import {parseTags} from '../../utils/habitTags';
-import {carriesOver, dropDayKey} from '../../utils/dailyGist';
+import {carriesOver} from '../../utils/dailyGist';
 import OrderControls from '../OrderControls';
 import BundlesSection, { BundleCard } from './BundlesSection';
 import type { HabitBundle, HabitExperience } from '../../types/routine';
@@ -199,29 +199,14 @@ export default function HabitList({
         return !!dayLog[goal.id];
     }, [effectiveDate, dailyLogs, matchingBlocksMap]);
 
-    /** Sets a habit done or not for the day: every block of it too when it is planned more than once. */
+    /**
+     * Sets a habit done or not for the day: every block of it too when it is planned more than once. Always through
+     * the one tick rule (toggle_habit_log), so its steps and their counter links follow (D104).
+     */
     const setMasterDone = (goal: any, blocks: any[], done: boolean) => {
         if (!effectiveDate) return;
-        if (blocks.length <= 1 || !updateActiveRoutine) {
-            runTool('toggle_habit_log', {habitId: goal.id, date: effectiveDate, completed: done});
-            return;
-        }
-        updateActiveRoutine({
-            dailyLogs: (prevLogs: any) => {
-                const currentLogs = prevLogs || {};
-                const dayLog = { ...(currentLogs[effectiveDate] || {}) };
-                if (done) dayLog[goal.id] = true; else delete dayLog[goal.id];
-                blocks.forEach((b: any, idx: number) => {
-                    if (done) dayLog[getInstanceKey(b, idx)] = true; else delete dayLog[getInstanceKey(b, idx)];
-                });
-                return { ...currentLogs, [effectiveDate]: dayLog };
-            },
-            // Same rule as setHabitsDone: an untick also clears "done late" and the day's step progress.
-            ...(done ? {} : {
-                lateDone: (prev: any) => dropDayKey(prev, effectiveDate, goal.id),
-                habitProgress: (prev: any) => dropDayKey(prev, effectiveDate, goal.id)
-            })
-        });
+        const instances = blocks.length > 1 ? Object.fromEntries(blocks.map((b: any, idx: number) => [getInstanceKey(b, idx), done])) : undefined;
+        runTool('toggle_habit_log', {habitId: goal.id, date: effectiveDate, completed: done, ...(instances ? {instances} : {})});
     };
 
     const handleMasterToggle = (goal: any, blocks: any[]) => {
@@ -232,70 +217,33 @@ export default function HabitList({
         announceTick({habitId: goal.id, name: goal.name, date: effectiveDate, done: !wasComplete, undo: () => setMasterDone(goal, blocks, wasComplete)});
     };
 
-    /** One planned block of a habit (a planned split): it says so like any tick, with Undo (flipping it back). */
-    const tickInstance = (goal: any, b: any, bIdx: number, blocks: any[], wasDone: boolean, at: string) => {
-        if (!effectiveDate) return;
-        toggleInstance(effectiveDate, goal.id, b, bIdx, blocks);
-        announceTick({name: `${goal.name} (${at})`, date: effectiveDate, done: !wasDone,
-            undo: () => toggleInstance(effectiveDate, goal.id, b, bIdx, blocks)});
+    /** Every block's done state on a day (a done habit counts all its blocks done). */
+    const instancesOn = (dateStr: string, goalId: string, blocks: any[]): Record<string, boolean> => {
+        const dayLog = (dailyLogs as any)?.[dateStr] || {};
+        return Object.fromEntries(blocks.map((b: any, idx: number) => {
+            const key = getInstanceKey(b, idx);
+            return [key, dayLog[goalId] === true || !!dayLog[key]];
+        }));
     };
 
-    const toggleInstance = (dateStr: string, goalId: string, targetBlock: any, targetIndex: number, blocks: any[]) => {
-        if (updateActiveRoutine) {
-            updateActiveRoutine({
-                dailyLogs: (prevLogs: any) => {
-                    const currentLogs = prevLogs || {};
-                    const dayLog = { ...(currentLogs[dateStr] || {}) };
-                    const targetKey = getInstanceKey(targetBlock, targetIndex);
+    /**
+     * Writes the blocks' states: the habit is done when every block is; unticking a block of a done habit unticks the
+     * habit (the other blocks stay ticked). Through toggle_habit_log, so steps and counter links follow (D104).
+     */
+    const setInstances = (dateStr: string, goalId: string, instances: Record<string, boolean>) => {
+        const allDone = Object.keys(instances).length > 0 && Object.values(instances).every(Boolean);
+        runTool('toggle_habit_log', {habitId: goalId, date: dateStr, completed: allDone, instances});
+    };
 
-                    const wasGoalComplete = dayLog[goalId] === true;
-                    const wasInstanceComplete = wasGoalComplete || !!dayLog[targetKey];
-                    const willBeInstanceComplete = !wasInstanceComplete;
-
-                    if (wasGoalComplete) {
-                        delete dayLog[goalId];
-                        blocks.forEach((b: any, idx: number) => {
-                            const key = getInstanceKey(b, idx);
-                            if (key === targetKey) {
-                                delete dayLog[key];
-                            } else {
-                                dayLog[key] = true;
-                            }
-                        });
-                    } else {
-                        if (willBeInstanceComplete) {
-                            dayLog[targetKey] = true;
-                        } else {
-                            delete dayLog[targetKey];
-                        }
-
-                        const allDone = blocks.length > 0 && blocks.every((b: any, idx: number) => {
-                            const key = getInstanceKey(b, idx);
-                            if (key === targetKey) return willBeInstanceComplete;
-                            return !!dayLog[key];
-                        });
-
-                        if (allDone) {
-                            dayLog[goalId] = true;
-                        } else {
-                            delete dayLog[goalId];
-                        }
-                    }
-
-                    return {
-                        ...currentLogs,
-                        [dateStr]: dayLog
-                    };
-                },
-                // Unticking any instance makes the habit not done: clear "done late" like setHabitsDone does.
-                lateDone: (prev: any) => {
-                    const log = (dailyLogs as any)?.[dateStr] || {};
-                    const key = getInstanceKey(targetBlock, targetIndex);
-                    const unticking = log[goalId] === true || !!log[key];
-                    return unticking ? dropDayKey(prev, dateStr, goalId) : prev;
-                }
-            });
-        }
+    /** One planned block of a habit (a planned split): it says so like any tick; Undo writes back the exact states before. */
+    const tickInstance = (goal: any, b: any, bIdx: number, blocks: any[], wasDone: boolean, at: string) => {
+        if (!effectiveDate) return;
+        const before = instancesOn(effectiveDate, goal.id, blocks);
+        const key = getInstanceKey(b, bIdx);
+        const after = {...before, [key]: !before[key]};
+        setInstances(effectiveDate, goal.id, after);
+        announceTick({name: `${goal.name} (${at})`, date: effectiveDate, done: !wasDone,
+            undo: () => setInstances(effectiveDate, goal.id, before)});
     };
 
     // +5m / +15m (Track time habits): the same tool the assistant uses, so the day's minutes add up in one place (D97)
@@ -391,7 +339,7 @@ export default function HabitList({
                         <div
                             onClick={(e) => {
                                 e.stopPropagation();
-                                if (isMultiInstance) {
+                                if (isMultiInstance && effectiveDate) {
                                     toggleExpanded(goal.id);
                                 } else if (!effectiveDate) {
                                     if (onCardClick) onCardClick(goal);
@@ -453,12 +401,18 @@ export default function HabitList({
                                         <Clock size={10}/> {(() => { const m = parseDuration(goal.time ?? goal.duration); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; })()}
                                     </div>
                                 )}
-                                {carriesOver(goal) && (
-                                    <span title="Carries over: if missed, it stays in the Daily Gist until done" aria-label="Carries over"
-                                          style={{display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--text-secondary)', fontSize: '11px'}}>
-                                        <Repeat size={10} aria-hidden="true"/>
-                                    </span>
-                                )}
+                                {/* the same 3 icons on every row, in the same place: lit = on, faint = off (hover or screen reader gives the words) */}
+                                <span className="habit-facts">
+                                    {[
+                                        {on: carriesOver(goal), Icon: Inbox, yes: 'Carries over: if missed, it waits in the Daily Gist until done', no: 'No carry-over'},
+                                        {on: !!goal.trackTime, Icon: Timer, yes: 'Timed: asks how long after a tick', no: 'Not timed'},
+                                        {on: !!goal.isPublic, Icon: Globe, yes: 'Public: shown in Public view', no: 'Private'},
+                                    ].map(({on, Icon, yes, no}) => (
+                                        <span key={no} className="habit-fact" data-on={on ? 'true' : undefined} role="img" aria-label={on ? yes.split(':')[0] : no} title={on ? yes : no}>
+                                            <Icon size={11}/>
+                                        </span>
+                                    ))}
+                                </span>
                                 {!isPublicView && <PlannedVsActual habitId={goal.id} plannedShown/>}
 
                                 {effectiveDate && (
@@ -631,20 +585,6 @@ export default function HabitList({
                             </button>
                         )}
 
-                        {onCardClick && !effectiveDate && (
-                            <button
-                                className="icon-btn"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onCardClick(goal);
-                                }}
-                                style={{padding: '5px', cursor: 'pointer'}}
-                                title="View details"
-                            >
-                                <Info size={13}/>
-                            </button>
-                        )}
-
                         {!effectiveDate && ( // a library action; the tick view keeps room for the timer
                             <button className="icon-btn desktop-only-btn" onClick={(e) => {
                                 e.stopPropagation();
@@ -653,14 +593,16 @@ export default function HabitList({
                                 <Copy size={13}/>
                             </button>
                         )}
+                        {effectiveDate && ( // here a tap ticks, so edit needs its own way in; elsewhere the info card has Edit
                         <button className="icon-btn"
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     openEditHabit(goal);
                                 }}
-                                style={{padding: '5px', cursor: 'pointer'}} title="Edit habit">
+                                style={{padding: '5px', cursor: 'pointer'}} title="Edit habit" aria-label={`Edit ${goal.name}`}>
                             <Pencil size={13}/>
                         </button>
+                        )}
                     </div>
                 </div>
 

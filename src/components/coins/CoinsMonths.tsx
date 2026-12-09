@@ -130,7 +130,9 @@ function toDraft(entries: CoinsEntry[]): DraftRow[] {
     return entries.map(e => ({id: e.id, source: sourceLabel(e.source), amount: String(e.amount ?? ''), notes: String(e.notes ?? ''), isPublic: !!e.isPublic}));
 }
 
-export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, onSave, onNavigate}: {
+export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, onSave, onNavigate, isPublicView}: {
+    /** Public Mode: a new row starts public so it stays in view (D108) */
+    isPublicView?: boolean;
     cell: MonthCell;
     entries: CoinsEntry[];
     cells: MonthCell[];
@@ -175,7 +177,7 @@ export function MonthSheet({cell, entries, cells, recentSources, fmt, onClose, o
     const dirty = JSON.stringify(rows) !== JSON.stringify(toDraft(cell.entries));
 
     const setRow = (i: number, patch: Partial<DraftRow>) => setRows(rs => rs.map((r, j) => j === i ? {...r, ...patch} : r));
-    const addRow = (source = '') => setRows(rs => [...rs.filter(r => !(isNoEarningsSource(r.source) && !(parseFloat(r.amount) > 0) && !r.notes.trim())), {source, amount: '', notes: ''}]);
+    const addRow = (source = '') => setRows(rs => [...rs.filter(r => !(isNoEarningsSource(r.source) && !(parseFloat(r.amount) > 0) && !r.notes.trim())), {source, amount: '', notes: '', ...(isPublicView ? {isPublic: true} : {})}]);
     const markZero = () => {
         const keepNote = rows.map(r => r.notes.trim()).filter(Boolean).join(' · ');
         const existing = rows.find(r => isNoEarningsSource(r.source));

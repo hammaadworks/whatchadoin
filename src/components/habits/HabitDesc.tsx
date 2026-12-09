@@ -1,27 +1,32 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {getVaultMemos} from '../../services/vaultMemos';
+import {currentCounters} from '../../utils/counterStore';
+import {mapCounterLinks, parseCounterLinks, resolveCounterLink} from '../../utils/counterLinks';
+import {taskLineIndex} from '../../utils/habitSteps';
 
 /** "[[Note]]" / "[[Note|label]]" become links to the vault note (a "#note:" href passes the Markdown URL filter). */
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 const withNoteLinks = (md: string) => md.replace(WIKILINK, (_m, note: string, label?: string) => `[${label || note}](#note:${encodeURIComponent(note.trim())})`);
 
+/** "+34 @Face-Zikr/SubhanAllah" becomes a "#counter:" link the renderer draws as a chip. */
+const withCounterLinks = (md: string) => mapCounterLinks(md, raw => `[${raw}](#counter:${encodeURIComponent(raw)})`);
+
+function CounterChip({raw}: {raw: string}) {
+    const link = parseCounterLinks(raw)[0];
+    const hit = link && resolveCounterLink(link, currentCounters());
+    if (!hit) return <span className="desc-counter-chip" data-unknown="true" title={`No counter named "${link?.counter.replace(/-/g, ' ')}${link?.item ? ` / ${link.item.replace(/-/g, ' ')}` : ''}": check the spelling`}>{raw} ?</span>;
+    return (
+        <span className="desc-counter-chip" title={`Ticking this step adds ${hit.amount} to ${hit.counterName}${hit.itemName ? ` › ${hit.itemName}` : ''}`}>
+            +{hit.amount} {hit.counterName}{hit.itemName ? ` › ${hit.itemName}` : ''}
+        </span>
+    );
+}
+
 async function openVaultNote(link: string) {
     const vault = getVaultMemos();
     const path = vault && await vault.resolve(link, '');
     if (vault && path) await vault.open(path);
-}
-
-/** A Markdown task line: "- [ ] x", "* [x] x", "1. [ ] x". */
-const TASK_LINE = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/;
-
-/** 1-based line number -> the task's index (reading order) and its label (the step's own text). */
-export function taskLineIndex(md: string): Map<number, { index: number; label: string }> {
-    const map = new Map<number, { index: number; label: string }>();
-    md.split('\n').forEach((line, i) => {
-        if (TASK_LINE.test(line)) map.set(i + 1, { index: map.size, label: line.replace(TASK_LINE, '').trim().replace(/\s+/g, ' ') });
-    });
-    return map;
 }
 
 interface Props {
@@ -38,7 +43,9 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
     const done = new Set(checked);
     return (
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-            a: ({node: _n, href, ...p}) => href?.startsWith('#note:')
+            a: ({node: _n, href, ...p}) => href?.startsWith('#counter:')
+                ? <CounterChip raw={decodeURIComponent(href.slice(9))}/>
+                : href?.startsWith('#note:')
                 // outside Obsidian there is no vault: the name stays as plain text
                 ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6))); }}/> : <span>{p.children}</span>)
                 : <a {...p} href={href} target="_blank" rel="noopener noreferrer"/>,
@@ -57,7 +64,7 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
                 );
             },
         }}>
-            {withNoteLinks(text)}
+            {withCounterLinks(withNoteLinks(text))}
         </ReactMarkdown>
     );
 }

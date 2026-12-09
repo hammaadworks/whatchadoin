@@ -928,6 +928,7 @@ export default function App() {
                     updateRoutineWith={updateRoutineWith}
                     onClose={() => setIsGistOpen(false)}
                     onOpenMemos={openMemosFromGist}
+                    isPublicView={isPublicView}
                 />
             </React.Suspense>)}
 

@@ -1795,13 +1795,14 @@ button > svg {
 
 /* a 44pt touch area around controls that stay visually small (iOS minimum), without growing them.
    Touch screens only. :where() keeps specificity at zero, so any component rule that positions a control
-   (absolute FAB, sticky bars) still wins; the invisible area only grows controls smaller than 44pt. */
+   (absolute FAB, sticky bars) still wins; the invisible area only grows controls smaller than 44pt. Fold summaries are
+   already full width and 44px tall, and use ::after for their hairline (it ran through "Other templates" on phones). */
 @media (pointer: coarse) {
-    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *)) {
+    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *, .hairline-fold > summary, .routine-archive > summary)) {
         position: relative;
     }
 
-    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *))::after {
+    :where(.layout) :where(button, a[href], summary, [role="button"], .hit-44, .ios-switch):where(:not(.sort-active-glow, .time-block, .time-block *, .hairline-fold > summary, .routine-archive > summary))::after {
         content: '';
         position: absolute;
         left: 50%;
@@ -2980,4 +2981,91 @@ button.week-offday-chip {
 button.week-offday-chip[aria-pressed="true"] {
     border: 1px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* Habit row facts: carry, timed, public, always in this order; lit in the accent when on, faint when off */
+.habit-facts {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.habit-fact {
+    display: inline-flex;
+    color: var(--text-secondary);
+    opacity: 0.4;
+}
+
+.habit-fact[data-on] {
+    color: var(--accent);
+    opacity: 1;
+}
+
+/* A counter link on a description step ("+34 @Face-Zikr/SubhanAllah"): a quiet chip; unknown names show a warning tint */
+.desc-counter-chip {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    margin: 0 2px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: var(--text-strong);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.desc-counter-chip[data-unknown] {
+    border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+/* The three description rules under the habit description box (HabitFormModal) */
+.habit-desc-rules {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.habit-desc-rules code {
+    margin-right: 6px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--text-strong);
+    font-size: 11px;
+}
+
+/* With the habits drawer open (z 60) the + is "Add habit": it must sit above the drawer, or the phone has no way to add one */
+.tab-btn-fab.is-over-drawer {
+    z-index: 61;
+}
+/* ...and the list scrolls clear of it, so the last habit's tick is never under the + */
+.pane.right-pane.drawer-open .habits-list-scroll-container {
+    padding-bottom: 88px;
+}
+
+/* D107: "Which templates?" chips, shared by the habit and counter forms (components/TemplatePicker) */
+.tpl-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.tpl-picker-label { margin: 0; }
+.tpl-picker-hint { font-size: 11px; color: var(--text-secondary); }
+.tpl-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.tpl-chip {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 6px; font-size: 13px; cursor: pointer;
+    background: var(--panel-bg); border: 1px dashed var(--panel-border); color: var(--text-secondary);
+}
+.tpl-chip[data-on] {
+    font-weight: 600; color: var(--accent); border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
 }

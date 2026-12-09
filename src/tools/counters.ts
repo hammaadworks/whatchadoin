@@ -3,9 +3,12 @@
  * utils/counterModel (rollover, targets) and utils/counterSteps (items); this file is the tool layer on top.
  */
 import type { CounterItem, WhatchadoinState } from '../types/schema.ts';
+import type { Routine } from '../types/routine.ts';
 import { getTargetForDate, rolloverCounterIfNeeded } from '../utils/counterModel.ts';
+import { counterActiveOn, counterRoutineIds, rolloverScoped } from '../utils/counterScope.ts';
+import { startsPublic } from '../utils/publicItems.ts';
 import { applyStepDelta, clearStepsIfReset, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
-import { todayYmd } from '../utils/localDate.ts';
+import { sundayOf, todayYmd } from '../utils/localDate.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { deduped, findExisting, newId, normName, pickName, type Inputs, type SharedTool, type ToolCtx } from './common.ts';
 
@@ -16,10 +19,49 @@ const replace = (s: WhatchadoinState, c: CounterItem) => withCounters(s, s.count
 const isAnyOrderInput = (v: unknown) => /^any/i.test(String(v ?? '').trim());
 const newCounterId = (i: Inputs, ctx: ToolCtx) => newId(i, { newId: ctx.newId ?? (() => `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`) });
 
-function counterRef(s: WhatchadoinState, i: Inputs): CounterItem {
+/** The counter named by the inputs, rolled over to today with its active days (D107), so later steps add no stray target. */
+function counterRef(s: WhatchadoinState, i: Inputs, ctx: ToolCtx = {}): CounterItem {
     const c = findByNameOrId(s.counters, i.counterId, i.name);
     if (!c) throw new Error(`Counter '${i.counterId || i.name}' not found.`);
-    return c;
+    return rolloverScoped(c, dayOf(ctx), s.routines);
+}
+
+const toList = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+
+/**
+ * D107 scope inputs. `routines`: routine names or ids ('life' or empty = a life counter). `templates`: template names
+ * or ids within those routines ('all' or empty = every day). Unknown names are refused. Only the given fields change.
+ */
+function scopeFields(s: WhatchadoinState, i: Inputs, current: Pick<CounterItem, 'routineIds' | 'templateIds'> = {}): Pick<CounterItem, 'routineIds' | 'templateIds'> {
+    let routineIds = counterRoutineIds(current);
+    if (i.routines !== undefined) {
+        const names = toList(i.routines).filter((x) => x.toLowerCase() !== 'life');
+        routineIds = names.map((n) => {
+            const r = s.routines.find((x) => x.id === n || normName(x.name) === normName(n));
+            if (!r) throw new Error(`Routine '${n}' not found.`);
+            return r.id;
+        });
+    }
+    const mine: Routine[] = s.routines.filter((r) => routineIds.includes(r.id));
+    let templateIds = (current.templateIds || []).filter((id) => mine.some((r) => (r.templates || []).some((t) => t.id === id)));
+    if (i.templates !== undefined) {
+        const names = toList(i.templates).filter((x) => x.toLowerCase() !== 'all');
+        if (names.length && !routineIds.length) throw new Error('A life counter shows every day; give routines to limit it to templates.');
+        templateIds = names.map((n) => {
+            const t = mine.flatMap((r) => r.templates || []).find((x) => x.id === n || normName(String(x.name)) === normName(n));
+            if (!t) throw new Error(`Template '${n}' not found in ${mine.map((r) => r.name).join(', ')}.`);
+            return t.id;
+        });
+    }
+    return { routineIds: routineIds.length ? [...new Set(routineIds)] : undefined, templateIds: templateIds.length ? [...new Set(templateIds)] : undefined };
+}
+
+/** Writes the scope onto a counter, dropping empty fields (absent = life / every day). */
+function withScope(c: CounterItem, scope: Pick<CounterItem, 'routineIds' | 'templateIds'>): CounterItem {
+    const out: CounterItem = { ...c, ...scope };
+    if (!out.routineIds) delete out.routineIds;
+    if (!out.templateIds) delete out.templateIds;
+    return out;
 }
 
 /** One audit line in a counter's day log. */
@@ -44,6 +86,27 @@ export function recordCounterDelta(c: CounterItem, delta: number, why: string | 
     return { ...rolled, ...(stepped.steps ? { steps: stepped.steps } : {}), todayCount, todayEvents: [counterEvent(stepped.delta, reason, ctx), ...(rolled.todayEvents || [])] };
 }
 
+/**
+ * Is `date` inside the counter's current period (today; this week for weekly; always for a total counter)? Any other
+ * day, past or future, moves what is owed instead, so a tick and its later untick always land in the same place.
+ */
+export const inCurrentPeriod = (c: CounterItem, date: string, today: string) =>
+    c.cadence === 'total' || date === today || (c.cadence === 'weekly' && sundayOf(date) === sundayOf(today));
+
+/**
+ * A count for a past period (his pick 2026-12-09: a past day's tick counts for that day): what is owed drops by
+ * `delta` (an untick puts it back); today's count and items are untouched. `c` is already rolled over to today.
+ */
+export function recordPastDelta(c: CounterItem, delta: number, why: string, date: string, ctx: ToolCtx = {}): CounterItem {
+    const owed = delta >= 0 ? `owed −${delta}` : `owed +${-delta}`;
+    return {
+        ...c,
+        backlog: Math.round(((c.backlog || 0) - delta) * 10000) / 10000,
+        pastTotalDid: Math.round(((c.pastTotalDid || 0) + delta) * 10000) / 10000,
+        todayEvents: [counterEvent(0, `${why}, for ${date}: ${owed}`, ctx), ...(c.todayEvents || [])]
+    };
+}
+
 /** Today back to 0 (rolled over first), logged as a manual reset; items restart too. */
 export function resetCounter(c: CounterItem, ctx: ToolCtx = {}): CounterItem {
     const rolled = rolloverCounterIfNeeded(c, dayOf(ctx));
@@ -58,10 +121,16 @@ export function withTargetFromToday(c: CounterItem, target: number, today: strin
     return { ...c, targetHistory: history };
 }
 
-function counterView(c: CounterItem, today: string) {
+function counterView(c: CounterItem, today: string, routines: Routine[]) {
     const target = getTargetForDate(c, today);
     const todayCount = c.todayCount || 0;
-    const out: Record<string, unknown> = { id: c.id, name: c.name, cadence: c.cadence || 'daily', targetCount: target, unit: c.unit, todayCount, backlog: c.backlog || 0, step: c.step || 1, isMet: todayCount >= target };
+    const ids = counterRoutineIds(c);
+    const out: Record<string, unknown> = { id: c.id, name: c.name, cadence: c.cadence || 'daily', targetCount: target, unit: c.unit, todayCount, backlog: c.backlog || 0, step: c.step || 1, isMet: todayCount >= target, isPublic: !!c.isPublic };
+    if (ids.length) {
+        out.routines = routines.filter((r) => ids.includes(r.id)).map((r) => r.name);
+        if (c.templateIds?.length) out.templates = routines.flatMap((r) => r.templates || []).filter((t) => c.templateIds!.includes(t.id)).map((t) => t.name);
+        out.activeToday = counterActiveOn(c, routines, today);
+    } else out.scope = 'life';
     if (c.steps?.length) {
         const pr = counterStepProgress(c, todayCount);
         out.stepOrder = c.stepOrder === 'any' ? 'any' : 'in order';
@@ -75,7 +144,7 @@ function counterView(c: CounterItem, today: string) {
 export const counterTools = {
     read_counters: (s, _i, ctx) => {
         const today = dayOf(ctx);
-        const counters = s.counters.map((c) => counterView(rolloverCounterIfNeeded(c, today), today)); // display only; not written
+        const counters = s.counters.map((c) => counterView(rolloverScoped(c, today, s.routines), today, s.routines)); // display only; not written
         return { result: { totalCounters: counters.length, counters } };
     },
 
@@ -83,7 +152,7 @@ export const counterTools = {
         if (i.delta === undefined) throw new Error('delta is required.');
         const delta = Number(i.delta);
         if (!Number.isFinite(delta)) throw new Error('delta must be a number.');
-        const target = counterRef(s, i);
+        const target = counterRef(s, i, ctx);
         let itemIndex: number | undefined;
         if (i.item !== undefined && i.item !== '') {
             if (!target.steps?.length) throw new Error(`Counter '${target.name}' has no items.`);
@@ -99,7 +168,7 @@ export const counterTools = {
     },
 
     reset_counter: (s, i, ctx = {}) => {
-        const rolled = rolloverCounterIfNeeded(counterRef(s, i), dayOf(ctx));
+        const rolled = counterRef(s, i, ctx);
         if (i.clearBacklog) {
             const cleared = { ...rolled, backlog: 0 };
             return { state: replace(s, cleared), result: { success: true, counter: cleared, message: `Cleared the carried-over amount for counter '${rolled.name}'.` } };
@@ -114,7 +183,8 @@ export const counterTools = {
         const existing = findExisting(s.counters, i, (c) => normName(c.name), normName(name));
         if (existing) return { result: deduped('counter', existing.name, existing) };
         const steps = parseCounterSteps(i.steps);
-        const counter: CounterItem = {
+        const scope = scopeFields(s, i);
+        const counter: CounterItem = withScope({
             id: newCounterId(i, ctx),
             name,
             cadence: CADENCES.includes(i.cadence) ? i.cadence : 'daily',
@@ -131,14 +201,15 @@ export const counterTools = {
             lastActiveDate: dayOf(ctx),
             pastDaysCount: 0,
             pastTotalDid: 0,
-            todayEvents: []
-        };
+            todayEvents: [],
+            isPublic: startsPublic('counter', i.isPublic)
+        }, scope);
         return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' with target ${counter.targetCount}.` } };
     },
 
     edit_counter: (s, i, ctx = {}) => {
         const today = dayOf(ctx);
-        let c: CounterItem = { ...counterRef(s, i) };
+        let c: CounterItem = { ...counterRef(s, i, ctx) };
         const changed: string[] = [];
         const newName = typeof i.newName === 'string' ? i.newName.trim() : '';
         if (newName && newName !== c.name) { c.name = newName; changed.push('name'); }
@@ -147,9 +218,11 @@ export const counterTools = {
         if (typeof i.color === 'string' && i.color.trim()) { c.color = i.color.trim(); changed.push('color'); }
         if (typeof i.notes === 'string') { c.notes = i.notes.trim() || undefined; changed.push('notes'); }
         if (typeof i.isNegative === 'boolean') { c.isNegative = i.isNegative; changed.push('isNegative'); }
+        if (typeof i.isPublic === 'boolean' && i.isPublic !== !!c.isPublic) { c.isPublic = i.isPublic; changed.push('isPublic'); }
+        if (i.routines !== undefined || i.templates !== undefined) { c = withScope(c, scopeFields(s, i, c)); changed.push(i.routines !== undefined ? 'routines' : 'templates'); }
         const orderGiven = i.stepOrder !== undefined && i.stepOrder !== '';
         if (i.steps !== undefined || orderGiven) {
-            const rolled = rolloverCounterIfNeeded(c, today);
+            const rolled = c;
             const nextOrder = orderGiven ? (isAnyOrderInput(i.stepOrder) ? 'any' : undefined) : c.stepOrder;
             const rebased = rebaseSteps(rolled, i.steps !== undefined ? i.steps : rolled.steps, nextOrder);
             c = { ...rolled };
@@ -178,7 +251,7 @@ export const counterTools = {
         const sources = refs.map((r) => {
             const hit = all.find((c) => c.id === r) || all.find((c) => normName(c.name) === normName(r));
             if (!hit) throw new Error(`Counter '${r}' not found.`);
-            return rolloverCounterIfNeeded(hit, today);
+            return rolloverScoped(hit, today, s.routines);
         });
         if (new Set(sources.map((x) => x.id)).size !== sources.length) throw new Error('A counter is listed twice.');
         if (sources.some((x) => x.steps?.length)) throw new Error('Counters that already have items cannot be merged; edit them instead.');
@@ -225,8 +298,8 @@ export const counterTools = {
         return { state: withCounters(s, kept), result: { success: true, counter: umbrella, removed: sources.map((x) => x.name), message } };
     },
 
-    delete_counter: (s, i) => {
-        const target = counterRef(s, i);
+    delete_counter: (s, i, ctx = {}) => {
+        const target = counterRef(s, i, ctx);
         return { state: withCounters(s, s.counters.filter((c) => c.id !== target.id)), result: { success: true, counter: target, message: `Deleted counter '${target.name}'.` } };
     }
 } satisfies Record<string, SharedTool>;

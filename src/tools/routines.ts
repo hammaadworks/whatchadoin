@@ -100,6 +100,15 @@ export const routineTools = {
     delete_routine: (s, i) => {
         const r = routineRef(s, i);
         if (!r.archivedAt) throw new Error(`Routine '${r.name}' is active; archive it first, then delete it from Archived.`);
-        return { state: { ...s, routines: s.routines.filter((x) => x.id !== r.id) }, result: { success: true, message: `Deleted routine '${r.name}'.` } };
+        // D107: its counters lose this routine and its templates; one left with no routine becomes a life counter (kept, visible)
+        const gone = new Set((r.templates || []).map((t) => t.id));
+        const counters = s.counters.map((c) => {
+            if (!c.routineIds?.includes(r.id)) return c;
+            const { routineIds: _r, templateIds: _t, ...rest } = c;
+            const routineIds = c.routineIds.filter((id) => id !== r.id);
+            const templateIds = (c.templateIds || []).filter((id) => !gone.has(id));
+            return { ...rest, ...(routineIds.length ? { routineIds } : {}), ...(routineIds.length && templateIds.length ? { templateIds } : {}) };
+        });
+        return { state: { ...s, routines: s.routines.filter((x) => x.id !== r.id), counters }, result: { success: true, message: `Deleted routine '${r.name}'.` } };
     }
 } satisfies Record<string, SharedTool>;

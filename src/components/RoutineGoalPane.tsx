@@ -48,6 +48,7 @@ export default function RoutineGoalPane({
                                         }: RoutineGoalPaneProps) {
     // blocks follow their habit, which follows this goal's colour (utils/templateBlocks): saving copies nothing to them
     const routineGoalForm = useGoalPaneForm<RoutineGoal>({
+        isPublicView,
         category: 'routine',
         fabEvent: 'fab:add-routine-goal',
         findGoal: id => routineGoals.find(g => g.id === id),

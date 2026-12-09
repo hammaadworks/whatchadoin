@@ -1,5 +1,6 @@
 import {useCallback, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction} from 'react';
 import {EMPTY_MILESTONE, type MilestoneForm} from '../utils/milestoneHelpers';
+import {startsPublicIn} from '../utils/publicItems';
 import {confirmThen} from '../components/askConfirm';
 import {isMilestonePublic, setMilestonePublic, type PublicMilestones} from '../utils/publicItems';
 import {storageManager} from '../services/storageManager';
@@ -25,6 +26,8 @@ interface Options {
     updateActiveRoutine?: (updates: Partial<Routine>) => void;
     /** after a save: the dates it landed on, so the pane can show them */
     onSaved: (targetDates: string[], isRepeating: boolean, dateStr: string) => void;
+    /** Public Mode: a new milestone starts public so it stays in view (D108) */
+    isPublicView?: boolean;
 }
 
 const WITH_TAG = /^\*\*@([^*]+)\*\*\s*-\s*\*\*([^*]+)\*\*(?:\s*\n([\s\S]*))?$/;
@@ -58,7 +61,7 @@ const formatBlock = (tag: string, name: string, desc: string) =>
 const weekdayOf = (date: string) => (date ? new Date(date + 'T00:00:00').getDay() : 4);
 
 /** The milestone form: its state, the dates a repeat covers, and open / save / delete. */
-export function useMilestoneEditor({milestones, milestonesPublic, setMilestones, updateActiveRoutine, onSaved}: Options) {
+export function useMilestoneEditor({milestones, milestonesPublic, setMilestones, updateActiveRoutine, onSaved, isPublicView}: Options) {
     const [isOpen, setIsOpen] = useState(false);
     const [editing, setEditing] = useState<EditingMilestone | null>(null);
     const [form, setForm] = useState<MilestoneForm>({...EMPTY_MILESTONE});
@@ -77,9 +80,9 @@ export function useMilestoneEditor({milestones, milestonesPublic, setMilestones,
 
     const openNew = useCallback((date: string) => {
         setEditing(null);
-        setForm({...EMPTY_MILESTONE, date, repeatDay: weekdayOf(date)});
+        setForm({...EMPTY_MILESTONE, date, repeatDay: weekdayOf(date), isPublic: startsPublicIn('milestone', isPublicView)});
         setIsOpen(true);
-    }, []);
+    }, [isPublicView]);
 
     const openEdit = (dateStr: string, idx: number, block: string) => {
         const {tag, rawName, desc} = splitBlock(block);

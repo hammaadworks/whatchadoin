@@ -1,6 +1,6 @@
 import type {StoredHabit} from '../../utils/habitForm';
 import {StreakChip} from '../timelog/DayMinutes';
-import {Calendar, CalendarClock, Clock, Globe, Layers, Lock, Pencil, Repeat, Sparkles, Timer} from 'lucide-react';
+import {Calendar, CalendarClock, Clock, Globe, Hourglass, Inbox, Layers, Lock, Pencil, Sparkles, Timer} from 'lucide-react';
 import BaseModal from '../BaseModal';
 import HabitDesc from './HabitDesc';
 import LinkedMilestonesSection from './LinkedMilestonesSection';
@@ -8,6 +8,7 @@ import {getGoalColor} from '../../utils';
 import {parseTags} from '../../utils/habitTags';
 import {todayYmd} from '../../utils/localDate';
 import {carriesOver} from '../../utils/dailyGist';
+import {runTool} from '../../services/sharedTools';
 import type {Routine, RoutineGoal} from '../../types/routine';
 import type {LifeGoal, MoneyGoal} from '../../types/goals';
 
@@ -25,7 +26,6 @@ interface HabitInfoModalProps {
     count: number;
     milestones: Record<string, string>;
     activeRoutine?: Routine | null;
-    updateActiveRoutine?: (updates: Partial<Routine>) => void;
     onClose: () => void;
     onEdit: () => void;
     /** a tag chip: show all habits with that tag */
@@ -35,7 +35,7 @@ interface HabitInfoModalProps {
 /** A habit at a glance: templates, cadence, time, tags, notes (with today's checklist), schedule, linked goals and milestones. */
 export default function HabitInfoModal({
     habit, routineGoals, lifeGoals, moneyGoals, templates, currentTemplate, count, milestones,
-    activeRoutine, updateActiveRoutine, onClose, onEdit, onTagClick
+    activeRoutine, onClose, onEdit, onTagClick
 }: HabitInfoModalProps) {
     const hexes = getGoalColor(habit, routineGoals, lifeGoals, moneyGoals);
     const primaryColor = hexes[0] || habit.color || 'var(--accent)';
@@ -115,13 +115,13 @@ export default function HabitInfoModal({
                     <StreakChip habitId={habit.id}/>
                     {/* Always show each setting's state, so nothing needs Edit to check (his ask 2026-12-09). */}
                     {[
-                        habit.trackTime ? {Icon: Timer, label: 'Tracks time'} : {Icon: Timer, label: 'Not timed', off: true},
-                        carriesOver(habit) ? {Icon: Repeat, label: 'Carries over'} : {Icon: Repeat, label: 'No carry-over', off: true},
+                        habit.trackTime ? {Icon: Timer, label: habit.autoDone ? 'Timed · done at its length' : 'Timed · you tick it'} : {Icon: Timer, label: 'Not timed', off: true},
+                        carriesOver(habit) ? {Icon: Inbox, label: 'Carries over'} : {Icon: Hourglass, label: 'No carry-over', off: true},
                         ...(habit.startDate ? [{Icon: CalendarClock, label: `Starts ${new Date(`${habit.startDate}T00:00`).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`}] : []),
                         habit.isPublic ? {Icon: Globe, label: 'Public', color: 'var(--success)'} : {Icon: Lock, label: 'Private', off: true},
-                    ].map(({Icon, label, off, color}: {Icon: typeof Timer; label: string; off?: boolean; color?: string}) => (
+                    ].map(({Icon, label, off, color}: {Icon?: typeof Timer; label: string; off?: boolean; color?: string}) => (
                         <div key={label} style={{display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: color || (off ? 'var(--text-secondary)' : 'var(--text-primary)')}}>
-                            <Icon size={13} color={color || (off ? 'currentColor' : primaryColor)} aria-hidden="true"/>
+                            {Icon && <Icon size={13} color={color || (off ? 'currentColor' : primaryColor)} aria-hidden="true"/>}
                             <span>{label}</span>
                         </div>
                     ))}
@@ -147,13 +147,9 @@ export default function HabitInfoModal({
                         <div className="markdown-preview" style={{background: 'var(--surface-light)', padding: '12px', borderRadius: '8px', fontSize: '14px', lineHeight: 1.5}}>
                             <HabitDesc text={String(habit.desc || habit.notes)}
                                        checked={activeRoutine?.descChecks?.[todayYmd()]?.[habit.id] || []}
-                                       onToggle={(label, i) => {
-                                           const day = todayYmd();
-                                           const all = activeRoutine?.descChecks || {};
-                                           const cur: Array<string | number> = all[day]?.[habit.id] || [];
-                                           const on = cur.includes(label) || cur.includes(i);
-                                           const next = on ? cur.filter(x => x !== label && x !== i) : [...cur, label];
-                                           updateActiveRoutine?.({descChecks: {...all, [day]: {...(all[day] || {}), [habit.id]: next}}});
+                                       onToggle={(label) => {
+                                           // one shared rule (tools/habits toggle_habit_step): counter links move, all steps done ticks the habit
+                                           runTool('toggle_habit_step', {habitId: habit.id, date: todayYmd(), step: label});
                                        }}/>
                         </div>
                     </div>

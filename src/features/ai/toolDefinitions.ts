@@ -134,7 +134,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
                     templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     name: { type: "string", description: "The name of the habit" },
-                    desc: { type: "string", description: "Optional description of the habit" },
+                    desc: { type: "string", description: "Optional description of the habit. Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). Add counter links only when the user asks." },
                     area: AREA_PARAM,
                     color: { type: "string", description: "Optional hex color code (e.g. #3498db). If omitted and linked to a goal, inherits goal color." },
                     duration: { type: "string", description: "Duration of the habit (e.g. '15 min', '30m', or minutes)" },
@@ -143,8 +143,9 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     linkedRoutineGoalId: { type: "string", description: "Optional ID of a Routine Goal to link to" },
                     linkedLifeGoalId: { type: "string", description: "Optional ID of a Life Goal to link to" },
                     linkedMoneyGoalId: { type: "string", description: "Optional ID of a Money Goal to link to" },
-                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default true: new habits start public)" },
-                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up and the habit ticks itself at its planned length. Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
+                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default false: new habits start private, D108)" },
+                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up (planned vs actual). Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
+                    autoDone: { type: "boolean", description: "Done when time is reached (only with trackTime): the habit ticks itself once the day's minutes reach its planned length. Off (default) = minutes are logged and only a tick marks it done (e.g. 100 push-ups)." },
                     tags: { type: "array", items: { type: "string" }, description: "Optional lowercase tags for search, e.g. [\"asr\"] (the salah slot it sits in)." }
                 },
                 required: ["name"]
@@ -264,7 +265,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                 type: "object",
                 properties: {
                     name: { type: "string", description: "The name of the task" },
-                    isPublic: { type: "boolean", description: "Whether this task is visible in Public Mode (default true: new tasks start public)" }
+                    isPublic: { type: "boolean", description: "Whether this task is visible in Public Mode (default false: new tasks start private, D108)" }
                 },
                 required: ["name"]
             }
@@ -508,12 +509,13 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     newName: { type: "string", description: "New name for the habit" },
                     duration: { type: "string", description: "New duration (e.g. '30m', '1h', 45)" },
                     time: { type: "string", description: "New time display string" },
-                    desc: { type: "string", description: "New description" },
+                    desc: { type: "string", description: "New description (replaces it). Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). Add counter links only when the user asks." },
                     area: AREA_PARAM,
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
                     carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
-                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up and the habit ticks itself at its planned length. Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
+                    trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up (planned vs actual). Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
+                    autoDone: { type: "boolean", description: "Done when time is reached (only with trackTime): the habit ticks itself once the day's minutes reach its planned length. Off (default) = minutes are logged and only a tick marks it done (e.g. 100 push-ups)." },
                     tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." }
                 }
             }
@@ -523,15 +525,35 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "toggle_habit_log",
-            description: "Checks or unchecks a habit for a given date in the daily log (defaults to today).",
+            description: "Checks or unchecks a habit for a given date in the daily log (defaults to today). A habit with description steps ticks or unticks all its steps too, and their counter links (+34 @Counter/Item) add or take back their amounts.",
             parameters: {
                 type: "object",
                 properties: {
                     habitId: { type: "string", description: "ID of the habit" },
                     name: { type: "string", description: "Name of the habit" },
                     date: { type: "string", description: "Date string in YYYY-MM-DD format (defaults to today)" },
-                    completed: { type: "boolean", description: "Explicit completion status (true/false). Inverts current state if omitted." }
+                    completed: { type: "boolean", description: "Explicit completion status (true/false). Inverts current state if omitted." },
+                    late: { type: "boolean", description: "Marks a missed past day done late (the Daily Gist's carried-over days)." },
+                    instances: { type: "object", description: "App use: a habit planned in several blocks, block key -> done (the habit is ticked only when its done state changes)." }
                 }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "toggle_habit_step",
+            description: "Ticks or unticks one step of a habit's description (a '1. [ ]' line) for a date (defaults to today). The step's counter links add or take back their amounts; when every step is ticked the habit is done, and unticking a step unticks the habit.",
+            parameters: {
+                type: "object",
+                properties: {
+                    habitId: { type: "string", description: "ID of the habit" },
+                    name: { type: "string", description: "Name of the habit" },
+                    step: { type: "string", description: "The step's text, or its number as a string (\"1\" = first step)" },
+                    date: { type: "string", description: "YYYY-MM-DD (defaults to today)" },
+                    completed: { type: "boolean", description: "true = tick, false = untick; flips when omitted" }
+                },
+                required: ["step"]
             }
         }
     },
@@ -722,7 +744,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_counter",
-            description: "Creates a new counter (daily, weekly, or total) with target and step.",
+            description: "Creates a new counter (daily, weekly, or total) with target and step. A life counter by default; give routines (and templates) for a routine counter, e.g. Surah al-Kahf on the Jumuah template. Private unless isPublic.",
             parameters: {
                 type: "object",
                 properties: {
@@ -734,7 +756,10 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     color: { type: "string", description: "Optional hex color code" },
                     notes: { type: "string", description: "Optional notes" },
                     steps: { type: "array", items: { type: "string" }, description: "Optional named steps done in order, each with its own count, written 'Name x100' (no count = 1). Taps fill the current step, then the next (e.g. 100 SubhanAllah, then 100 Alhamdulillah). The target becomes the sum of the step counts. Add '+N' for an item's tap size (e.g. 'Pushups x52 +4')." },
-                    stepOrder: { type: "string", enum: ["in order", "any"], description: "With steps: 'in order' (default; finish one item, then the next, e.g. dhikr) or 'any' (each item counted on its own, e.g. a workout)." }
+                    stepOrder: { type: "string", enum: ["in order", "any"], description: "With steps: 'in order' (default; finish one item, then the next, e.g. dhikr) or 'any' (each item counted on its own, e.g. a workout)." },
+                    routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
+                    templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
+                    isPublic: { type: "boolean", description: "Shown in Public Mode (default false: private, like every item)" }
                 },
                 required: ["name"]
             }
@@ -744,7 +769,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_counter",
-            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, or named steps. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
+            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, named steps, routines/templates (life vs routine counter) or Public. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
             parameters: {
                 type: "object",
                 properties: {
@@ -759,7 +784,10 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     notes: { type: "string", description: "New notes; empty string clears them" },
                     isNegative: { type: "boolean", description: "true = a limit to stay under (vice), false = a target to reach" },
                     steps: { type: "array", items: { type: "string" }, description: "Named steps done in order, 'Name x100' each (no count = 1); the target becomes their sum. Empty array removes them" },
-                    stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." }
+                    stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." },
+                    routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
+                    templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
+                    isPublic: { type: "boolean", description: "Shown in Public Mode (default false: private, like every item)" }
                 }
             }
         }

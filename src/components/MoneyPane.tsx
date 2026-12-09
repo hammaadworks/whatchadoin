@@ -60,6 +60,7 @@ export default function MoneyPane({
                                   }: MoneyPaneProps) {
     const [isWalletView, setIsWalletView] = useState(false);
     const moneyGoalForm = useGoalPaneForm<MoneyGoal>({
+        isPublicView,
         category: 'money',
         fabEvent: 'fab:add-money',
         // the wallet view lists goals of every category

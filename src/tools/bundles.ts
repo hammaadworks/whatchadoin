@@ -1,8 +1,8 @@
 /** Habit bundle tools, written once (Phase 4). App shape: bundle.items[].habitId (an old habitIds[] is read too). */
-import { setHabitsDone } from '../utils/dailyGist.ts';
 import { todayYmd } from '../utils/localDate.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
-import { activeRoutine, withActiveRoutine, type SharedTool } from './common.ts';
+import { activeRoutine, type SharedTool } from './common.ts';
+import { tickHabits } from './habits.ts';
 
 export const bundleTools = {
     read_habit_bundles: (s) => {
@@ -21,7 +21,7 @@ export const bundleTools = {
         if (!ids.length) throw new Error(`Habit bundle '${bundle.name}' has no habits.`);
         const done = ids.every((id) => Boolean((active.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[date]?.[id]));
         const completed = i.completed !== undefined ? Boolean(i.completed) : !done;
-        const state = withActiveRoutine(s, (r) => setHabitsDone(r, date, ids, completed));
+        const state = tickHabits(s, date, ids, completed, {}, ctx);
         return { state, result: { success: true, bundleName: bundle.name, habitsUpdated: ids.length, completed, date, message: `Habit bundle '${bundle.name}' marked ${completed ? 'completed' : 'incomplete'} for ${date} (${ids.length} habits).` } };
     }
 } satisfies Record<string, SharedTool>;

@@ -5,9 +5,15 @@
  */
 import type { Habit, QuickTask, Routine } from '../types/routine';
 import type { NoteItem } from '../types/schema';
-import { getEffectiveHabitBlocks } from '../utils.ts';
+import { getBundleVisibility, getEffectiveHabitBlocks } from '../utils.ts';
 import { appendEntry, JOURNAL_INTRO, journalMemoId, journalTitle } from './journal.ts';
-import { addDays, sundayOf, weekdayOf, ymdLocal } from './localDate.ts';
+import { addDays, sundayOf, todayYmd, weekdayOf, ymdLocal } from './localDate.ts';
+import { counterMetOn } from './counterModel.ts';
+import { isMilestonePublic, isPublicItem, type PublicMilestones } from './publicItems.ts';
+import { templateFor, templateForDay } from './templateDay.ts';
+import { counterActiveDays, counterPeriodActive, counterShowsOn } from './counterScope.ts';
+import { stepLabels, stepsDone, withStepsDone } from './habitSteps.ts';
+import type { CounterItem } from '../types/counter';
 
 export interface GistHabit {
     id: string;
@@ -31,6 +37,8 @@ export interface GistCarry {
     dates: string[];
     /** Past dates marked done late on the gist's date (kept visible so a wrong tap can be undone). */
     lateToday: string[];
+    /** A habit with steps: per missed date, the steps still open (only when some were done that day). */
+    stepsLeft?: Record<string, string[]>;
 }
 
 export interface GistMilestone {
@@ -45,7 +53,9 @@ export interface DailyGist {
     date: string;
     routineId: string;
     routineName: string;
+    /** Habits plus the Gist's counters (today only), his ask 2026-12-09: one complete score. */
     score: { done: number; total: number };
+    habitScore: { done: number; total: number };
     habits: GistHabit[];
     carriedOver: GistCarry[];
     tasks: Array<{ id: string; name: string }>;
@@ -63,13 +73,17 @@ export interface GistSource {
     tasks?: QuickTask[];
     milestones?: Record<string, string>;
     milestonesDone?: Record<string, string>;
-    coins?: { entries?: Array<{ year?: number; month?: number; amount?: unknown }>; targets?: Record<string, number> };
-    counters?: Array<{ id: string; cadence?: string }>;
+    coins?: { entries?: Array<{ year?: number; month?: number; amount?: unknown; isPublic?: boolean }>; targets?: Record<string, number> };
+    counters?: CounterItem[];
+    /** every routine, for a routine counter's active days (D107); absent = just `routine` */
+    routines?: Routine[];
+    /** Public Mode: only public items (habits, tasks, milestones, coins, counters, schedule), his one rule (D108) */
+    publicOnly?: boolean;
+    milestonesPublic?: PublicMilestones;
 }
 
 type DayLogs = Record<string, Record<string, boolean>>;
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_WORD = /\b(sun|mon|tue|wed|thu|fri|sat)(?:days?|nesdays?|urdays?|rsdays?|sdays?)?\b/gi;
 
 // ---------- habits ----------
@@ -86,16 +100,7 @@ export const isWeeklyHabit = (h: Habit) => h.type === 'weekly' || h.cadence === 
 export const carriesOver = (h: Habit) => h.carryOver !== false && !isWeeklyHabit(h);
 
 
-/** The template planned for a weekday (0 = Sunday); the mapping may use day names, short or lowercase names, or 0-6 keys. */
-function templateForDay(routine: Routine, dow: number) {
-    const templates = routine.templates || [];
-    const day = DAY_NAMES[dow]!;
-    const m = (routine.dayMapping || {}) as Record<string, string>;
-    const id = m[day] || m[day.toLowerCase()] || m[day.slice(0, 3)] || m[day.slice(0, 3).toLowerCase()] || m[String(dow)] || routine.activeTemplateId;
-    return templates.find(t => t.id === id) || templates[0] || null;
-}
-
-export const templateFor = (routine: Routine, date: string) => templateForDay(routine, weekdayOf(date));
+export { templateFor };
 
 /** A template block stands for the habit it is linked to (utils/templateBlocks). */
 const blockIsHabit = (b: { habitId?: string }, h: Habit) => b.habitId === h.id;
@@ -205,7 +210,13 @@ function carriedOver(routine: Routine, habits: Habit[], date: string): GistCarry
             if (at && ymdLocal(new Date(at)) === date) lateToday.push(d);
             else if (!isDone(logs, d, h.id)) dates.push(d);
         }
-        if (dates.length || lateToday.length) out.push({ habitId: h.id, name: h.name, dates, lateToday });
+        const labels = stepLabels(h);
+        const stepsLeft: Record<string, string[]> = {};
+        if (labels.length) for (const d of dates) {
+            const done = stepsDone(routine, d, h);
+            if (done.length) stepsLeft[d] = labels.filter(l => !done.includes(l));
+        }
+        if (dates.length || lateToday.length) out.push({ habitId: h.id, name: h.name, dates, lateToday, ...(Object.keys(stepsLeft).length ? { stepsLeft } : {}) });
     }
     return out;
 }
@@ -245,6 +256,7 @@ function milestonesFor(src: GistSource, date: string) {
         if (d > horizon) continue;
         for (const block of String(src.milestones![d] || '').split('\n\n')) {
             if (!block.trim()) continue;
+            if (src.publicOnly && !isMilestonePublic(src.milestonesPublic, d, block.trim())) continue;
             const { done, ...m } = parseBlock(d, block.trim());
             if (d <= date) {
                 if (!done && !doneMap[m.key]) due.push(m);
@@ -258,14 +270,21 @@ function milestonesFor(src: GistSource, date: string) {
 
 // ---------- the gist ----------
 
-export function gistCounterIds(routine: Routine, counters: GistSource['counters'] = []): string[] {
-    const pinned = Array.isArray(routine.gistCounterIds) ? routine.gistCounterIds.filter(id => counters.some(c => c.id === id)) : [];
-    return pinned.length ? pinned : counters.filter(c => c.cadence === 'daily').map(c => c.id);
+/**
+ * The Gist's counters: the routine's pinned ones, else its daily ones; only those that show and carry a target on
+ * `date` (D107: another routine's counter is hidden; one on another template sits in the Counters pane's fold; one
+ * outside its routine's dates has no target), so the Gist, its score and the island agree with the Counters pane.
+ */
+export function gistCounterIds(routine: Routine, counters: GistSource['counters'] = [], date?: string): string[] {
+    const shown = date ? counters.filter(c => counterShowsOn(c, routine, date) && counterPeriodActive(c, [routine], date)) : counters;
+    const pins = Array.isArray(routine.gistCounterIds) ? routine.gistCounterIds.filter(id => counters.some(c => c.id === id)) : [];
+    return pins.length ? pins.filter(id => shown.some(c => c.id === id)) : shown.filter(c => c.cadence === 'daily').map(c => c.id);
 }
 
 export function buildDailyGist(src: GistSource, date: string): DailyGist {
     const routine = src.routine;
-    const all = habitsOf(routine);
+    const shows = (item: { isPublic?: unknown }) => !src.publicOnly || isPublicItem(item);
+    const all = habitsOf(routine).filter(shows);
     const logs = routine.dailyLogs;
     const week = weekDates(date);
 
@@ -286,7 +305,10 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         .map(({ h }) => h);
 
     const tomorrow = addDays(date, 1);
-    const tBlocks = getEffectiveHabitBlocks(templateFor(routine, tomorrow)?.blocks || []).sort((a, b) => a.startTime - b.startTime);
+    const blockShows = (b: { habitId?: string; isBundle?: boolean; bundleId?: string }) => !src.publicOnly || (b.isBundle
+        ? !getBundleVisibility((routine.habitBundles || []).find(x => x.id === b.bundleId) as never, habitsOf(routine)).allPrivate
+        : all.some(h => blockIsHabit(b, h)));
+    const tBlocks = getEffectiveHabitBlocks(templateFor(routine, tomorrow)?.blocks || []).filter(blockShows).sort((a, b) => a.startTime - b.startTime);
     const special = all.filter(h => {
         const days = habitDays(h, routine);
         return days.length > 0 && days.includes(weekdayOf(tomorrow));
@@ -294,8 +316,14 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
 
     const [y, m] = date.split('-').map(Number);
     const monthEarned = (src.coins?.entries || [])
-        .filter(e => e.year === y && e.month === m)
+        .filter(e => e.year === y && e.month === m && shows(e))
         .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+    // A counter keeps only its current period, so it scores today's Gist and no other day's.
+    // pins are read from every counter, then private ones drop out (a private pin never brings back the daily ones)
+    const counterIds = gistCounterIds(routine, src.counters, date).filter(id => shows((src.counters || []).find(c => c.id === id)!));
+    const scoredCounters = date === todayYmd() ? (src.counters || []).filter(c => counterIds.includes(c.id)) : [];
+    const countersMet = scoredCounters.filter(c => counterMetOn(c, date, counterActiveDays(c, src.routines || [routine]))).length;
 
     const journalHabitId = typeof routine.journalHabitId === 'string' && all.some(h => h.id === routine.journalHabitId) ? routine.journalHabitId : null;
 
@@ -303,13 +331,14 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         date,
         routineId: routine.id,
         routineName: routine.name,
-        score: { done: habits.filter(h => h.done).length, total: habits.length },
+        score: { done: habits.filter(h => h.done).length + countersMet, total: habits.length + scoredCounters.length },
+        habitScore: { done: habits.filter(h => h.done).length, total: habits.length },
         habits,
         carriedOver: carriedOver(routine, all, date),
-        tasks: (src.tasks || []).filter(t => !t.completed).map(t => ({ id: t.id, name: String(t.name ?? (t as { text?: string }).text ?? '') })),
+        tasks: (src.tasks || []).filter(t => !t.completed && shows(t)).map(t => ({ id: t.id, name: String(t.name ?? (t as { text?: string }).text ?? '') })),
         milestones: milestonesFor(src, date),
-        money: { monthEarned, monthTarget: Number(src.coins?.targets?.[String(y)] || 0) },
-        counterIds: gistCounterIds(routine, src.counters),
+        money: { monthEarned, monthTarget: src.publicOnly ? 0 : Number(src.coins?.targets?.[String(y)] || 0) },
+        counterIds,
         journalNote: journalTitle(date),
         journalHabitId,
         tomorrow: { date: tomorrow, firstBlock: tBlocks[0] ? { name: tBlocks[0].name, startTime: tBlocks[0].startTime } : null, special }
@@ -334,8 +363,10 @@ export function dropDayKey<T>(map: Record<string, Record<string, T>> | undefined
 /**
  * THE tick rule (every screen, the in-app assistant and the MCP use it, so no copy goes stale):
  * dailyLogs[date][id] = done; a late tick stamps lateDone, an untick clears it and resets that day's step progress.
+ * A habit with description steps ticks or unticks all of them too (the steps decide, 2026-12-09); `keepSteps`
+ * is for the step tool itself, which already set them.
  */
-export function setHabitsDone(routine: Routine, date: string, habitIds: string[], done: boolean, opts: { late?: boolean; at?: string } = {}): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress'> {
+export function setHabitsDone(routine: Routine, date: string, habitIds: string[], done: boolean, opts: { late?: boolean; at?: string; keepSteps?: boolean } = {}): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'> {
     const logs = { ...((routine.dailyLogs || {}) as DayLogs) };
     logs[date] = { ...(logs[date] || {}) };
     let late = { ...(routine.lateDone || {}) };
@@ -346,14 +377,20 @@ export function setHabitsDone(routine: Routine, date: string, habitIds: string[]
         else late = dropDayKey(late, date, id);
         if (!done) progress = dropDayKey(progress, date, id);
     }
-    return { dailyLogs: logs, lateDone: late, habitProgress: progress };
+    let checks = routine.descChecks;
+    if (!opts.keepSteps) for (const id of habitIds) {
+        const h = habitsOf(routine).find(x => x.id === id);
+        const labels = h ? stepLabels(h) : [];
+        if (labels.length) checks = withStepsDone({ descChecks: checks }, date, id, done ? labels : []);
+    }
+    return { dailyLogs: logs, lateDone: late, habitProgress: progress, ...(checks !== routine.descChecks ? { descChecks: checks } : {}) };
 }
 
-export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string } = {}) =>
+export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string; keepSteps?: boolean } = {}) =>
     setHabitsDone(routine, date, [habitId], done, opts);
 
 /** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears the day it was done this week. */
-export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress'> {
+export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'> {
     return habit.done ? setHabitDone(routine, habit.doneOn || date, habit.id, false) : setHabitDone(routine, date, habit.id, true);
 }
 

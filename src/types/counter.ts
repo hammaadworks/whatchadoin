@@ -35,6 +35,9 @@ export interface CounterItem {
     stepOrder?: 'any';        // 'any' = each item counted on its own (Workout); absent = done in order, taps fill one item then the next (Face Zikr)
     isNegative?: boolean;     // true if tracking a vice/distraction
     startDate?: string;       // YYYY-MM-DD tracking start date
+    isPublic?: boolean;       // shows in Public Mode (private by default, like every item)
+    routineIds?: string[];    // routine counter: shows and adds its target only in these routines; absent/empty = life counter
+    templateIds?: string[];   // routine counter limited to these templates (of its routines); absent = every day of the routine
     createdAt: number;
 
     // Lightweight cumulative tracking (no unbounded daily logs needed)

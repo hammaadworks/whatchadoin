@@ -1,6 +1,6 @@
 import {parseDuration} from '../utils';
 import {parseTags} from './habitTags';
-import {STARTS_PUBLIC} from './publicItems';
+import {startsPublicIn} from './publicItems';
 import {todayYmd} from './localDate';
 import type {Habit} from '../types/routine';
 
@@ -18,6 +18,7 @@ export interface HabitForm {
     isPublic?: boolean;
     carryOver?: boolean;
     trackTime?: boolean;
+    autoDone?: boolean;
     /** YYYY-MM-DD; '' = from the routine's start */
     startDate?: string;
     /** comma separated in the form; stored as string[] */
@@ -27,10 +28,10 @@ export interface HabitForm {
 }
 
 
-/** A blank habit on the given template ('all' = every template). */
-export const newHabitForm = (templateId: string): HabitForm => ({
+/** A blank habit on the given template ('all' = every template); public only when made in Public Mode (D108). */
+export const newHabitForm = (templateId: string, publicView?: boolean): HabitForm => ({
     name: '',
-    isPublic: STARTS_PUBLIC.habit,
+    isPublic: startsPublicIn('habit', publicView),
     desc: '',
     timeValue: '1:15',
     routineGoalIds: [],
@@ -69,6 +70,7 @@ export function habitToForm(goal: StoredHabit): HabitForm {
         isPublic: !!goal.isPublic,
         carryOver: goal.carryOver !== false,
         trackTime: goal.trackTime === true,
+        autoDone: goal.autoDone === true,
         startDate: typeof goal.startDate === 'string' ? goal.startDate : '',
         tags: parseTags(goal.tags).join(', '),
         templateId: tIds.includes('all') ? 'all' : (tIds[0] || 'all'),
@@ -96,6 +98,7 @@ export function habitFromForm(form: HabitForm) {
         // Daily Gist carry-over: default (true) is stored as absent
         carryOver: form.carryOver === false ? false : undefined,
         trackTime: form.trackTime ? true : undefined,
+        autoDone: form.trackTime && form.autoDone ? true : undefined,
         // D74: first day it counts; empty = from the routine's start
         startDate: /^\d{4}-\d{2}-\d{2}$/.test(form.startDate || '') ? form.startDate : undefined,
         tags: parseTags(form.tags).length ? parseTags(form.tags) : undefined,

@@ -2,12 +2,14 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ChevronDown, ExternalLink, Minus} from 'lucide-react';
 import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
-import {getTargetForDate, loadCounters, recordCounterDelta} from '../utils/counterStore';
+import {counterMetOn, currentCounters, getTargetForDate, recordCounterDelta} from '../utils/counterStore';
+import {counterInRoutine} from '../utils/counterScope';
 import {todayYmd} from '../utils/localDate';
 import {toggleSlotCompletion} from '../utils/dispatchStore';
 import {dispatchDataOf, getResolvedPlatformSlots} from '../utils/dispatchModel';
 import {useAppState} from '../hooks/useAppState';
-import {buildDailyGist, clock, habitsOf, setHabitDone, tickJournalHabit, toggleGistHabit, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
+import {buildDailyGist, clock, habitsOf, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
+import {runTool} from '../services/sharedTools';
 import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
 import type {MissedNote} from '../utils/journal';
 import {getVaultMemos} from '../services/vaultMemos';
@@ -27,6 +29,8 @@ interface DailyGistProps {
     onClose: () => void;
     /** Web app: the journal is a life memo, so its link opens the Memo tab. */
     onOpenMemos: () => void;
+    /** Public Mode: only public items; the private journal, dispatch and the counter chooser are hidden (D108) */
+    isPublicView?: boolean;
 }
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -80,14 +84,14 @@ function Fold({id, title, meta, open, children}: { id: string; title: React.Reac
 }
 
 /** D48: one screen for the end of the day. Every tick writes the same data the other panes use. */
-export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos}: DailyGistProps) {
+export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos, isPublicView}: DailyGistProps) {
     const today = todayYmd();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
     // follow the store: the assistant, the MCP (file) and the other panes all change counters and dispatch
     const storedCounters = useAppState(st => st.counters);
     const storedDispatch = useAppState(st => st.contentDispatch);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadCounters reads the store; storedCounters says when it changed
-    const counters = useMemo<CounterItem[]>(() => loadCounters(), [storedCounters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- currentCounters reads the store; storedCounters says when it changed
+    const counters = useMemo<CounterItem[]>(() => currentCounters(), [storedCounters]);
     const dispatch = useMemo(() => dispatchDataOf(storedDispatch), [storedDispatch]);
     const [choosingCounters, setChoosingCounters] = useState(false);
     const [openCarry, setOpenCarry] = useState<Record<string, boolean>>({});
@@ -104,8 +108,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         milestones: state.milestones,
         milestonesDone: state.milestonesDone,
         coins: state.coins,
-        counters
-    }, today), [routine, state, counters, today]);
+        counters,
+        routines: state.routines,
+        publicOnly: !!isPublicView,
+        milestonesPublic: state.milestonesPublic
+    }, today), [routine, state, counters, today, isPublicView]);
 
     // Journal (section 38): one box; each save appends an entry to this month's note. Add as often as you like.
     const vault = getVaultMemos();
@@ -160,15 +167,16 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
     const pct = gist.score.total ? Math.round((gist.score.done / gist.score.total) * 100) : 0;
     const milestonesDue = allMilestones ? gist.milestones.due : gist.milestones.due.slice(-MILESTONE_LIMIT);
 
+    // one shared tick rule (tools/habits): steps and their counter links follow the habit
     const tickHabit = (h: GistHabit) => {
-        updateRoutineWith(r => toggleGistHabit(r, today, h));
-        const day = h.doneOn || today;
+        const date = h.done ? (h.doneOn || today) : today; // a weekly habit unticks the day it was done
+        runTool('toggle_habit_log', {habitId: h.id, date, completed: !h.done});
         announceTick({habitId: h.id, name: h.name, date: today, done: !h.done,
-            undo: () => updateRoutineWith(r => setHabitDone(r, h.done ? day : today, h.id, h.done))});
+            undo: () => runTool('toggle_habit_log', {habitId: h.id, date, completed: h.done})});
     };
     const tickLate = (habitId: string, name: string, date: string, done: boolean) => {
-        updateRoutineWith(r => setHabitDone(r, date, habitId, done, {late: true}));
-        announceTick({name, date, done, undo: () => updateRoutineWith(r => setHabitDone(r, date, habitId, !done, {late: true}))});
+        runTool('toggle_habit_log', {habitId, date, completed: done, late: true});
+        announceTick({name, date, done, undo: () => runTool('toggle_habit_log', {habitId, date, completed: !done, late: true})});
     };
     const addToCounter = (id: string, delta: number) => { recordCounterDelta(counters, id, delta); }; // saves; the screen follows the store
     const togglePin = (id: string) => {
@@ -184,7 +192,8 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         setSaving(true);
         try {
             await addJournalEntry(routine, today, text);
-            updateRoutineWith(r => tickJournalHabit(r, today));
+            // the one tick rule (steps and their counter links follow); a habit already done stays as it is
+            if (gist.journalHabitId) runTool('toggle_habit_log', {habitId: gist.journalHabitId, date: today, completed: true});
             setEntry('');
             const now = new Date();
             setJournalStatus({ok: true, text: `Added at ${clock(now.getHours() * 60 + now.getMinutes())}`});
@@ -207,13 +216,13 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
             <div className="gist">
                 <div className="gist-score" aria-live="polite">
                     <span className="gist-date">{dayLabel(today, {weekday: 'long', day: 'numeric', month: 'long'})} · {gist.routineName}</span>
-                    <span className="gist-score-line"><strong>{gist.score.done} / {gist.score.total}</strong> habits</span>
-                    <span className="gist-bar" role="progressbar" aria-label="Habits done today" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                    <span className="gist-score-line"><strong>{gist.score.done} / {gist.score.total}</strong> done</span>
+                    <span className="gist-bar" role="progressbar" aria-label="Habits and counters done today" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                         <span style={{width: `${pct}%`}}/>
                     </span>
                 </div>
 
-                <Fold id="gist-habits" title="Today's habits" meta={`${gist.score.done} / ${gist.score.total}`} open>
+                <Fold id="gist-habits" title="Habits" meta={`${gist.habitScore.done} / ${gist.habitScore.total}`} open>
                     {gist.habits.length === 0 && <p className="gist-empty">No habits planned for today.</p>}
                     {HABIT_GROUPS.map(group => {
                         const list = gist.habits.filter(h => group.has(h.startTime));
@@ -246,18 +255,20 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                     })}
                 </Fold>
 
-                {(gistCounters.length > 0 || counters.length > 0) && (
+                {(gistCounters.length > 0 || (!isPublicView && counters.length > 0)) && (
                     <Fold id="gist-counters" title="Counters" meta={gistCounters.length}>
+                        {!isPublicView && (
                         <div className="gist-section-head gist-fold-actions">
                             <button type="button" className="gist-link" aria-expanded={choosingCounters} onClick={() => setChoosingCounters(o => !o)}>
                                 {choosingCounters ? 'Done' : 'Choose counters'}
                             </button>
                         </div>
-                        {choosingCounters && (
+                        )}
+                        {choosingCounters && !isPublicView && (
                             <div className="gist-chooser">
                                 <p className="gist-hint">{pinned.size ? 'Shown in the gist:' : 'None chosen, so the daily counters are shown. Tick the ones you want here.'}</p>
                                 <ul className="gist-chooser-list">
-                                    {counters.map(c => (
+                                    {counters.filter(c => counterInRoutine(c, routine.id)).map(c => (
                                         <li key={c.id}>
                                             <label className="gist-check">
                                                 <input type="checkbox" className="checkbox-square" checked={pinned.has(c.id)} onChange={() => togglePin(c.id)}/>
@@ -273,7 +284,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 const target = getTargetForDate(c, today);
                                 const step = c.step || c.quickSteps?.[0] || 1;
                                 return (
-                                    <li key={c.id} className={`gist-row gist-counter ${(c.todayCount || 0) >= target && target > 0 ? 'is-done' : ''}`}>
+                                    <li key={c.id} className={`gist-row gist-counter ${counterMetOn(c, today) ? 'is-done' : ''}`}>
                                         <div className="gist-counter-text">
                                             <span className="gist-name">{c.name}</span>
                                             <span className="gist-meta">
@@ -340,7 +351,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                     </Fold>
                 )}
 
-                {slots.length > 0 && (
+                {slots.length > 0 && !isPublicView && (
                     <Fold id="gist-dispatch" title="Content dispatch" meta={`${slots.filter(x => x.completed).length} / ${slots.length}`}>
                         <ul className="gist-list">
                             {slots.map(s => (
@@ -374,12 +385,18 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                                     {chipLabel(d, today)} <span className="gist-chip-note">done late</span>
                                                 </button>
                                             ))}
-                                            {shown.map(d => (
-                                                <button key={d} type="button" className="gist-chip" aria-pressed="false"
-                                                        onClick={() => tickLate(c.habitId, c.name, d, true)} aria-label={`Mark ${c.name} done late for ${dayLabel(d)}`}>
-                                                    {chipLabel(d, today)}
-                                                </button>
-                                            ))}
+                                            {shown.map(d => {
+                                                // a habit with steps: only the steps still open that day carry over
+                                                const left = c.stepsLeft?.[d];
+                                                return (
+                                                    <button key={d} type="button" className="gist-chip" aria-pressed="false"
+                                                            onClick={() => tickLate(c.habitId, c.name, d, true)}
+                                                            title={left ? `Still open: ${left.join(' · ')}. Tap to mark them done late.` : undefined}
+                                                            aria-label={`Mark ${c.name} done late for ${dayLabel(d)}${left ? `, ${left.length} ${left.length === 1 ? 'step' : 'steps'} left` : ''}`}>
+                                                        {chipLabel(d, today)}{left && <span className="gist-chip-note">{left.length} left</span>}
+                                                    </button>
+                                                );
+                                            })}
                                             {c.dates.length > CHIP_LIMIT && (
                                                 <button type="button" className="gist-link" onClick={() => setOpenCarry(o => ({...o, [c.habitId]: !open}))}>
                                                     {open ? 'Show fewer' : `+${c.dates.length - CHIP_LIMIT} more`}
@@ -398,7 +415,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                     </Fold>
                 )}
 
-                <Fold id="gist-journal" title="Journal" open>
+                {!isPublicView && <Fold id="gist-journal" title="Journal" open>
                     <div className="gist-section-head gist-fold-actions">
                         {(vault ? notePath : true) ? (
                             <button type="button" className="gist-link gist-journal-open" onClick={openJournal}
@@ -473,7 +490,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                             </button>
                         </div>
                     </div>
-                </Fold>
+                </Fold>}
 
                 <Fold id="gist-tomorrow" title={`Tomorrow · ${dayLabel(gist.tomorrow.date, {weekday: 'long'})}`}>
                     <ul className="gist-list">

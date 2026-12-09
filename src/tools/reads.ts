@@ -3,7 +3,8 @@ import type { Habit, TemplateBlock } from '../types/routine.ts';
 import type { WhatchadoinState } from '../types/schema.ts';
 import { parseDuration } from '../utils.ts';
 import { dueOn, habitsOf } from '../utils/dailyGist.ts';
-import { getTargetForDate, rolloverCounterIfNeeded } from '../utils/counterModel.ts';
+import { getTargetForDate } from '../utils/counterModel.ts';
+import { counterInRoutine, counterPeriodActive, rolloverScoped } from '../utils/counterScope.ts';
 import { todayYmd } from '../utils/localDate.ts';
 import { DAYS_OF_WEEK, formatMinutesToTime, normalizeDayMapping, normalizeDayName, parseTimeStringToMinutes } from '../utils/time.ts';
 import { activeRoutine, type SharedTool } from './common.ts';
@@ -85,9 +86,10 @@ export const readTools = {
         const completed = due.filter((h) => logs[h.id] === true).map((h) => h.name);
         const pending = due.filter((h) => logs[h.id] !== true).map((h) => ({ name: h.name, remainingMinutes: Math.max(0, habitMinutes(h) - (progress[h.id]?.current || 0)) }));
         const tasks = s.tasks.quick.filter((t) => !t.completed).map((t) => t.name);
-        const counters = s.counters.map((c0) => {
-            const c = rolloverCounterIfNeeded(c0, today);
-            const target = getTargetForDate(c, today);
+        // D107: the active routine's counters (life + its own); a routine counter off its days has no target today
+        const counters = s.counters.filter((c0) => counterInRoutine(c0, active.id)).map((c0) => {
+            const c = rolloverScoped(c0, today, s.routines);
+            const target = counterPeriodActive(c, s.routines, today) ? getTargetForDate(c, today) : 0;
             return { name: c.name, todayCount: c.todayCount || 0, targetCount: target, met: (c.todayCount || 0) >= target };
         });
         // the same quote all day (picked by the date), so a briefing read twice does not change

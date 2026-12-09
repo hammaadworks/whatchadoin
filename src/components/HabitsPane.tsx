@@ -158,6 +158,7 @@ export default function HabitsPane({
         milestonesPublic,
         setMilestones,
         updateActiveRoutine,
+        isPublicView,
         onSaved: (targetDates, isRepeating, dateStr) => {
             // Auto-switch to "All" view if repeating or if any milestone is outside the active routine range
             if (isRepeating) {
@@ -215,9 +216,9 @@ export default function HabitsPane({
 
     const openAddHabit = useCallback(() => {
         setEditingHabitId(null);
-        setHabitForm(newHabitForm(currentTemplateId || activeTemplateId || (templates && templates[0]?.id) || 'all'));
+        setHabitForm(newHabitForm(currentTemplateId || activeTemplateId || (templates && templates[0]?.id) || 'all', isPublicView));
         setShowHabitModal(true);
-    }, [currentTemplateId, activeTemplateId, templates]);
+    }, [currentTemplateId, activeTemplateId, templates, isPublicView]);
 
     useEffect(() => {
         const handleFab = () => {
@@ -898,7 +899,6 @@ export default function HabitsPane({
                 count={goalCounts[infoHabit.id] || 0}
                 milestones={currentMilestones}
                 activeRoutine={activeRoutine}
-                updateActiveRoutine={updateActiveRoutine}
                 onClose={() => setInfoHabitId(null)}
                 onEdit={() => {
                     setInfoHabitId(null);

@@ -14,7 +14,7 @@ const run = (name: string, s: any, i: any = {}) => (sharedTools as any)[name](s,
     let s: any = createDefaultState();
     let out = run('add_quick_task', s, { name: '  Buy dates ' });
     s = out.state;
-    assert.deepEqual(s.tasks.quick[0], { id: 'id1', name: 'Buy dates', completed: false, isPublic: true, createdAt: '2026-12-07T10:00:00.000Z' }, 'newest first, trimmed, starts public');
+    assert.deepEqual(s.tasks.quick[0], { id: 'id1', name: 'Buy dates', completed: false, isPublic: false, createdAt: '2026-12-07T10:00:00.000Z' }, 'newest first, trimmed, starts private (D108)');
     out = run('add_quick_task', s, { text: 'buy  DATES' });
     assert.equal(out.result.deduped, true, 'same open task twice is one task (normalized name)');
     assert.equal(out.state, undefined, 'a dedupe writes nothing');
@@ -162,7 +162,7 @@ ok('goals: add (3 lists, dedupe, note link, colour), toggle, edit, delete by typ
     let out = run('add_habit', s, { name: 'Boxing', time: '1:15', days: ['mon'], linkedRoutineGoalId: 'g1', tags: 'Asr, fitness' });
     s = out.state;
     const h = s.routines[0].habits[0];
-    assert.deepEqual([h.duration, h.time, h.templateIds, h.routineGoalId, h.color, h.isPublic, h.startDate, h.tags], [75, '75m', ['tw'], 'g1', undefined, true, '2026-12-07', ['asr', 'fitness']]);
+    assert.deepEqual([h.duration, h.time, h.templateIds, h.routineGoalId, h.color, h.isPublic, h.startDate, h.tags], [75, '75m', ['tw'], 'g1', undefined, false, '2026-12-07', ['asr', 'fitness']]);
     assert.equal(run('add_habit', s, { name: 'boxing' }).result.deduped, true);
     assert.throws(() => run('add_habit', s, { name: 'X', days: ['tue'] }), /Tuesday has no template/);
     s = run('edit_habit', s, { name: 'Boxing', newName: 'Sparring', carryOver: false, startDate: '', tags: '' }).state;
@@ -298,5 +298,110 @@ ok('engine: lagging (due days, carry-over), partial progress (+counter), auto-fi
     assert.deepEqual([sum.habits.completedCount, sum.quote], [1, '"Keep going" - Anonymous']);
 }
 ok('journal: add (appends + ticks the journal habit), read, gist shows today; daily summary');
+
+// ---------- D107: life and routine counters ----------
+{
+    const { rolloverScoped, counterActiveOn, counterPeriodActive, counterShowsOn } = await import('../src/utils/counterScope.ts');
+    const { gistCounterIds } = await import('../src/utils/dailyGist.ts');
+    let s: any = createDefaultState();
+    const r = s.routines[0];
+    Object.assign(r, { id: 'trains', name: 'Trains', start: '2026-12-01', end: '2026-12-31',
+        templates: [{ id: 'tSun', name: 'Sunday', blocks: [] }, { id: 'tFri', name: 'Jumuah', blocks: [] }],
+        dayMapping: { Sunday: 'tSun', Monday: 'tSun', Tuesday: 'tSun', Wednesday: 'tSun', Thursday: 'tSun', Friday: 'tFri', Saturday: 'tSun' } });
+    s.routines.push({ id: 'other', name: 'Other', templates: [{ id: 'tO', name: 'O', blocks: [] }], habits: [] });
+
+    // the MCP: scope by names; unknown names refused; a life counter cannot take templates
+    s = run('add_counter', s, { name: 'Kahf', targetCount: 1, routines: ['Trains'], templates: ['Jumuah'] }).state;
+    const kahf = s.counters.find((c: any) => c.name === 'Kahf');
+    assert.deepEqual([kahf.routineIds, kahf.templateIds, kahf.isPublic], [['trains'], ['tFri'], false]);
+    assert.throws(() => run('add_counter', s, { name: 'X', routines: ['Nope'] }), /Routine 'Nope' not found/);
+    assert.throws(() => run('add_counter', s, { name: 'Y', routines: ['Trains'], templates: ['Nope'] }), /Template 'Nope' not found/);
+    assert.throws(() => run('add_counter', s, { name: 'Z', templates: ['Jumuah'] }), /life counter/);
+    s = run('add_counter', s, { name: 'Walk', targetCount: 10 }).state;
+    assert.equal(s.counters.find((c: any) => c.name === 'Walk').routineIds, undefined, 'a life counter by default');
+
+    // active days: inside the routine's dates, on its chosen templates
+    assert.equal(counterActiveOn(kahf, s.routines, '2026-12-11'), true, 'a Friday in Trains');
+    assert.equal(counterActiveOn(kahf, s.routines, '2026-12-10'), false, 'a Thursday');
+    assert.equal(counterActiveOn(kahf, s.routines, '2027-01-01'), false, 'a Friday after Trains ends');
+
+    // rollover adds the target only on active days (Thu 10 -> Sun 13: only Fri 11 counts); a life counter every day
+    const at = (c: any) => ({ ...c, lastActiveDate: '2026-12-10', todayCount: 0, backlog: 0 });
+    assert.deepEqual([rolloverScoped(at(kahf), '2026-12-13', s.routines).backlog, rolloverScoped(at(kahf), '2026-12-13', s.routines).pastDaysCount], [1, 1]);
+    assert.equal(rolloverScoped(at(s.counters.find((c: any) => c.name === 'Walk')), '2026-12-13', s.routines).backlog, 30);
+    // a count on an off day is an extra: it lowers what is owed, adds no target
+    assert.equal(rolloverScoped({ ...at(kahf), todayCount: 1 }, '2026-12-11', s.routines).backlog, -1);
+    // weekly: a week counts when any of its days is active; weeks outside the routine add nothing
+    const weekly = { ...kahf, cadence: 'weekly', templateIds: undefined, targetCount: 50, lastActiveDate: '2026-11-22', backlog: 0, todayCount: 0 };
+    assert.equal(rolloverScoped(weekly, '2026-12-06', s.routines).backlog, 50, 'week of Nov 29 (holds Dec 1) counts, Nov 22 does not');
+    assert.equal(counterPeriodActive(weekly, s.routines, '2027-01-08'), false);
+
+    // shows: only in its routine, on its templates (else the Other templates fold); the Gist follows
+    assert.equal(counterShowsOn(kahf, r, '2026-12-11'), true);
+    assert.equal(counterShowsOn(kahf, r, '2026-12-10'), false, 'Thursday: in the fold');
+    assert.equal(counterShowsOn(kahf, s.routines[1], '2026-12-11'), false, 'another routine: hidden');
+    const daily = s.counters.filter((c: any) => c.cadence === 'daily');
+    assert.deepEqual(gistCounterIds(r, daily, '2026-12-10'), [s.counters.find((c: any) => c.name === 'Walk').id], 'Thursday Gist: Walk only');
+    assert.deepEqual(gistCounterIds({ ...r, gistCounterIds: [kahf.id] }, daily, '2026-12-10'), [], 'a pinned counter off its day hides; no fallback to the daily ones');
+
+    // edit: to life clears templates; read_counters shows the scope
+    s = run('edit_counter', s, { name: 'Kahf', isPublic: true, routines: ['life'] }).state;
+    const k2 = s.counters.find((c: any) => c.name === 'Kahf');
+    assert.deepEqual([k2.routineIds, k2.templateIds, k2.isPublic], [undefined, undefined, true]);
+    s = run('edit_counter', s, { name: 'Kahf', routines: ['Trains'], templates: ['Jumuah'] }).state;
+    const view = run('read_counters', s).result.counters.find((c: any) => c.name === 'Kahf');
+    assert.deepEqual([view.routines, view.templates, view.isPublic], [['Trains'], ['Jumuah'], true]);
+}
+ok('D107 life + routine counters: scope by name, active days, rollover, weekly, fold, Gist, edit, read');
+{
+    // review fixes 2026-12-09: Gist skips a routine counter outside its routine's dates; deleting a routine keeps its counters
+    const { gistCounterIds } = await import('../src/utils/dailyGist.ts');
+    let s: any = createDefaultState();
+    Object.assign(s.routines[0], { id: 'r1', name: 'Old', start: '2026-12-01', end: '2026-12-05', templates: [{ id: 't1', name: 'T', blocks: [] }] });
+    s.routines.push({ id: 'r2', name: 'New', templates: [], habits: [] });
+    s = run('add_counter', s, { name: 'Daily', routines: ['Old'], templates: ['T'] }).state;
+    assert.deepEqual(gistCounterIds(s.routines[0], s.counters, '2026-12-07'), [], 'past the routine end: no target, not in the Gist');
+    assert.equal(gistCounterIds(s.routines[0], s.counters, '2026-12-03').length, 1);
+    s = run('archive_routine', s, { routineId: 'r1' }).state;
+    s = run('delete_routine', s, { routineId: 'r1' }).state;
+    const c = s.counters.find((x: any) => x.name === 'Daily');
+    assert.deepEqual([c.routineIds, c.templateIds], [undefined, undefined], 'a counter left with no routine becomes a life counter');
+
+    // a habit planned in several blocks: ticking blocks one by one never clears the day's steps; the last one ticks the habit
+    s = createDefaultState();
+    s.routines[0].habits = [{ id: 'h', name: 'Isha', desc: '1. [ ] Fard\n2. [ ] Durood' }];
+    s = run('toggle_habit_step', s, { habitId: 'h', date: '2026-12-07', step: 1 }).state;
+    s = run('toggle_habit_log', s, { habitId: 'h', date: '2026-12-07', completed: false, instances: { a: true, b: false } }).state;
+    assert.deepEqual(s.routines[0].descChecks['2026-12-07'].h, ['Fard'], 'one block ticked: the step stays');
+    s = run('toggle_habit_log', s, { habitId: 'h', date: '2026-12-07', completed: true, instances: { a: true, b: true } }).state;
+    assert.deepEqual([s.routines[0].dailyLogs['2026-12-07'].h, s.routines[0].dailyLogs['2026-12-07'].b, s.routines[0].descChecks['2026-12-07'].h.length], [true, true, 2]);
+}
+ok('review fixes: Gist respects routine dates, delete_routine keeps counters, multi-block ticks keep steps');
+{
+    // second review 2026-12-09
+    const { counterActiveOn } = await import('../src/utils/counterScope.ts');
+    const { buildDailyGist } = await import('../src/utils/dailyGist.ts');
+    let s: any = createDefaultState();
+    Object.assign(s.routines[0], { id: 'r1', name: 'R', start: '2026-12-01', archivedAt: '2026-12-05', habits: [
+        { id: 'h', name: 'Walk', desc: '1. [ ] 3\n2. [ ] +100 @Walk', isPublic: true }, { id: 'p', name: 'Secret' }] });
+    assert.equal(counterActiveOn({ routineIds: ['r1'] }, s.routines, '2026-12-04'), true);
+    assert.equal(counterActiveOn({ routineIds: ['r1'] }, s.routines, '2026-12-06'), false, 'archived: no more targets');
+    s = run('add_counter', s, { name: 'Walk', targetCount: 1000, isPublic: true }).state;
+    // a step whose text is a number matches by text first
+    s = run('toggle_habit_step', s, { habitId: 'h', step: '3' }).state;
+    assert.deepEqual(s.routines[0].descChecks['2026-12-07'].h, ['3']);
+    // a repeated tick never adds twice
+    s = run('toggle_habit_log', s, { habitId: 'h', completed: true }).state;
+    s = run('toggle_habit_log', s, { habitId: 'h', completed: true }).state;
+    assert.equal(s.counters[0].todayCount, 100, 'added once');
+    // a future day moves what is owed, so its later untick lands in the same place
+    s = run('toggle_habit_log', s, { habitId: 'h', date: '2026-12-09', completed: true }).state;
+    assert.deepEqual([s.counters[0].todayCount, s.counters[0].backlog], [100, -100]);
+    // Public Mode: the Gist (and so the island) holds only public items
+    s.tasks.quick = [{ id: 't1', name: 'pub', completed: false, isPublic: true }, { id: 't2', name: 'priv', completed: false }];
+    const g = buildDailyGist({ routine: s.routines[0], tasks: s.tasks.quick, counters: [...s.counters, { ...s.counters[0], id: 'x', isPublic: false }], publicOnly: true }, '2026-12-07');
+    assert.deepEqual([g.habits.map((h: any) => h.id), g.tasks.map((t: any) => t.id)], [['h'], ['t1']]);
+}
+ok('second review: archived routines stop targets, step text before number, no double tick, future days owed, Public Gist');
 
 console.log(`\nverify-tools: ${passedCount()} checks passed`);

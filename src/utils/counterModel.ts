@@ -36,12 +36,17 @@ export function getTargetForDate(counter: CounterItem, dateStr: string): number 
  * this rolls over elapsed days/weeks into `backlog` without saving unbounded daily logs!
  * Backlog(Day N) = Backlog(Day N - 1) + Target(Day N) - Did(Day N).
  */
-export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string): CounterItem {
+export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string, isActive?: (date: string) => boolean): CounterItem {
     // Any-order umbrella items (e.g. Workout) start each new period at 0 along with the total.
-    return clearStepsIfReset(rolloverCounterBase(counter, todayStr));
+    return clearStepsIfReset(rolloverCounterBase(counter, todayStr, isActive ?? (() => true)));
 }
 
-function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterItem {
+/**
+ * `isActive`: does this day add a target? (D107: a routine counter only on its routine's days and templates; see
+ * utils/counterScope). An inactive day adds no target and is not counted as a past day; a count made on it still counts.
+ * A weekly period is active when any of its days is.
+ */
+function rolloverCounterBase(counter: CounterItem, todayStr: string, isActive: (date: string) => boolean): CounterItem {
     if (counter.cadence === 'total') {
         return {
             ...counter,
@@ -76,11 +81,11 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
         let pastDaysCount = counter.pastDaysCount || 0;
         let pastTotalDid = counter.pastTotalDid || 0;
 
-        // 1. Commit the active day that just closed (lastActiveDate)
-        const dayTarget = getTargetForDate(counter, cur);
+        // 1. Commit the day that just closed (lastActiveDate)
+        const dayTarget = isActive(cur) ? getTargetForDate(counter, cur) : 0;
         const dayDid = counter.todayCount || 0;
         runningBacklog += (dayTarget - dayDid);
-        pastDaysCount += 1;
+        if (isActive(cur)) pastDaysCount += 1;
         pastTotalDid += dayDid;
 
         // 2. Advance to the next day
@@ -88,9 +93,10 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
 
         // 3. For any intermediate missed days where user did 0:
         while (cur < todayStr) {
-            const skippedTarget = getTargetForDate(counter, cur);
-            runningBacklog += skippedTarget;
-            pastDaysCount += 1;
+            if (isActive(cur)) {
+                runningBacklog += getTargetForDate(counter, cur);
+                pastDaysCount += 1;
+            }
             cur = addDays(cur, 1);
         }
 
@@ -120,11 +126,13 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
         let pastWeeksCount = counter.pastDaysCount || 0;
         let pastTotalDid = counter.pastTotalDid || 0;
 
+        const weekActive = (sun: string) => [0, 1, 2, 3, 4, 5, 6].some(i => isActive(addDays(sun, i)));
+
         // Commit previous week
-        const weekTarget = getTargetForDate(counter, curSun);
+        const weekTarget = weekActive(curSun) ? getTargetForDate(counter, curSun) : 0;
         const weekDid = counter.todayCount || 0;
         runningBacklog += (weekTarget - weekDid);
-        pastWeeksCount += 1;
+        if (weekActive(curSun)) pastWeeksCount += 1;
         pastTotalDid += weekDid;
 
         // Advance 7 days
@@ -132,9 +140,10 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
 
         // Advance any intermediate skipped weeks
         while (curSun < todaySun) {
-            const skippedTarget = getTargetForDate(counter, curSun);
-            runningBacklog += skippedTarget;
-            pastWeeksCount += 1;
+            if (weekActive(curSun)) {
+                runningBacklog += getTargetForDate(counter, curSun);
+                pastWeeksCount += 1;
+            }
             curSun = addDays(curSun, 7);
         }
 
@@ -148,4 +157,12 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string): CounterIte
             todayEvents: []
         };
     }
+}
+
+/** Did the counter reach its goal in the period holding `dateStr`? A limit (isNegative) is met while at or under it. */
+export function counterMetOn(counter: CounterItem, dateStr: string, isActive?: (date: string) => boolean): boolean {
+    const c = rolloverCounterIfNeeded(counter, dateStr, isActive);
+    const target = c.cadence === 'total' ? Number(c.targetCount) || 0 : getTargetForDate(c, dateStr);
+    const count = c.todayCount || 0;
+    return c.isNegative ? count <= target : target > 0 && count >= target;
 }

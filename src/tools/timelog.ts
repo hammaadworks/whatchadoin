@@ -5,7 +5,8 @@
 import type { RunningTimer, WhatchadoinState } from '../types/schema.ts';
 import type { ToolCtx, ToolOut } from './common.ts';
 export type { ToolCtx, ToolOut, ToolResult } from './common.ts';
-import { dueOn, habitsOf, setHabitDone, templateFor } from '../utils/dailyGist.ts';
+import { dueOn, habitsOf, templateFor } from '../utils/dailyGist.ts';
+import { tickHabits } from './habits.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { addDays, todayYmd } from '../utils/localDate.ts';
 import { getEffectiveHabitBlocks, parseDuration } from '../utils.ts';
@@ -79,6 +80,8 @@ const habitOf = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habi
 
 /** D96: only habits with "Track time" on ask for minutes; every other tick is just a tick. */
 export const isTracked = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habitId: string) => habitOf(s, habitId)?.trackTime === true;
+/** D106: minutes finish it only when he said so ("Done when time is reached"). */
+export const isAutoDone = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habitId: string) => isTracked(s, habitId) && habitOf(s, habitId)?.autoDone === true;
 
 /**
  * D97, the one bank: a habit's minutes on a day = its time entries (timer, How long, ✎, Log time) + step progress
@@ -94,9 +97,9 @@ export function minutesOn(s: Pick<WhatchadoinState, 'routines' | 'activeRoutineI
 export function tickIfComplete(s: WhatchadoinState, habitId: string, date: string): WhatchadoinState {
     const r = activeOf(s);
     const planned = plannedMinutes(s, habitId);
-    if (!r || !isTracked(s, habitId) || planned <= 0 || minutesOn(s, habitId, date) < planned) return s;
+    if (!r || !isAutoDone(s, habitId) || planned <= 0 || minutesOn(s, habitId, date) < planned) return s;
     if ((r.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[date]?.[habitId] === true) return s;
-    return { ...s, routines: s.routines.map((x) => (x.id === r.id ? { ...x, ...setHabitDone(x, date, habitId, true) } : x)) };
+    return tickHabits(s, date, [habitId], true, { routineId: r.id });
 }
 
 /**
@@ -210,11 +213,12 @@ export const timelogTools: Record<TimeToolName, (s: WhatchadoinState, inputs: Re
         const r = addTimeEntry(s.timeLogs, routine ? { ...range, habitId: timer.habitId } : { ...range, note: 'Timer (habit removed)' }, { newId: ctx.newId });
         if (r.error) throw new Error(r.error);
         const logged = { ...rest, timeLogs: r.list! };
-        // a tracked habit with a plan ticks only when the day's minutes reach it (D97); any other habit ticks on ■ as before
-        const tracked = !!routine && isTracked(logged, timer.habitId) && plannedMinutes(logged, timer.habitId) > 0;
+        // a tracked habit with a plan ticks only when the day's minutes reach it (D97), and only if "Done when time is
+        // reached" is on (D106); tracked without it = minutes only, he ticks it; an untracked habit ticks on ■ as before
+        const tracked = !!routine && isTracked(logged, timer.habitId) && (plannedMinutes(logged, timer.habitId) > 0 || !isAutoDone(logged, timer.habitId));
         const wasDone = (routine?.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[range.date]?.[timer.habitId] === true;
         const state = !routine ? logged : tracked ? tickIfComplete(logged, timer.habitId, range.date)
-            : { ...logged, routines: s.routines.map((x) => (x.id === routine.id ? { ...x, ...setHabitDone(x, range.date, timer.habitId, true) } : x)) };
+            : tickHabits(logged, range.date, [timer.habitId], true, { routineId: routine.id }, ctx);
         // true only when ■ changed the tick, so its Undo never unticks a habit that was already done
         const ticked = !!routine && !wasDone && (!tracked || state !== logged);
         const total = tracked ? minutesOn(state, timer.habitId, range.date) : 0;

@@ -1259,6 +1259,7 @@ export default function CoinsPane({
                     entries={coinsEntries}
                     cells={monthCells}
                     recentSources={recentSources}
+                    isPublicView={isPublicView}
                     fmt={formatCurrency}
                     onClose={() => setSheetKey(null)}
                     onNavigate={c => setSheetKey(c.key)}

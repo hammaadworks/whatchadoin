@@ -1,14 +1,16 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Check, ListChecks, Square} from 'lucide-react';
 import {useAppState} from '../hooks/useAppState';
+import {storageManager} from '../services/storageManager';
 import {useTimer} from '../hooks/useTimeLogs';
 import {runTool} from '../services/sharedTools';
 import {announceTick} from '../services/habitTick';
 import {runningTimer} from '../tools/timelog';
-import {buildDailyGist, habitsOf} from '../utils/dailyGist';
+import {buildDailyGist} from '../utils/dailyGist';
+import {currentCounters} from '../utils/counterStore';
 import {ymdLocal} from '../utils/localDate';
 import {countdown, PICK_LABEL as LABEL, pickIslandItem} from '../utils/nowIsland';
-import {isPublicItem, visibleIn} from '../utils/publicItems';
+import {isPublicItem} from '../utils/publicItems';
 import type {Routine} from '../types/schema';
 import {clock, stopTimer, TimerButton} from './timelog/HabitTimer';
 import {DayMinutes} from './timelog/DayMinutes';
@@ -34,19 +36,22 @@ export default function NowIsland({routine, isPublicView, onOpenGist}: NowIsland
 
     const minute = Math.floor(now / 60000);
     const today = ymdLocal(new Date(minute * 60000));
+    const storedCounters = useAppState(s => s.counters);
     const {pick, done, total} = useMemo(() => {
         if (!routine) return {pick: null, done: 0, total: 0};
-        const visible = new Set(habitsOf(routine).filter(visibleIn(isPublicView)).map(h => h.id));
-        const habits = buildDailyGist({routine}, today).habits.filter(h => visible.has(h.id));
+        // the very Daily Gist (one filter for Public Mode), so the island's score always equals the Gist's
+        const gist = buildDailyGist({routine, counters: currentCounters(), routines: storageManager.getRoutines(), publicOnly: isPublicView,
+            milestonesPublic: storageManager.getState().milestonesPublic}, today);
         const d = new Date(minute * 60000);
-        return {pick: pickIslandItem(habits, d.getHours() * 60 + d.getMinutes()), done: habits.filter(h => h.done).length, total: habits.length};
-    }, [routine, isPublicView, today, minute]);
+        return {pick: pickIslandItem(gist.habits, d.getHours() * 60 + d.getMinutes()), done: gist.score.done, total: gist.score.total};
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- currentCounters reads the store; storedCounters says when it changed
+    }, [routine, isPublicView, today, minute, storedCounters]);
 
     // At rest (nothing due, the day is over, or a private timer in Public Mode) the island is the way into the Gist (his ask, 2026-12-08).
     const rest = (
         <div className="now-island-slot">
             <div className="now-island is-rest">
-                <button type="button" className="now-island-main" onClick={onOpenGist} title="Daily Gist: tick everything for today" aria-label={`Daily Gist, ${done} of ${total} habits done today`}>
+                <button type="button" className="now-island-main" onClick={onOpenGist} title="Daily Gist: tick everything for today" aria-label={`Daily Gist, ${done} of ${total} done today`}>
                     <ListChecks size={15} className="now-island-icon" aria-hidden="true"/>
                     <span className="now-island-name">Today</span>
                     {total > 0 && <span className="now-island-meta">{done} / {total}</span>}

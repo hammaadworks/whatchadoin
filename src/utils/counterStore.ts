@@ -6,13 +6,15 @@ import { storageManager } from '../services/storageManager';
 import { recordCounterDelta as recordDelta, resetCounter, withTargetFromToday } from '../tools/counters';
 
 export * from './counterModel';
-import { getTargetForDate, rolloverCounterIfNeeded } from './counterModel';
+import { getTargetForDate } from './counterModel';
+import { rolloverScoped } from './counterScope';
 import { todayYmd } from './localDate';
 
 export function loadCounters(): CounterItem[] {
     const todayStr = todayYmd();
     try {
         const counters = storageManager.getCounters();
+        const routines = storageManager.getRoutines();
         if (Array.isArray(counters) && counters.length > 0) {
             let changed = false;
             const updated = counters.map((item: CounterItem) => {
@@ -26,7 +28,7 @@ export function loadCounters(): CounterItem[] {
                     pastTotalDid: item.pastTotalDid || 0,
                     todayEvents: item.todayEvents || []
                 };
-                const rolled = rolloverCounterIfNeeded(normalized, todayStr);
+                const rolled = rolloverScoped(normalized, todayStr, routines);
                 if (rolled.lastActiveDate !== item.lastActiveDate || rolled.backlog !== item.backlog || rolled.todayCount !== item.todayCount) {
                     changed = true;
                 }
@@ -43,6 +45,12 @@ export function loadCounters(): CounterItem[] {
 
     return [];
 }
+
+/** The counter rolled over to today with its active days (D107); the one rollover every app write starts from. */
+export const rolledNow = (c: CounterItem): CounterItem => rolloverScoped(c, todayYmd(), storageManager.getRoutines());
+
+/** Today's counters for reading during render: rolled over in memory, never saved (a save while rendering re-renders others). */
+export const currentCounters = (): CounterItem[] => storageManager.getCounters().map(rolledNow);
 
 export function saveCounters(counters: CounterItem[]): void {
     try {
@@ -89,21 +97,22 @@ export function recordCounterDelta(
     why?: string,
     itemIndex?: number
 ): CounterItem[] {
-    const updated = counters.map(item => (item.id === counterId ? recordDelta(item, delta, why, itemIndex) : item));
+    // roll over with the counter's active days first (D107): a counter loaded yesterday must not gain a stray target
+    const updated = counters.map(item => (item.id === counterId ? recordDelta(rolledNow(item), delta, why, itemIndex) : item));
     saveCounters(updated);
     return updated;
 }
 
 /** Clears only the carried-over amount from past periods; today's count is kept. */
 export function clearCounterBacklog(counter: CounterItem, todayStr: string): CounterItem {
-    return { ...rolloverCounterIfNeeded(counter, todayStr), backlog: 0 };
+    return { ...rolloverScoped(counter, todayStr, storageManager.getRoutines()), backlog: 0 };
 }
 
 export function resetCounterDay(
     counters: CounterItem[],
     counterId: string
 ): CounterItem[] {
-    const updated = counters.map(item => (item.id === counterId ? resetCounter(item) : item));
+    const updated = counters.map(item => (item.id === counterId ? resetCounter(rolledNow(item)) : item));
     saveCounters(updated);
     return updated;
 }
@@ -143,7 +152,9 @@ export interface CounterStats {
  */
 export function calculateCounterStats(
     counter: CounterItem,
-    dateStr: string
+    dateStr: string,
+    /** false: the period adds no target (D107, a routine counter off its days); counts made are extras */
+    periodActive = true
 ): CounterStats {
     if (counter.cadence === 'total') {
         const target = counter.targetCount;
@@ -177,7 +188,7 @@ export function calculateCounterStats(
         };
     }
 
-    const effectiveTarget = getTargetForDate(counter, dateStr);
+    const effectiveTarget = periodActive ? getTargetForDate(counter, dateStr) : 0;
     const todayCount = counter.todayCount || 0;
 
     let targetToday = effectiveTarget;

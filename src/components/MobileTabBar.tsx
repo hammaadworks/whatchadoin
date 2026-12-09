@@ -103,7 +103,7 @@ export default function MobileTabBar({
     return (<>
         {showFab && activeTab !== 'calendar' && activeTab !== 'tasks' && (
             <button
-                className="tab-btn-fab"
+                className={`tab-btn-fab${isRoutineDrawerOpen ? ' is-over-drawer' : ''}`}
                 aria-label={isRoutineDrawerOpen ? 'Add habit' : FAB_LABELS[activeTab] || 'Add'}
                 onClick={handleFabClick}
             >

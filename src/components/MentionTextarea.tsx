@@ -3,7 +3,8 @@ import {mentionTag} from '../utils/lookup';
 import getCaretCoordinates from 'textarea-caret';
 
 /** One thing you can @-tag: a goal or habit (inserted as @Name-With-Hyphens, like milestones) or a habit tag (inserted as #tag). */
-export interface MentionOption { id: string; name: string; type: string }
+/** `text` = what to insert when it differs from @Name (a counter link: @Face-Zikr/SubhanAllah). */
+export interface MentionOption { id: string; name: string; type: string; text?: string }
 
 interface Props extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> {
     value: string;
@@ -12,7 +13,7 @@ interface Props extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 
 }
 
 const MAX_SHOWN = 8;
-export const mentionText = (o: MentionOption) => (o.type === 'Tag' ? `#${o.name}` : mentionTag(o.name));
+export const mentionText = (o: MentionOption) => o.text ?? (o.type === 'Tag' ? `#${o.name}` : mentionTag(o.name));
 
 /** A textarea where typing @ lists goals, habits and tags to tag; arrows + Enter/Tab pick, Escape closes. */
 export default function MentionTextarea({value, onChange, options, onKeyDown, ...rest}: Props) {

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import {startsPublicIn} from '../utils/publicItems';
 import type * as React from 'react';
 import {randomPresetColor} from '../utils/colors';
 import {type GoalCategory, moveOrSaveGoal, type TransferGoalParams} from '../utils/goalTransfer';
@@ -32,6 +33,8 @@ export interface GoalPaneFormOptions<G extends PaneGoal> {
     keepZeroCost?: boolean;
     /** Turns what GoalForm sends into the stored form (Routine keeps cost a string). Default: stored as sent. */
     mapFormData?: (data: GoalFormState) => GoalFormState;
+    /** Public Mode: a new goal starts public so it stays in view (D108); otherwise private. */
+    isPublicView?: boolean;
 }
 
 /** Add/edit/duplicate form state shared by the Life, Routine and Money goal panes. */
@@ -42,7 +45,8 @@ export function useGoalPaneForm<G extends PaneGoal>({
                                                         transfer,
                                                         categoryOf,
                                                         keepZeroCost,
-                                                        mapFormData
+                                                        mapFormData,
+                                                        isPublicView
                                                     }: GoalPaneFormOptions<G>) {
     const [showModal, setShowModal] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -56,9 +60,9 @@ export function useGoalPaneForm<G extends PaneGoal>({
         setEditingId(null);
         setEditingCategory(category);
         const randomColor = randomPresetColor();
-        setForm({name: '', isPublic: true, color: randomColor, areaId: '', desc: '', cost: '', category, noteLink: ''});
+        setForm({name: '', isPublic: startsPublicIn('goal', isPublicView), color: randomColor, areaId: '', desc: '', cost: '', category, noteLink: ''});
         setShowModal(true);
-    }, [category]);
+    }, [category, isPublicView]);
 
     useEffect(() => {
         const handleFab = () => openAdd();

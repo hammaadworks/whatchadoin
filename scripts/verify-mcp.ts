@@ -490,14 +490,18 @@ ok('9 no stale overwrite: older-mtime files reload; a changed file refuses the s
 }
 ok('11 timelog tools: shared list on disk, habit by name, guards, billing totals, no auto entries');
 
-// Defaults when the caller does not choose (Hammaad's decision 5): tasks + habits public; milestones, coins, time private.
+// Defaults when the caller does not choose (his rule 2026-12-09, D108): every item starts private.
 {
     await call('add_quick_task', { name: 'Default vis task' });
-    assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Default vis task').isPublic, true);
+    assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Default vis task').isPublic, false, 'task private');
     await call('add_quick_task', { name: 'Private task', isPublic: false });
     assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Private task').isPublic, false, 'an explicit choice wins');
     await call('add_habit', { name: 'Default vis habit', time: '10m' });
-    assert.equal(disk().routines[0].habits.find((h: any) => h.name === 'Default vis habit').isPublic, true);
+    assert.equal(disk().routines[0].habits.find((h: any) => h.name === 'Default vis habit').isPublic, false, 'habit private');
+    await call('add_quick_task', { name: 'Public task', isPublic: true });
+    assert.equal(disk().tasks.quick.find((t: any) => t.name === 'Public task').isPublic, true, 'an explicit Public choice wins');
+    await call('add_counter', { name: 'Default vis counter' });
+    assert.equal(disk().counters.find((c: any) => c.name === 'Default vis counter').isPublic, false, 'counter private');
     await call('set_milestone', { date: '2026-12-25', name: 'Default vis ms' });
     assert.deepEqual(disk().milestonesPublic['2026-12-25'] ?? [], [], 'milestone private');
     await call('add_coins_entry', { year: 2026, month: 10, amount: 7, source: 'Default vis' });
@@ -505,7 +509,7 @@ ok('11 timelog tools: shared list on disk, habit by name, guards, billing totals
     await call('add_timelog', { start: '06:00', end: '06:10' });
     assert.ok(!disk().timeLogs.find((e: any) => e.start === '06:00').isPublic, 'time private');
 }
-ok('12 new-item defaults: tasks + habits public, milestones + coins + time private, explicit choice wins');
+ok('12 new-item defaults: every item private (D108), explicit choice wins');
 
 // Life Areas round trip (Phase 3b): stored as areaId only, shown in the area colour, recolour follows, '' leaves the area
 {

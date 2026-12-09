@@ -3,7 +3,7 @@ import {randomPresetColor} from '../utils/colors';
 import ColorSwatchPicker from './ColorSwatchPicker';
 import {createPortal} from 'react-dom';
 import {getAppRoot} from '../hooks/useContainerWidth';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAppState } from '../hooks/useAppState';
 import {
     Plus,
@@ -22,11 +22,19 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
-    MoreHorizontal
+    MoreHorizontal,
+    CalendarRange,
+    Globe
 } from 'lucide-react';
 import type { CounterItem, CounterCadence } from '../types/counter';
 import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
+import TemplatePicker from './TemplatePicker';
+import {PublicSwitch} from './PublicSwitch';
+import {startsPublicIn, visibleIn} from '../utils/publicItems';
+import {counterInRoutine, counterOnTemplate, counterPeriodActive, counterRoutineIds, isLifeCounter} from '../utils/counterScope';
+import {templateFor} from '../utils/templateDay';
+import {placementLabel} from '../utils/dailyGist';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
@@ -41,7 +49,7 @@ import {
     recordCounterDelta,
     resetCounterDay,
     calculateCounterStats,
-    rolloverCounterIfNeeded
+    rolledNow
 } from '../utils/counterStore';
 
 interface CountersPaneProps {
@@ -58,6 +66,12 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         return linkedMinutes(list, c.id, from, c.cadence === 'weekly' ? addDays(from, 6) : date);
     };
     const [selectedDate, setSelectedDate] = useState<string>(todayYmd);
+    // D107: life counters show in every routine; a routine counter only while its routine is active
+    const routines = useAppState(st => st.routines);
+    const activeRoutineId = useAppState(st => st.activeRoutineId);
+    const activeRoutine = routines.find(r => r.id === activeRoutineId) ?? routines[0];
+    /** Does this counter's period on `date` carry a target? (a routine counter off its days: no, counts are extras) */
+    const periodActive = useCallback((c: CounterItem, date: string) => counterPeriodActive(c, routines, date), [routines]);
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
 
     // Search and sort states matching Goals/Habits
@@ -81,6 +95,11 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         stepOrder: 'order' | 'any';
         isNegative: boolean;
         backlog: number;
+        isPublic: boolean;
+        /** D107: [] = life counter */
+        routineIds: string[];
+        /** the active routine's chosen templates; [] = every day */
+        templateIds: string[];
     }>({
         name: '',
         cadence: 'daily',
@@ -94,7 +113,10 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         steps: '',
         stepOrder: 'order',
         isNegative: false,
-        backlog: 0
+        backlog: 0,
+        isPublic: false,
+        routineIds: [],
+        templateIds: []
     });
 
     // Modal state for changing Target with scope prompt
@@ -149,7 +171,8 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     useEffect(() => setCounters(loadCounters()), [storedCounters]);
 
     useEffect(() => {
-        const handleFabAdd = () => handleOpenAddCounter();
+        // the latest handler (it reads Public Mode and the active routine), not the one from the first render
+        const handleFabAdd = () => openAddRef.current('life');
         window.addEventListener('fab:add-counter', handleFabAdd);
         return () => window.removeEventListener('fab:add-counter', handleFabAdd);
     }, []);
@@ -253,7 +276,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     };
 
     // Open Counter Create / Edit Modal
-    const handleOpenAddCounter = () => {
+    const handleOpenAddCounter = (scope: 'life' | 'routine' = 'life') => {
         setEditingCounter(null);
         setCounterForm({
             name: '',
@@ -268,10 +291,16 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
             steps: '',
             stepOrder: 'order',
             isNegative: false,
-            backlog: 0
+            backlog: 0,
+            isPublic: startsPublicIn('counter', isPublicView),
+            routineIds: scope === 'routine' && activeRoutine ? [activeRoutine.id] : [],
+            templateIds: []
         });
         setShowCounterModal(true);
     };
+
+    const openAddRef = useRef(handleOpenAddCounter);
+    openAddRef.current = handleOpenAddCounter;
 
     const handleOpenEditCounter = (counter: CounterItem) => {
         setEditingCounter(counter);
@@ -288,9 +317,28 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
             steps: formatCounterSteps(counter.steps),
             stepOrder: counter.stepOrder === 'any' ? 'any' : 'order',
             isNegative: !!counter.isNegative,
-            backlog: counter.backlog || 0
+            backlog: counter.backlog || 0,
+            isPublic: !!counter.isPublic,
+            routineIds: counterRoutineIds(counter),
+            templateIds: (counter.templateIds || []).filter(id => (activeRoutine?.templates || []).some(t => t.id === id))
         });
         setShowCounterModal(true);
+    };
+
+    /**
+     * The form's scope and Public switch on a counter. Templates of other routines the counter also serves are kept;
+     * the active routine's are replaced by the form's. Empty fields are dropped (absent = life / every day).
+     */
+    const withFormScope = (c: CounterItem): CounterItem => {
+        const own = new Set((activeRoutine?.templates || []).map(t => t.id));
+        const mine = new Set(counterForm.routineIds.flatMap(id => (routines.find(r => r.id === id)?.templates || []).map(t => t.id)));
+        const kept = (c.templateIds || []).filter(id => !own.has(id));
+        const chosen = counterForm.routineIds.includes(activeRoutine?.id ?? '') ? counterForm.templateIds.filter(id => id !== 'all') : [];
+        const templateIds = [...new Set([...kept, ...chosen])].filter(id => mine.has(id));
+        const out: CounterItem = {...c, isPublic: counterForm.isPublic, routineIds: counterForm.routineIds, templateIds};
+        if (!out.routineIds!.length) delete out.routineIds;
+        if (!out.templateIds!.length) delete out.templateIds;
+        return out;
     };
 
     const handleSaveCounterForm = (e: React.FormEvent) => {
@@ -307,7 +355,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         const hasSteps = parsedSteps.length > 0;
         const orderField = hasSteps && counterForm.stepOrder === 'any' ? 'any' as const : undefined;
         // Editing keeps today's progress per item (any order) or as a running total (in order)
-        const rebased = editingCounter && hasSteps ? rebaseSteps(rolloverCounterIfNeeded(editingCounter, todayYmd()), parsedSteps, orderField) : null;
+        const rebased = editingCounter && hasSteps ? rebaseSteps(rolledNow(editingCounter), parsedSteps, orderField) : null;
         const stepsField = hasSteps ? (rebased ? rebased.steps : parsedSteps) : undefined;
         const validatedStep = Number(counterForm.step) > 0 ? Number(counterForm.step) : 1;
         const validatedTarget = hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
@@ -320,7 +368,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
             if (!isTotal && !wasTotal && targetChanged) {
                 // If target changed on date-bound counter, prompt user with Target Scope Modal
-                const baseUpdated: CounterItem = {
+                const baseUpdated: CounterItem = withFormScope({
                     ...editingCounter,
                     name: counterForm.name.trim(),
                     cadence: counterForm.cadence,
@@ -334,7 +382,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                     isNegative: counterForm.isNegative,
                     backlog: Number(counterForm.backlog) || 0,
                     ...(rebased ? { todayCount: rebased.todayCount, lastActiveDate: todayYmd() } : {})
-                };
+                });
                 setShowCounterModal(false);
                 setTargetChangeModal({
                     counter: baseUpdated,
@@ -348,7 +396,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
             // Target not changed, direct update
             const updated = counters.map(c => {
                 if (c.id === editingCounter.id) {
-                    return {
+                    return withFormScope({
                         ...c,
                         name: counterForm.name.trim(),
                         cadence: counterForm.cadence,
@@ -364,7 +412,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                         isNegative: counterForm.isNegative,
                         todayCount: rebased ? rebased.todayCount : isTotal ? (Number(counterForm.currentCount) || 0) : c.todayCount,
                         backlog: isTotal ? 0 : (Number(counterForm.backlog) || 0)
-                    };
+                    });
                 }
                 return c;
             });
@@ -374,7 +422,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
             // New counter
             const isTotal = counterForm.cadence === 'total';
             const todayStr = todayYmd();
-            const newCounter: CounterItem = {
+            const newCounter: CounterItem = withFormScope({
                 id: `cnt-${Date.now()}`,
                 name: counterForm.name.trim(),
                 cadence: counterForm.cadence,
@@ -395,7 +443,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                 pastDaysCount: 0,
                 pastTotalDid: 0,
                 todayEvents: []
-            };
+            });
             const updated = [...counters, newCounter];
             setCounters(updated);
             saveCounters(updated);
@@ -437,7 +485,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
     // Open Backlog Edit Modal directly from the card
     const handleOpenEditBacklog = (counter: CounterItem) => {
-        const stats = calculateCounterStats(counter, selectedDate);
+        const stats = calculateCounterStats(counter, selectedDate, periodActive(counter, selectedDate));
         setBacklogEditModal({
             counter,
             currentBacklog: stats.backlog,
@@ -450,7 +498,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         e.preventDefault();
         if (!backlogEditModal) return;
         const { counter, newBacklog } = backlogEditModal;
-        const stats = calculateCounterStats(counter, selectedDate);
+        const stats = calculateCounterStats(counter, selectedDate, periodActive(counter, selectedDate));
         const difference = Number(newBacklog) - stats.backlog;
         const currentStored = counter.backlog || 0;
         const adjustedStored = currentStored + difference;
@@ -473,21 +521,34 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     // Derive filtered and sorted counters matching Goals / Habits design
     const isReorderDisabled = Boolean(searchQuery.trim()) || sortByName;
 
+    // D107 + Public Mode: what this routine shows (life counters, its own routine counters), public ones in Public Mode
+    const visibleCounters = useMemo(() => counters.filter(visibleIn(isPublicView)).filter(c => counterInRoutine(c, activeRoutine?.id)),
+        [counters, isPublicView, activeRoutine?.id]);
+    const shownTemplateId = activeRoutine ? templateFor(activeRoutine, selectedDate)?.id : undefined;
+    const onShownDay = useCallback((c: CounterItem) => !activeRoutine || counterOnTemplate(c, activeRoutine, shownTemplateId), [activeRoutine, shownTemplateId]);
+
     const displayedCounters = useMemo(() => {
-        let list = counters.filter(c => {
+        let list = visibleCounters.filter(c => {
             const query = searchQuery.trim().toLowerCase();
             if (!query) return true;
             const nameMatch = (c.name || '').toLowerCase().includes(query);
             const notesMatch = (c.notes || '').toLowerCase().includes(query);
             return nameMatch || notesMatch;
         });
+        // D88: counters planned on other templates sit in the fold below; a search lists every counter
+        if (!searchQuery.trim()) list = list.filter(onShownDay);
 
         if (sortByName) {
             list = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
         }
 
         return list;
-    }, [counters, searchQuery, sortByName]);
+    }, [visibleCounters, searchQuery, sortByName, onShownDay]);
+
+    /** D88/D107: this routine's counters planned on other templates, each with its placement chip. */
+    const otherCounters = useMemo(() => searchQuery.trim() || !activeRoutine ? [] : visibleCounters.filter(c => !onShownDay(c))
+        .map(c => ({counter: c, placement: placementLabel(activeRoutine, tid => counterOnTemplate(c, activeRoutine, tid))})),
+        [visibleCounters, searchQuery, activeRoutine, onShownDay]);
 
     // Handlers for counter reordering
     const handleMoveCounterUp = (counter: CounterItem, idx: number) => {
@@ -509,100 +570,21 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     // Calculate Summary stats across all counters for selectedDate
     const overallSummary = useMemo(() => {
         let metCount = 0;
-        let totalCount = counters.length;
+        // only counters with a target on this day (a routine counter off its days has none, so it is neither met nor missed)
+        const withTarget = displayedCounters.filter(c => periodActive(c, selectedDate));
+        let totalCount = withTarget.length;
 
-        counters.forEach(c => {
-            const stats = calculateCounterStats(c, selectedDate);
+        withTarget.forEach(c => {
+            const stats = calculateCounterStats(c, selectedDate, true);
             if (stats.isMet) metCount++;
         });
 
         return { metCount, totalCount };
-    }, [counters, selectedDate]);
+    }, [displayedCounters, selectedDate, periodActive]);
 
-    return (
-        <div className="counters-pane">
-            {/* Top Toolbar: SearchSortBar + Summary + Add Button */}
-            <div className="counters-toolbar">
-                {/* Left: Search & Alphabetical Sort Bar */}
-                <div style={{ flex: 1, minWidth: '220px', maxWidth: '460px' }}>
-                    <SearchSortBar
-                        searchQuery={searchQuery}
-                        setSearchQuery={setSearchQuery}
-                        sortByName={sortByName}
-                        setSortByName={setSortByName}
-                        placeholder="Search counters..."
-                        isFilterActive={false}
-                    />
-                </div>
-
-                {/* Right: Summary pill + Add Counter */}
-                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginLeft: 'auto', minWidth: 0, maxWidth: '100%' }}>
-                    {counters.length > 0 && (
-                        <div style={{
-                            fontSize: '12px',
-                            fontWeight: '600',
-                            padding: '6px 12px',
-                            borderRadius: '20px',
-                            background: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
-                                ? 'color-mix(in srgb, var(--accent) 15%, transparent)'
-                                : 'color-mix(in srgb, var(--ink) 5%, transparent)',
-                            color: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
-                                ? 'var(--accent)'
-                                : 'var(--text-secondary)',
-                            border: '1px solid var(--panel-border)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            whiteSpace: 'nowrap'
-                        }}>
-                            <Target size={14} color="var(--accent)" />
-                            <span>{overallSummary.metCount} of {overallSummary.totalCount} Targets Met</span>
-                        </div>
-                    )}
-
-                    <button
-                        className="primary counters-add-btn"
-                        onClick={handleOpenAddCounter}
-                    >
-                        <Plus size={16} />
-                        <span>Add Counter</span>
-                    </button>
-                </div>
-            </div>
-
-            {/* Main Content Area */}
-            <div className="counters-body">
-                {counters.length === 0 ? (
-                    <div style={{
-                        textAlign: 'center',
-                        padding: '48px 20px',
-                        color: 'var(--text-secondary)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '12px'
-                    }}>
-                        <Hash size={42} color="var(--accent)" style={{ opacity: 0.6 }} />
-                        <h3 style={{ margin: 0, color: 'var(--text-strong)' }}>No Counters Yet</h3>
-                        <p style={{ maxWidth: '400px', fontSize: '13px', lineHeight: 1.5 }}>
-                            Track daily/weekly routines with backlog pacing, or plain counters that count up to a target without dates or backlog.
-                        </p>
-                        <button className="primary" onClick={handleOpenAddCounter} style={{ padding: '8px 18px', borderRadius: '8px' }}>
-                            <Plus size={16} /> Create Your First Counter
-                        </button>
-                    </div>
-                ) : displayedCounters.length === 0 ? (
-                    <div style={{
-                        textAlign: 'center',
-                        padding: '40px 20px',
-                        color: 'var(--text-secondary)'
-                    }}>
-                        No counters match your search &ldquo;{searchQuery}&rdquo;.
-                    </div>
-                ) : (
-                    <div className="counters-list">
-                        {displayedCounters.map((counter, idx) => {
-                            const stats = calculateCounterStats(counter, selectedDate);
+    /** One counter row; `placement` = it sits in the Other templates fold (D88), not reorderable there. */
+    const renderCounterRow = (counter: CounterItem, idx: number, list: CounterItem[], placement?: string) => {
+                            const stats = calculateCounterStats(counter, selectedDate, periodActive(counter, selectedDate));
                             const hexColor = counter.color || '#00F5D4';
                             const isOpen = openCounterId === counter.id;
                             const isHistoryOpen = isOpen && historyOpenId === counter.id;
@@ -630,10 +612,10 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                     <div className="counter-row-main">
                                         <OrderControls
                                             canMoveUp={idx > 0}
-                                            canMoveDown={idx < displayedCounters.length - 1}
+                                            canMoveDown={idx < list.length - 1}
                                             onMoveUp={() => handleMoveCounterUp(counter, idx)}
                                             onMoveDown={() => handleMoveCounterDown(counter, idx)}
-                                            disabled={isReorderDisabled}
+                                            disabled={isReorderDisabled || !!placement}
                                         />
 
                                         {/* Tapping the row opens the occasional controls in place */}
@@ -656,6 +638,17 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                 <span className="counter-row-name">{counter.name}</span>
                                                 {counter.isNegative && <span className="counter-row-limit">Limit</span>}
                                                 {cadenceLabel && <span className="counter-row-cadence">{cadenceLabel}</span>}
+                                                {placement && <span className="placement-chip" title={`Planned on ${placement}; a count here is an extra`}>{placement}</span>}
+                                                <span className="habit-facts">
+                                                    {[
+                                                        {on: !isLifeCounter(counter), Icon: CalendarRange, yes: `Routine counter: only in ${routines.filter(r => counterRoutineIds(counter).includes(r.id)).map(r => r.name).join(', ')}`, no: 'Life counter: every day, in every routine'},
+                                                        {on: !!counter.isPublic, Icon: Globe, yes: 'Public: shown in Public view', no: 'Private'},
+                                                    ].map(({on, Icon, yes, no}) => (
+                                                        <span key={no} className="habit-fact" data-on={on ? 'true' : undefined} role="img" aria-label={on ? yes.split(':')[0] : no} title={on ? yes : no}>
+                                                            <Icon size={11}/>
+                                                        </span>
+                                                    ))}
+                                                </span>
                                                 <span className="counter-row-value">
                                                     {stats.isMet && hasTarget && <CheckCircle2 size={13} aria-label="Target met" />}
                                                     <strong>{stats.todayCount}</strong>
@@ -912,7 +905,113 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                     )}
                                 </div>
                             );
-                        })}
+    };
+
+    return (
+        <div className="counters-pane">
+            {/* Top Toolbar: SearchSortBar + Summary + Add Button */}
+            <div className="counters-toolbar">
+                {/* Left: Search & Alphabetical Sort Bar */}
+                <div style={{ flex: 1, minWidth: '220px', maxWidth: '460px' }}>
+                    <SearchSortBar
+                        searchQuery={searchQuery}
+                        setSearchQuery={setSearchQuery}
+                        sortByName={sortByName}
+                        setSortByName={setSortByName}
+                        placeholder="Search counters..."
+                        isFilterActive={false}
+                    />
+                </div>
+
+                {/* Right: Summary pill + Add Counter */}
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginLeft: 'auto', minWidth: 0, maxWidth: '100%' }}>
+                    {displayedCounters.length > 0 && (
+                        <div style={{
+                            fontSize: '12px',
+                            fontWeight: '600',
+                            padding: '6px 12px',
+                            borderRadius: '20px',
+                            background: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
+                                ? 'color-mix(in srgb, var(--accent) 15%, transparent)'
+                                : 'color-mix(in srgb, var(--ink) 5%, transparent)',
+                            color: overallSummary.metCount === overallSummary.totalCount && overallSummary.totalCount > 0
+                                ? 'var(--accent)'
+                                : 'var(--text-secondary)',
+                            border: '1px solid var(--panel-border)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            whiteSpace: 'nowrap'
+                        }}>
+                            <Target size={14} color="var(--accent)" />
+                            <span>{overallSummary.metCount} of {overallSummary.totalCount} Targets Met</span>
+                        </div>
+                    )}
+
+                    <button
+                        className="primary counters-add-btn"
+                        onClick={() => handleOpenAddCounter('life')}
+                        title="A life counter: every day, in every routine"
+                    >
+                        <Plus size={16} />
+                        <span>Life counter</span>
+                    </button>
+                    {activeRoutine && (
+                        <button
+                            className="secondary counters-add-btn"
+                            onClick={() => handleOpenAddCounter('routine')}
+                            title={`A routine counter: only in ${activeRoutine.name}`}
+                        >
+                            <Plus size={16} />
+                            <span>Routine counter</span>
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Main Content Area */}
+            <div className="counters-body">
+                {counters.length === 0 ? (
+                    <div style={{
+                        textAlign: 'center',
+                        padding: '48px 20px',
+                        color: 'var(--text-secondary)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '12px'
+                    }}>
+                        <Hash size={42} color="var(--accent)" style={{ opacity: 0.6 }} />
+                        <h3 style={{ margin: 0, color: 'var(--text-strong)' }}>No Counters Yet</h3>
+                        <p style={{ maxWidth: '400px', fontSize: '13px', lineHeight: 1.5 }}>
+                            Track daily/weekly routines with backlog pacing, or plain counters that count up to a target without dates or backlog.
+                        </p>
+                        <button className="primary" onClick={() => handleOpenAddCounter('life')} style={{ padding: '8px 18px', borderRadius: '8px' }}>
+                            <Plus size={16} /> Create Your First Counter
+                        </button>
+                    </div>
+                ) : displayedCounters.length === 0 && otherCounters.length === 0 ? (
+                    <div style={{
+                        textAlign: 'center',
+                        padding: '40px 20px',
+                        color: 'var(--text-secondary)'
+                    }}>
+                        {searchQuery.trim() ? <>No counters match your search &ldquo;{searchQuery}&rdquo;.</> : isPublicView ? 'No public counters here.' : `No counters in ${activeRoutine?.name || 'this routine'}.`}
+                    </div>
+                ) : (
+                    <div className="counters-list">
+                        {displayedCounters.map((counter, idx) => renderCounterRow(counter, idx, displayedCounters))}
+                        {otherCounters.length > 0 && (
+                            <details className="hairline-fold">
+                                <summary>
+                                    <span>Other templates · {otherCounters.length}</span>
+                                    <ChevronDown size={14} className="routine-archive-chev" aria-hidden="true" />
+                                </summary>
+                                <div className="hairline-fold-body counters-list">
+                                    {otherCounters.map(({counter, placement}, idx) => renderCounterRow(counter, idx, otherCounters.map(o => o.counter), placement))}
+                                </div>
+                            </details>
+                        )}
                     </div>
                 )}
             </div>
@@ -1161,6 +1260,34 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             />
                             <span>Track something I want to do less of (e.g. scrolling, smoking)</span>
                         </label>
+
+                        {/* D107: like memos, a counter belongs to life or to routines; like habits, to some templates */}
+                        <div>
+                            <span className="form-label form-label--tight form-label--bold">Belongs to</span>
+                            <div className="tpl-picker">
+                                <button type="button" className="tpl-chip" data-on={counterForm.routineIds.length === 0 || undefined} aria-pressed={counterForm.routineIds.length === 0}
+                                        onClick={() => setCounterForm(prev => ({...prev, routineIds: [], templateIds: []}))}
+                                        title="Every day, in every routine">
+                                    Life
+                                </button>
+                                {routines.filter(r => !r.archivedAt || counterForm.routineIds.includes(r.id)).map(r => {
+                                    const on = counterForm.routineIds.includes(r.id);
+                                    return (
+                                        <button type="button" key={r.id} className="tpl-chip" data-on={on || undefined} aria-pressed={on}
+                                                onClick={() => setCounterForm(prev => ({...prev, routineIds: on ? prev.routineIds.filter(x => x !== r.id) : [...prev.routineIds, r.id]}))}
+                                                title={`Shows and adds its target only while ${r.name} is active`}>
+                                            <CalendarRange size={13} aria-hidden="true"/>{r.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                        {activeRoutine && counterForm.routineIds.includes(activeRoutine.id) && (
+                            <TemplatePicker templates={activeRoutine.templates || []} value={counterForm.templateIds}
+                                            allHint="Every day of the routine"
+                                            onChange={ids => setCounterForm(prev => ({...prev, templateIds: ids.filter(id => id !== 'all')}))}/>
+                        )}
+                        <PublicSwitch checked={counterForm.isPublic} onChange={isPublic => setCounterForm(prev => ({...prev, isPublic}))} what="counter"/>
                     </div>
 
                     <div className="modal-form-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1547,7 +1674,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
 
             {/* Modal 4: Fullscreen Focus Clicker */}
             {focusClickerCounter && (() => {
-                const stats = calculateCounterStats(focusClickerCounter, selectedDate);
+                const stats = calculateCounterStats(focusClickerCounter, selectedDate, periodActive(focusClickerCounter, selectedDate));
                 const hexColor = focusClickerCounter.color || '#00F5D4';
                 const focusSteps = parseCounterSteps(focusClickerCounter.steps);
                 const focusProg = focusSteps.length ? counterStepProgress(focusClickerCounter, stats.todayCount) : null;

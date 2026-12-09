@@ -110,7 +110,7 @@ const at = (h: number, m: number, d = 7) => new Date(2026, 11, d, h, m);
 // D96/D100: only Track time habits ask; every other tick is just a tick
 assert.equal(shouldAskHowLong(base, 'hb', '2026-12-07', '2026-12-07'), false, 'Track time is off by default');
 const tracked = structuredClone(base);
-tracked.routines[0]!.habits = [{ id: 'hb', name: 'Boxing', time: '60', trackTime: true }, { id: 'hd', name: 'Dhikr', time: '5' }, { id: 'lld', name: 'LLD', time: '45', trackTime: true }] as any;
+tracked.routines[0]!.habits = [{ id: 'hb', name: 'Boxing', time: '60', trackTime: true, autoDone: true }, { id: 'hd', name: 'Dhikr', time: '5' }, { id: 'lld', name: 'LLD', time: '45', trackTime: true, autoDone: true }, { id: 'pu', name: 'Push-ups 100', time: '45', trackTime: true }] as any;
 assert.equal(shouldAskHowLong(tracked, 'hb', '2026-12-07', '2026-12-07'), true);
 assert.equal(shouldAskHowLong(tracked, 'hb', '2026-12-06', '2026-12-07'), false, 'a past day: "ends now" would be invented');
 assert.equal(shouldAskHowLong({ ...tracked, settings: { ...tracked.settings, askHowLong: false } }, 'hb', '2026-12-07', '2026-12-07'), false, 'setting off');
@@ -151,7 +151,7 @@ ok('D97 one bank: sessions add up, tick at the plan, steps count too; ■ after 
     const run2 = timelogTools.start_timer!(doneFirst, { habit: 'Boxing' }, { now: at(9, 0) }).state!;
     assert.equal((timelogTools.stop_timer!(run2, {}, { now: at(9, 20), newId: () => 'z' }).result as any).ticked, false, 'already done: Undo must not untick it');
     const noPlan = structuredClone(tracked);
-    (noPlan.routines[0]!.habits as any[]).push({ id: 'free', name: 'Free reading', trackTime: true });
+    (noPlan.routines[0]!.habits as any[]).push({ id: 'free', name: 'Free reading', trackTime: true, autoDone: true });
     const run3 = timelogTools.start_timer!(noPlan, { habit: 'Free reading' }, { now: at(10, 0) }).state!;
     const st3 = timelogTools.stop_timer!(run3, {}, { now: at(10, 25), newId: () => 'y' });
     assert.equal((st3.state!.routines[0]!.dailyLogs as any)['2026-12-07'].free, true, 'tracked with no planned length: ■ ticks (no plan to reach)');
@@ -248,5 +248,17 @@ const linked = [{ id: 'a', date: '2026-12-07', start: '12:00', end: '12:30', cou
 assert.equal(linkedMinutes(linked, 'c1', '2026-12-07', '2026-12-07'), 30);
 assert.equal(linkedMinutes(linked, 'c1', '2026-12-06', '2026-12-07'), 40);
 ok('counter: linked minutes per period');
+
+// D106: Track time without "Done when time is reached" logs minutes and never ticks (push-ups: the count is the goal)
+{
+    let pu: any = tracked;
+    for (const [a, b] of [['06:00', '06:15'], ['12:00', '12:15'], ['18:00', '18:15']]) pu = timelogTools.add_timelog!(pu, { habit: 'Push-ups 100', start: a, end: b, date: '2026-12-07' }).state!;
+    assert.equal(minutesOn(pu, 'pu', '2026-12-07'), 45, 'minutes add up');
+    assert.notEqual((pu.routines[0]!.dailyLogs as any)?.['2026-12-07']?.pu, true, '45 of 45 minutes: not ticked, he ticks it');
+    const run = timelogTools.start_timer!(tracked, { habit: 'Push-ups 100' }, { now: at(7, 0) }).state!;
+    const stop = timelogTools.stop_timer!(run, {}, { now: at(7, 50), newId: () => 'p' });
+    assert.notEqual((stop.state!.routines[0]!.dailyLogs as any)?.['2026-12-07']?.pu, true, '■ logs the time, no tick');
+}
+ok('D106 Track time alone never ticks; "Done when time is reached" ticks at the plan');
 
 console.log(`\nverify-timelog: ${passedCount()} checks passed`);

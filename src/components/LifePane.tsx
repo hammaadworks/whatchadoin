@@ -62,6 +62,7 @@ export default function LifePane({
                                      milestones,
                                  }: LifePaneProps) {
     const lifeGoalForm = useGoalPaneForm<Goal>({
+        isPublicView,
         category: 'life',
         fabEvent: 'fab:add-life-goal',
         findGoal: id => lifeGoals.find(g => g.id === id),

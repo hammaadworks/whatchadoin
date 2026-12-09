@@ -1,10 +1,15 @@
 import * as React from 'react';
 import {useState} from 'react';
-import {Check, Layers, ListTodo} from 'lucide-react';
+import {ListTodo} from 'lucide-react';
 import BaseModal from '../BaseModal';
 import AreaPicker from '../AreaPicker';
 import SearchSortBar from '../SearchSortBar';
 import {PublicSwitch} from '../PublicSwitch';
+import TemplatePicker from '../TemplatePicker';
+import MentionTextarea, {type MentionOption} from '../MentionTextarea';
+import {storageManager} from '../../services/storageManager';
+import {parseCounterSteps} from '../../utils/counterSteps';
+import {counterLinkTag} from '../../utils/counterLinks';
 import type {HabitForm} from '../../utils/habitForm';
 
 /** A goal a habit can link to (routine, life or money). */
@@ -47,6 +52,11 @@ export default function HabitFormModal({
             setSortGoalsByName(false);
         }
     }
+    // "@" in the description lists counters and their items, inserted as a counter link (@Face-Zikr/SubhanAllah)
+    const counterOptions: MentionOption[] = isOpen ? storageManager.getCounters().flatMap(c => [
+        {id: c.id, name: c.name, type: 'Counter', text: counterLinkTag(c.name)},
+        ...parseCounterSteps(c.steps).map((item, i) => ({id: `${c.id}#${i}`, name: `${c.name}/${item.name}`, type: 'Counter item', text: counterLinkTag(c.name, item.name)})),
+    ]) : [];
 
     return (
         <BaseModal
@@ -77,103 +87,22 @@ export default function HabitFormModal({
                                style={{width: '100%'}}
                         />
                     </div>
-                    <div>
-                        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px'}}>
-                            <label style={{
-                                fontSize: '12px', color: 'var(--text-secondary)', display: 'block', margin: 0
-                            }}>Templates</label>
-                            <span style={{fontSize: '11px', color: 'var(--text-secondary)'}}>
-                                {((form.templateIds || []).includes('all') || (form.templateIds || []).length === 0)
-                                    ? 'Shared across all templates'
-                                    : `${(form.templateIds || []).length} template${(form.templateIds || []).length === 1 ? '' : 's'} selected`}
-                            </span>
-                        </div>
-                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>
-                            {(() => {
-                                const isAll = (form.templateIds || []).includes('all') || (form.templateIds || []).length === 0;
-                                return (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setForm({
-                                                ...form,
-                                                templateId: 'all',
-                                                templateIds: ['all']
-                                            });
-                                        }}
-                                        style={{
-                                            padding: '6px 12px',
-                                            borderRadius: '6px',
-                                            fontSize: '13px',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            fontWeight: isAll ? '600' : 'normal',
-                                            background: isAll ? 'rgba(0, 245, 212, 0.15)' : 'var(--panel-bg)',
-                                            border: `1px ${isAll ? 'solid' : 'dashed'} ${isAll ? 'var(--accent)' : 'var(--panel-border)'}`,
-                                            color: isAll ? 'var(--accent)' : 'var(--text-secondary)'
-                                        }}
-                                    >
-                                        <Layers size={13} />
-                                        <span>All Templates</span>
-                                    </button>
-                                );
-                            })()}
-
-                            {(templates || []).map(t => {
-                                const currentTIds = (form.templateIds || []);
-                                const isSelected = !currentTIds.includes('all') && currentTIds.includes(t.id);
-                                return (
-                                    <button
-                                        type="button"
-                                        key={t.id}
-                                        onClick={() => {
-                                            let nextTIds: string[];
-                                            if (currentTIds.includes('all')) {
-                                                nextTIds = [t.id];
-                                            } else if (isSelected) {
-                                                nextTIds = currentTIds.filter((id: string) => id !== t.id);
-                                                if (nextTIds.length === 0) {
-                                                    nextTIds = ['all'];
-                                                }
-                                            } else {
-                                                nextTIds = [...currentTIds, t.id];
-                                            }
-                                            setForm({
-                                                ...form,
-                                                templateId: nextTIds.includes('all') ? 'all' : (nextTIds[0] || 'all'),
-                                                templateIds: nextTIds
-                                            });
-                                        }}
-                                        style={{
-                                            padding: '6px 12px',
-                                            borderRadius: '6px',
-                                            fontSize: '13px',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            fontWeight: isSelected ? '600' : 'normal',
-                                            background: isSelected ? 'rgba(0, 245, 212, 0.15)' : 'var(--panel-bg)',
-                                            border: `1px ${isSelected ? 'solid' : 'dashed'} ${isSelected ? 'var(--accent)' : 'var(--panel-border)'}`,
-                                            color: isSelected ? 'var(--accent)' : 'var(--text-secondary)'
-                                        }}
-                                    >
-                                        {isSelected && <Check size={13} />}
-                                        <span>{t.name || 'Untitled Template'}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
+                    <TemplatePicker templates={templates || []} value={form.templateIds || []}
+                                    onChange={ids => setForm({...form, templateId: ids.includes('all') ? 'all' : (ids[0] || 'all'), templateIds: ids})}/>
                     <div>
                         <label className="form-label">Details / Notes <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional)</span></label>
-                        <textarea name="auto_field_30"
-                                  placeholder="Add any specific criteria for success..." value={form.desc}
-                                  onChange={(e) => setForm({...form, desc: e.target.value})}
+                        <MentionTextarea name="auto_field_30"
+                                  placeholder={'Steps, one per line: 1. [ ] Ayat al-Kursi\nLink a note: [[Fard Zikr]] · Add to a counter: +34 @Face-Zikr/SubhanAllah'}
+                                  value={form.desc}
+                                  onChange={(desc) => setForm({...form, desc})}
+                                  options={counterOptions}
                                   style={{width: '100%', minHeight: '80px', resize: 'vertical'}}
                         />
+                        <ul className="habit-desc-rules">
+                            <li><code>1. [ ] Step</code> a step you tick each day</li>
+                            <li><code>[[Note]]</code> links a note (opens in Obsidian)</li>
+                            <li><code>+34 @Counter/Item</code> on a step: ticking adds 34 to that counter. Type <code>@</code> to pick one</li>
+                        </ul>
                     </div>
                     <div>
                         <label className="form-label">Tags <span style={{fontWeight: 400, color: 'var(--text-secondary)'}}>(optional, comma separated; search with #tag)</span></label>
@@ -537,9 +466,19 @@ export default function HabitFormModal({
                                onChange={(e) => setForm({...form, trackTime: e.target.checked})}/>
                         <span>
                             <span className="habit-carry-title">Track time</span>
-                            <span className="habit-carry-hint">After a tick, ask how long it took. Sessions add up, and it ticks itself when they reach the planned length. Leave off for habits where only doing it matters.</span>
+                            <span className="habit-carry-hint">After a tick, ask how long it took; sessions add up and you see planned vs actual. Leave off for habits where only doing it matters.</span>
                         </span>
                     </label>
+                    {form.trackTime && (
+                        <label className="habit-carry-toggle">
+                            <input type="checkbox" className="checkbox-square" checked={!!form.autoDone}
+                                   onChange={(e) => setForm({...form, autoDone: e.target.checked})}/>
+                            <span>
+                                <span className="habit-carry-title">Done when time is reached</span>
+                                <span className="habit-carry-hint">Ticks itself once the day's minutes reach the planned length (Focused Work). Leave off when something else is the goal, like 100 push-ups: you tick it.</span>
+                            </span>
+                        </label>
+                    )}
                     <label className="habit-carry-toggle">
                         <input
                             type="checkbox"

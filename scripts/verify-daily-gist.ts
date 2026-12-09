@@ -237,5 +237,95 @@ ok('8 journal for AI: parseJournal (date, 24 h time, routine, text, mentions wit
 }
 ok('9 other templates: bundle placement (D90), chip text with "on no day" (D92)');
 
+// ---- 10. one complete score: habits + the Gist's counters, today only (his ask 2026-12-09) ----
+{
+    const { todayYmd } = await import('../src/utils/localDate.ts');
+    const { counterMetOn } = await import('../src/utils/counterModel.ts');
+    const today = todayYmd();
+    const ctr = (id: string, todayCount: number, extra: any = {}) => ({ id, name: id, cadence: 'daily', targetCount: 100, backlog: 0, todayCount, lastActiveDate: today, createdAt: 0, ...extra });
+    const counters: any[] = [ctr('pushups', 100), ctr('zikr', 40), ctr('scroll', 2, { isNegative: true, targetCount: 5 }), ctr('weekly', 0, { cadence: 'weekly' })];
+    assert.equal(counterMetOn(counters[0], today), true, 'reached the target');
+    assert.equal(counterMetOn(counters[1], today), false, 'short of the target');
+    assert.equal(counterMetOn(counters[2], today), true, 'a limit is met while under it');
+    const base = buildDailyGist({ routine }, today);
+    const withC = buildDailyGist({ routine, counters }, today);
+    assert.deepEqual(withC.habitScore, base.score, 'the habit fold keeps habits only');
+    assert.equal(withC.score.total, base.score.total + 3, 'the 3 daily counters join the score (weekly not pinned by default)');
+    assert.equal(withC.score.done, base.score.done + 2, 'pushups and the limit are met');
+    assert.deepEqual(buildDailyGist({ routine, counters }, DATE).score, buildDailyGist({ routine }, DATE).score, 'another day: counters do not score');
+}
+ok('10 complete score: habits + Gist counters today; limits met while under; habit fold unchanged');
+
+// ---- 11. counter links in a description step (his design 2026-12-09) ----
+{
+    const { parseCounterLinks, resolveCounterLink, mapCounterLinks, counterLinkTag } = await import('../src/utils/counterLinks.ts');
+    const face: any = { id: 'fz', name: 'Face Zikr', cadence: 'daily', targetCount: 10, stepOrder: 'any', steps: [{ name: 'SubhanAllah', target: 100 }, { name: 'La ilaha illa anta subhanaka (Yunus)', target: 100 }], backlog: 0, todayCount: 0, lastActiveDate: '', createdAt: 0 };
+    const walk: any = { id: 'w', name: 'Walk', cadence: 'daily', targetCount: 10000, backlog: 0, todayCount: 0, lastActiveDate: '', createdAt: 0 };
+    const step = '[[Fard Zikr]] +34 @Face-Zikr/SubhanAllah +100 @face-zikr/La-ilaha-illa-anta-subhanaka-(Yunus) +500 @Walk +5 @Nope';
+    const links = parseCounterLinks(step);
+    assert.deepEqual(links.map(l => l.amount), [34, 100, 500, 5]);
+    // review fix: brackets and punctuation around a link are not part of the name; an item's own brackets are
+    assert.deepEqual(parseCounterLinks('Isha (+34 @Face-Zikr/SubhanAllah), then +500 @Walk.').map(l => [l.counter, l.item, l.raw]),
+        [['Face-Zikr', 'SubhanAllah', '+34 @Face-Zikr/SubhanAllah'], ['Walk', undefined, '+500 @Walk']]);
+    assert.equal(mapCounterLinks('(+500 @Walk).', r => `<${r}>`), '(<+500 @Walk>).');
+    assert.equal(counterLinkTag('Fajr/Isha Zikr'), '@Fajr-Isha-Zikr', 'a "/" in a name never reads as the item separator');
+    assert.equal(resolveCounterLink(links[0]!, [face, walk])?.itemIndex, 0, 'item by name');
+    assert.equal(resolveCounterLink(links[1]!, [face, walk])?.itemIndex, 1, 'case and hyphens ignored');
+    assert.equal(resolveCounterLink(links[2]!, [face, walk])?.counterId, 'w', 'a counter without items');
+    assert.equal(resolveCounterLink(links[3]!, [face, walk]), null, 'unknown name stays unresolved');
+    assert.equal(parseCounterLinks('SubhanAllah x33 +34').length, 0, 'a bare +34 is not a link');
+    assert.equal(parseCounterLinks('a+34 @Walk').length, 0, 'must start a word');
+    assert.equal(mapCounterLinks('+1 @Walk and +1 @Walk', r => `[${r}]`), '[+1 @Walk] and [+1 @Walk]', 'one pass, each once');
+    assert.equal(counterLinkTag('Face Zikr', 'La ilaha illa anta'), '@Face-Zikr/La-ilaha-illa-anta');
+}
+ok('11 counter links: +N @Counter/Item parsed, resolved by name (case/hyphens), unknown kept, one-pass rewrite');
+
+// ---- 12. the steps decide (his rule 2026-12-09) ----
+{
+    const { habitTools } = await import('../src/tools/habits.ts');
+    const T = '2026-12-09', Y = '2026-12-08';
+    const face: any = { id: 'fz', name: 'Face Zikr', cadence: 'daily', targetCount: 10, stepOrder: 'any', steps: [{ name: 'SubhanAllah', target: 100 }], backlog: 0, todayCount: 0, lastActiveDate: T, createdAt: 0 };
+    const isha: any = { id: 'isha', name: 'Isha', type: 'daily', desc: '1. [ ] Isha fard\n2. [ ] [[Fard Zikr]] +34 @Face-Zikr/SubhanAllah' };
+    const plain: any = { id: 'plain', name: 'Plain', type: 'daily' };
+    let s: any = { ...createDefaultState(), counters: [face], activeRoutineId: 'r', routines: [{ id: 'r', name: 'R', start: '2026-12-01', habits: [isha, plain], templates: [], dayMapping: {}, dailyLogs: {} }] };
+    const ctx = { today: T, now: new Date(2026, 11, 9, 20, 0) };
+    const sub = (st: any) => st.counters[0].steps[0].done || 0;
+    const done = (st: any, d = T, id = 'isha') => st.routines[0].dailyLogs?.[d]?.[id] === true;
+    s = habitTools.toggle_habit_step(s, { habitId: 'isha', step: '2' }, ctx).state;
+    assert.equal(sub(s), 34, 'a linked step adds its amount');
+    assert.equal(done(s), false, 'one of two steps: the habit is not done');
+    s = habitTools.toggle_habit_step(s, { habitId: 'isha', step: 'Isha fard' }, ctx).state;
+    assert.equal(done(s), true, 'all steps ticked: the habit ticks itself');
+    s = habitTools.toggle_habit_step(s, { habitId: 'isha', step: '1', completed: false }, ctx).state;
+    assert.equal(done(s), false, 'unticking a step unticks the habit');
+    assert.equal(sub(s), 34, 'the other step keeps its amount');
+    s = habitTools.toggle_habit_log(s, { habitId: 'isha', completed: true }, ctx).state;
+    assert.deepEqual(s.routines[0].descChecks[T].isha.length, 2, 'ticking the habit ticks every step');
+    assert.equal(sub(s), 34, 'an already ticked step does not add twice');
+    s = habitTools.toggle_habit_log(s, { habitId: 'isha', completed: false }, ctx).state;
+    assert.equal(s.routines[0].descChecks?.[T]?.isha, undefined, 'unticking the habit clears its steps');
+    assert.equal(sub(s), 0, 'and takes the amounts back');
+    s = habitTools.toggle_habit_log(s, { habitId: 'plain', completed: true }, ctx).state;
+    assert.equal(done(s, T, 'plain'), true, 'a habit without steps ticks as before');
+    assert.throws(() => habitTools.toggle_habit_step(s, { habitId: 'plain', step: '1' }, ctx), /no steps/);
+    // a missed day with one step done: only the open step carries over; finishing it late adds only its links
+    const owed = (st: any) => st.counters.find((c: any) => c.name === 'Face Zikr').backlog;
+    const owedAtStart = owed(s);
+    s = habitTools.toggle_habit_step(s, { habitId: 'isha', step: '1', date: Y }, ctx).state;
+    const carry = buildDailyGist({ routine: s.routines[0] }, T).carriedOver.find((c: any) => c.habitId === 'isha');
+    assert.deepEqual(carry?.stepsLeft?.[Y], ['[[Fard Zikr]] +34 @Face-Zikr/SubhanAllah'], 'the open step is listed');
+    const owedBefore = owed(s);
+    s = habitTools.toggle_habit_log(s, { habitId: 'isha', date: Y, completed: true, late: true }, ctx).state;
+    assert.equal(done(s, Y), true, 'done late');
+    assert.ok(s.routines[0].lateDone?.[Y]?.isha, 'stamped late');
+    // his pick 2026-12-09: a past day's tick counts for that day: what is owed drops, today's count is untouched
+    assert.equal(owedBefore - owed(s), 34, 'only the open step counted, for that day');
+    assert.equal(sub(s), 0, "today's count untouched");
+    s = habitTools.toggle_habit_log(s, { habitId: 'isha', date: Y, completed: false }, ctx).state;
+    assert.equal(owed(s), owedAtStart, 'unticking that day puts every step back on what is owed');
+    assert.equal(sub(s), 0, "and never eats today's count");
+}
+ok('12 steps decide: all steps tick the habit, a habit tick ticks its steps, links move once, open steps carry over');
+
 console.log(`\nverify-daily-gist: ${passedCount()} checks passed`);
 process.exit(0);
