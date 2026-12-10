@@ -7,7 +7,7 @@ import type { Routine } from '../types/routine.ts';
 import { getTargetForDate, rolloverCounterIfNeeded } from '../utils/counterModel.ts';
 import { counterActiveOn, counterRoutineIds, rolloverScoped } from '../utils/counterScope.ts';
 import { startsPublic } from '../utils/publicItems.ts';
-import { applyStepDelta, clearStepsIfReset, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
+import { applyStepDelta, clearStepsIfReset, payStepsOwed, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
 import { sundayOf, todayYmd } from '../utils/localDate.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { deduped, findExisting, newId, normName, pickName, type Inputs, type SharedTool, type ToolCtx } from './common.ts';
@@ -97,10 +97,11 @@ export const inCurrentPeriod = (c: CounterItem, date: string, today: string) =>
  * A count for a past period (his pick 2026-12-09: a past day's tick counts for that day): what is owed drops by
  * `delta` (an untick puts it back); today's count and items are untouched. `c` is already rolled over to today.
  */
-export function recordPastDelta(c: CounterItem, delta: number, why: string, date: string, ctx: ToolCtx = {}): CounterItem {
+export function recordPastDelta(c: CounterItem, delta: number, why: string, date: string, ctx: ToolCtx = {}, itemIndex?: number): CounterItem {
     const owed = delta >= 0 ? `owed −${delta}` : `owed +${-delta}`;
     return {
         ...c,
+        ...(c.steps?.length ? { steps: payStepsOwed(c.steps, delta, itemIndex) } : {}), // a linked item pays its own carried over
         backlog: Math.round(((c.backlog || 0) - delta) * 10000) / 10000,
         pastTotalDid: Math.round(((c.pastTotalDid || 0) + delta) * 10000) / 10000,
         todayEvents: [counterEvent(0, `${why}, for ${date}: ${owed}`, ctx), ...(c.todayEvents || [])]
@@ -170,7 +171,7 @@ export const counterTools = {
     reset_counter: (s, i, ctx = {}) => {
         const rolled = counterRef(s, i, ctx);
         if (i.clearBacklog) {
-            const cleared = { ...rolled, backlog: 0 };
+            const cleared = { ...rolled, backlog: 0, ...(rolled.steps?.length ? { steps: rolled.steps.map(({ owed: _o, ...x }) => x) } : {}) };
             return { state: replace(s, cleared), result: { success: true, counter: cleared, message: `Cleared the carried-over amount for counter '${rolled.name}'.` } };
         }
         const reset = resetCounter(rolled, ctx);
@@ -264,7 +265,8 @@ export const counterTools = {
             name: x.name,
             target: Math.max(1, Math.round(getTargetForDate(x, today))),
             ...((x.step || 1) !== 1 ? { step: x.step } : {}),
-            ...(anyOrder && x.todayCount ? { done: x.todayCount } : {})
+            ...(anyOrder && x.todayCount ? { done: x.todayCount } : {}),
+            ...(i.keepBacklog === true && x.backlog ? { owed: x.backlog } : {})
         }));
         const keepBacklog = i.keepBacklog === true;
         const notes = [i.notes, ...sources.filter((x) => x.notes).map((x) => `${x.name}: ${x.notes}`)].filter(Boolean).join(' · ');

@@ -369,9 +369,21 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         // Max todayCount or recomputed from today events
         const mergedTodayCount = Math.max(locC.todayCount || 0, remC.todayCount || 0);
 
+        // Items: today's count per item = the larger side (like todayCount); what each item carries over comes from
+        // the side whose total carried over wins, so the umbrella stays the sum of its items (D109).
+        const owedSide = (remC.backlog || 0) > (locC.backlog || 0) ? remC : locC;
+        const steps = locC.steps?.map(st => {
+            const r = remC.steps?.find(x => x.name === st.name);
+            const done = Math.max(st.done || 0, r?.done || 0);
+            const { done: _d, owed: _o, ...rest } = st;
+            const owed = owedSide.steps?.find(x => x.name === st.name)?.owed;
+            return { ...rest, ...(done ? { done } : {}), ...(owed ? { owed } : {}) };
+        });
+
         mergedCounters.push({
             ...remC,
             ...locC,
+            ...(steps ? { steps } : {}),
             todayCount: mergedTodayCount,
             backlog: Math.max(locC.backlog || 0, remC.backlog || 0),
             todayEvents: allEvents

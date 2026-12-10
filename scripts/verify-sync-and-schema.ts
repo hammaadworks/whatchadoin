@@ -18,7 +18,7 @@ process.env.WHATCHADOIN_SYNC = 'off';
 const { stateProblem } = await import('../src/utils/stateShape.ts');
 const { createDefaultState } = await import('../src/types/schema.ts');
 const { storageManager } = await import('../src/services/storageManager.ts');
-const { normalizeRemotePayload } = await import('../src/sync.ts');
+const { normalizeRemotePayload, granularUnionMerge } = await import('../src/sync.ts');
 const { normalizeLoadedState } = await import('../mcp-server/store.ts');
 
 const loaders: Record<string, (s: any) => any> = {
@@ -195,6 +195,18 @@ ok('loadState: template blocks slim at rest ({id, habitId, startTime, duration})
     assert.equal(runTool('start_timer', { habit: 'Nope' }), undefined, 'buttons: refusal becomes a toast, never a throw');
 }
 ok('shared tool runner: one applyTool (services/sharedTools); runTool only adds the toast');
+
+{
+    // D109: a merge keeps each item's carried over from the side whose total wins, so the umbrella stays their sum.
+    const c = { id: 'fz', name: 'FZ', cadence: 'daily', targetCount: 200, stepOrder: 'any', createdAt: 0, lastActiveDate: '2026-12-10', todayEvents: [] };
+    const side = (counter: any) => ({ ...structuredClone(full), counters: [counter] });
+    const loc = side({ ...c, backlog: 1, todayCount: 5, steps: [{ name: 'A', target: 100, done: 5, owed: 1 }, { name: 'B', target: 100 }] });
+    const rem = side({ ...c, backlog: 30, todayCount: 2, steps: [{ name: 'A', target: 100, done: 2, owed: 10 }, { name: 'B', target: 100, owed: 20 }] });
+    const m: any = granularUnionMerge(loc, rem).counters.find((x: any) => x.id === 'fz');
+    assert.equal(m.backlog, 30);
+    assert.deepEqual(m.steps.map((x: any) => [x.done || 0, x.owed || 0]), [[5, 10], [0, 20]]);
+    ok('sync merge: item carried over follows the winning total; today per item = larger side');
+}
 
 console.log(`\nverify-sync-and-schema: ${passedCount()} checks passed`);
 process.exit(0);

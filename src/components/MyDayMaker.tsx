@@ -181,6 +181,12 @@ export default function MyDayMaker({
                         }}>{activeTemplate?.name ? `Template: ${activeTemplate.name}` : 'Template'}</label>
                         <div className="th-actions"
                              style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
+                            <button className="secondary template-delete-btn action-btn template-action-btn" onClick={() => {
+                                setIsModalOpen(false);
+                                deleteTemplate();
+                            }} disabled={!activeTemplateId}>
+                                <Trash2 size={16}/> <span style={{marginLeft: '8px'}}>Delete</span>
+                            </button>
                             <button className="secondary action-btn template-action-btn" onClick={() => {
                                 setIsModalOpen(false);
                                 setEditingTemplateName(activeTemplate?.name || '');
@@ -199,12 +205,6 @@ export default function MyDayMaker({
                                 duplicateTemplate();
                             }} disabled={!activeTemplateId}>
                                 <Copy size={16}/> <span style={{marginLeft: '8px'}}>Duplicate</span>
-                            </button>
-                            <button className="secondary template-delete-btn action-btn template-action-btn" onClick={() => {
-                                setIsModalOpen(false);
-                                deleteTemplate();
-                            }} disabled={!activeTemplateId}>
-                                <Trash2 size={16}/> <span style={{marginLeft: '8px'}}>Delete</span>
                             </button>
                         </div>
                     </div>

@@ -21,6 +21,7 @@ function toStep(raw: unknown): CounterStep | null {
         const s: CounterStep = { name, target: posInt(o.target, 1) };
         if (Number(o.step) > 0) s.step = Number(o.step);
         if (Number(o.done) > 0) s.done = Number(o.done);
+        if (Number(o.owed)) s.owed = Number(o.owed);
         return s;
     }
     let text = String(raw ?? '').trim();
@@ -53,6 +54,11 @@ export function formatCounterSteps(steps: unknown): string {
 export function counterStepsTotal(steps: unknown): number {
     return parseCounterSteps(steps).reduce((sum, s) => sum + s.target, 0);
 }
+
+const round = (n: number) => Math.round(n * 10000) / 10000;
+
+/** An item's carried over from past periods, less what it did today beyond its target (his pick B, 2026-12-10). */
+export const stepCarried = (s: CounterStep, did: number) => round((s.owed || 0) - Math.max(0, did - s.target));
 
 /** In-order split of a running total across items: [100, 100, 37, 0, ...]. Any extra beyond the total goes on the last item. */
 function splitInOrder(list: CounterStep[], count: number): number[] {
@@ -140,16 +146,54 @@ export function clearStepsIfReset<T extends StepsHolder>(c: T): T {
  * Returns the items and the matching todayCount.
  */
 export function rebaseSteps(prev: StepsHolder, nextSteps: unknown, nextOrder: 'any' | undefined): { steps: CounterStep[]; todayCount: number } {
-    const list = parseCounterSteps(nextSteps).map(({ done: _d, ...s }) => s as CounterStep);
+    const old = parseCounterSteps(prev.steps);
+    const owedOf = (name: string) => old.find(o => o.name.toLowerCase() === name.toLowerCase())?.owed;
+    // An item keeps what it owes when the list is edited (matched by name); a new item starts owing nothing.
+    const list = parseCounterSteps(nextSteps).map(({ done: _d, owed: _o, ...s }) => { const owed = owedOf(s.name); return (owed ? { ...s, owed } : s) as CounterStep; });
     const count = prev.todayCount || 0;
     if (nextOrder !== 'any') return { steps: list, todayCount: count };
     let per: number[];
     if (prev.stepOrder === 'any') {
-        const old = parseCounterSteps(prev.steps);
         per = list.map(s => old.find(o => o.name.toLowerCase() === s.name.toLowerCase())?.done || 0);
     } else {
         per = splitInOrder(list, count);
     }
     const steps = list.map((s, i) => (per[i] ? { ...s, done: per[i] } : s));
     return { steps, todayCount: per.reduce((a, b) => a + b, 0) };
+}
+
+/**
+ * A closed period's per-item carry-over (his ask 2026-12-10: a missed SubhanAllah is owed by SubhanAllah, not by the
+ * umbrella). `closed` is the counter before rollover, `periods` how many active periods closed (each adds the item's
+ * target). Owed = owed + periods x target − done in the closed period, so the umbrella's backlog grows by the same sum.
+ */
+export function carryStepsOver(closed: Pick<CounterItem, 'steps' | 'stepOrder' | 'todayCount'>, periods: number): CounterStep[] | undefined {
+    const list = parseCounterSteps(closed.steps);
+    if (list.length === 0) return closed.steps;
+    const per = counterStepProgress(closed, closed.todayCount || 0)!.perStep;
+    return list.map((s, i) => {
+        const owed = round((s.owed || 0) + periods * s.target - (per[i] || 0));
+        const { owed: _o, ...rest } = s;
+        return owed ? { ...rest, owed } : rest;
+    });
+}
+
+/**
+ * What is owed changed by hand or by a past-day count (`delta` > 0 pays off, < 0 adds). It lands on `itemIndex` when
+ * given; a payment otherwise pays the items in list order, an addition goes to the first item.
+ */
+export function payStepsOwed(steps: CounterStep[] | undefined, delta: number, itemIndex?: number): CounterStep[] | undefined {
+    const list = parseCounterSteps(steps);
+    if (list.length === 0 || !delta) return steps;
+    const set = (i: number, owed: number) => { const { owed: _o, ...rest } = list[i]!; list[i] = owed ? { ...rest, owed: round(owed) } : rest; };
+    if (itemIndex !== undefined && itemIndex >= 0 && itemIndex < list.length) { set(itemIndex, (list[itemIndex]!.owed || 0) - delta); return list; }
+    if (delta < 0) { set(0, (list[0]!.owed || 0) - delta); return list; }
+    let left = delta;
+    for (let i = 0; i < list.length && left > 0; i++) {
+        const pay = Math.min(left, Math.max(0, list[i]!.owed || 0));
+        if (pay) { set(i, (list[i]!.owed || 0) - pay); left -= pay; }
+    }
+    // shortcut: a payment beyond everything owed runs the first item ahead (negative owed), like the umbrella's backlog.
+    if (left > 0) set(0, (list[0]!.owed || 0) - left);
+    return list;
 }

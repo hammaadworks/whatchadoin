@@ -3,7 +3,7 @@
  * copy that rolled a counter with no cadence over daily while the app did it weekly). No storage, no browser APIs.
  */
 import type { CounterItem } from '../types/counter';
-import { clearStepsIfReset } from './counterSteps.ts';
+import { carryStepsOver, clearStepsIfReset } from './counterSteps.ts';
 import { addDays, sundayOf } from './localDate.ts';
 
 /**
@@ -38,7 +38,12 @@ export function getTargetForDate(counter: CounterItem, dateStr: string): number 
  */
 export function rolloverCounterIfNeeded(counter: CounterItem, todayStr: string, isActive?: (date: string) => boolean): CounterItem {
     // Any-order umbrella items (e.g. Workout) start each new period at 0 along with the total.
-    return clearStepsIfReset(rolloverCounterBase(counter, todayStr, isActive ?? (() => true)));
+    const rolled = rolloverCounterBase(counter, todayStr, isActive ?? (() => true));
+    const periods = (rolled.pastDaysCount || 0) - (counter.pastDaysCount || 0);
+    const closed = periods > 0 || (rolled.pastTotalDid || 0) !== (counter.pastTotalDid || 0);
+    // Each item carries its own shortfall into the next period (his ask 2026-12-10).
+    const carried = closed && counter.steps?.length && counter.cadence !== 'total' ? { ...rolled, steps: carryStepsOver(counter, periods) } : rolled;
+    return clearStepsIfReset(carried);
 }
 
 /**

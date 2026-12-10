@@ -22,6 +22,22 @@ export default function ConfirmModal({
                                          cancelText = 'Cancel',
                                          isDanger = true
                                      }: ConfirmModalProps) {
+    const confirmBtn = (
+        <button
+            onClick={onConfirm}
+            style={{
+                padding: '8px 16px',
+                background: isDanger ? 'var(--danger)' : 'var(--accent)',
+                color: isDanger ? 'var(--on-danger)' : 'var(--on-accent)',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: '500'
+            }}
+        >
+            {confirmText}
+        </button>
+    );
     return (<BaseModal isOpen={true} onClose={onCancel} title={title} bodyClassName="confirm-body">
             {image && (<img src={image} alt="Helper" style={{
                     width: '100%',
@@ -36,6 +52,8 @@ export default function ConfirmModal({
                 lineHeight: '1.5'
             }}>{message}</p>
             <div style={{marginTop: '24px', display: 'flex', justifyContent: 'flex-end', gap: '8px'}}>
+                {/* Destructive left, safe right (his rule 2026-12-10): a habitual tap on the right never deletes */}
+                {isDanger && confirmBtn}
                 {onCancel && (<button
                         onClick={onCancel}
                         className="secondary"
@@ -43,20 +61,7 @@ export default function ConfirmModal({
                     >
                         {cancelText}
                     </button>)}
-                <button
-                    onClick={onConfirm}
-                    style={{
-                        padding: '8px 16px',
-                        background: isDanger ? 'var(--danger)' : 'var(--accent)',
-                        color: isDanger ? 'var(--on-danger)' : 'var(--on-accent)',
-                        border: 'none',
-                        borderRadius: '8px',
-                        cursor: 'pointer',
-                        fontWeight: '500'
-                    }}
-                >
-                    {confirmText}
-                </button>
+                {!isDanger && confirmBtn}
             </div>
         </BaseModal>);
 }

@@ -27,7 +27,7 @@ import {
     Globe
 } from 'lucide-react';
 import type { CounterItem, CounterCadence } from '../types/counter';
-import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps } from '../utils/counterSteps';
+import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, payStepsOwed } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import TemplatePicker from './TemplatePicker';
 import {PublicSwitch} from './PublicSwitch';
@@ -356,7 +356,8 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
         const orderField = hasSteps && counterForm.stepOrder === 'any' ? 'any' as const : undefined;
         // Editing keeps today's progress per item (any order) or as a running total (in order)
         const rebased = editingCounter && hasSteps ? rebaseSteps(rolledNow(editingCounter), parsedSteps, orderField) : null;
-        const stepsField = hasSteps ? (rebased ? rebased.steps : parsedSteps) : undefined;
+        // A backlog changed in the form moves what the items owe by the same amount, so the umbrella stays their sum
+        const stepsField = hasSteps ? (rebased ? payStepsOwed(rebased.steps, (editingCounter!.backlog || 0) - (Number(counterForm.backlog) || 0)) : parsedSteps) : undefined;
         const validatedStep = Number(counterForm.step) > 0 ? Number(counterForm.step) : 1;
         const validatedTarget = hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
 
@@ -507,7 +508,8 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
             if (c.id === counter.id) {
                 return {
                     ...c,
-                    backlog: adjustedStored
+                    backlog: adjustedStored,
+                    ...(c.steps?.length ? { steps: payStepsOwed(c.steps, -difference) } : {})
                 };
             }
             return c;
@@ -728,7 +730,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                 </span>
                                                 {counter.cadence !== 'total' && (
                                                     <span className="counter-more-fact">
-                                                        Backlog:{' '}
+                                                        Carried over:{' '}
                                                         <strong style={{ color: stats.backlog > 0 ? 'var(--due)' : 'var(--accent)' }}>
                                                             {stats.backlog > 0 ? `+${stats.backlog}` : stats.backlog}
                                                         </strong>
@@ -745,6 +747,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                     {steps.map((s, i) => {
                                                         const did = stepProg?.perStep[i] ?? 0;
                                                         const isDone = did >= s.target;
+                                                        const carried = stepCarried(s, did);
                                                         const state = isDone ? 'is-done' : i === stepProg?.index ? 'is-next' : '';
                                                         const toolsKey = `${counter.id}:${i}`;
                                                         const toolsOpen = anyOrder && isToday && itemTools === toolsKey;
@@ -761,7 +764,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                                     {isDone ? <CheckCircle2 size={14} /> : i + 1}
                                                                 </span>
                                                                 <span className="counter-step-label">{s.name}</span>
-                                                                {s.target > 1 && <span className="counter-step-count">{did} / {s.target}</span>}
+                                                                {s.target > 1 && <span className="counter-step-count">{did} / {s.target}{carried > 0 && <> · {carried} carried over</>}</span>}
                                                                 {isDone && <span className="sr-only"> (done)</span>}
                                                                 {anyOrder && isToday && (
                                                                     <span className="counter-step-actions">
@@ -984,7 +987,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                         <Hash size={42} color="var(--accent)" style={{ opacity: 0.6 }} />
                         <h3 style={{ margin: 0, color: 'var(--text-strong)' }}>No Counters Yet</h3>
                         <p style={{ maxWidth: '400px', fontSize: '13px', lineHeight: 1.5 }}>
-                            Track daily/weekly routines with backlog pacing, or plain counters that count up to a target without dates or backlog.
+                            Track daily/weekly routines where what you miss carries over, or plain counters that count up to a target without dates or carry-over.
                         </p>
                         <button className="primary" onClick={() => handleOpenAddCounter('life')} style={{ padding: '8px 18px', borderRadius: '8px' }}>
                             <Plus size={16} /> Create Your First Counter
@@ -1219,7 +1222,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                                     <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)' }}>
-                                        Accumulated Backlog ({counterForm.unit || 'reps'})
+                                        Carried over ({counterForm.unit || 'reps'})
                                     </label>
                                     <button
                                         type="button"
@@ -1246,7 +1249,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                     style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}
                                 />
                                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.3 }}>
-                                    Cumulative backlog accumulated before today. Adjust this to account for previously completed counts you forgot to log.
+                                    What past days left undone (today's target is not in it). Adjust it for counts you did but forgot to log.
                                 </div>
                             </div>
                         )}
@@ -1389,7 +1392,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                     lineHeight: 1.4
                                 }}>
                                     <strong style={{ color: 'var(--text-strong)', display: 'block', marginBottom: '2px' }}>Plain Counter (No date bound)</strong>
-                                    This counter has no backlog or historical dates. Applying will directly update the target to {targetChangeModal.newTarget} {targetChangeModal.counter.unit || 'reps'}.
+                                    This counter has no carry-over or historical dates. Applying will directly update the target to {targetChangeModal.newTarget} {targetChangeModal.counter.unit || 'reps'}.
                                 </div>
                             ) : (
                                 <div>
@@ -1480,7 +1483,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                 onClose={() => setBacklogEditModal(null)}
                 maxWidth="440px"
                 bodyClassName="modal-body-fixed-footer"
-                title={backlogEditModal ? `Edit Backlog for "${backlogEditModal.counter.name}"` : ''}
+                title={backlogEditModal ? `Edit carried over for "${backlogEditModal.counter.name}"` : ''}
             >
                 {backlogEditModal && (
                     <form onSubmit={handleSaveBacklogEdit} className="modal-form-layout">
@@ -1497,7 +1500,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             }}>
                                 <div>
                                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-secondary)', fontWeight: '700', letterSpacing: '0.5px' }}>
-                                        Current Live Backlog
+                                        Carried over now
                                     </span>
                                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                                         {backlogEditModal.currentBacklog > 0 ? 'Catching up' : (backlogEditModal.currentBacklog === 0 ? 'On track' : 'Ahead of target')}
@@ -1531,7 +1534,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                             textDecoration: 'underline'
                                         }}
                                     >
-                                        Set to 0 (Clear Backlog)
+                                        Set to 0 (clear carried over)
                                     </button>
                                 </div>
                                 <input
@@ -1592,7 +1595,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                 className="primary"
                                 style={{ padding: '8px 20px', borderRadius: '8px', fontWeight: '700' }}
                             >
-                                Save Backlog
+                                Save carried over
                             </button>
                         </div>
                     </form>

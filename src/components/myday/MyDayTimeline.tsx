@@ -8,6 +8,7 @@ import {readableInk} from '../../utils/colors';
 import {BlockTimeInputs} from './BlockTimeInputs';
 import {getLayout, MIN_BLOCK_PX} from './layout';
 import {formatRange, formatTime} from './timeFormat';
+import {dispatchAppEvent} from '../../utils/events';
 
 /** A transparent drag image: while moving a block, the drop marker is the only preview (it shows the real landing spot). */
 const EMPTY_DRAG_IMAGE = typeof Image !== 'undefined' ? Object.assign(new Image(), {src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}) : null;
@@ -48,6 +49,7 @@ export default function MyDayTimeline({
     // The handlers read the ref: a dragend can re-render before the drop handler runs, and state would read null there.
     const movingRef = useRef(moving);
     const setMoving = (m: typeof moving) => { movingRef.current = m; setMovingState(m); };
+    const lastTap = useRef<{id: string; at: number; x: number; y: number} | null>(null);
 
     const laidOutBlocks = getLayout(blocks, zoomLevel);
     const scale = buildTimelineScale(laidOutBlocks, zoomLevel, MIN_BLOCK_PX);
@@ -292,6 +294,17 @@ export default function MyDayTimeline({
                     data-moving={moving?.id === block.id ? 'true' : undefined}
                     data-crowded={!isExpanded && (block.width ?? 100) < 60 ? 'true' : undefined}
                     draggable={!isMasked}
+                    onPointerUp={isMasked || isBundleBlock || !block.habitId ? undefined : (e) => {
+                        // Double tap (phone) or double click (PC) opens the habit's info; own timing because iOS
+                        // web views don't fire dblclick reliably. Taps on the block's own controls don't count.
+                        if ((e.target as HTMLElement).closest('button, input, select, textarea, .no-drag')) return;
+                        const last = lastTap.current;
+                        const now = e.timeStamp;
+                        if (last && last.id === block.id && now - last.at < 350 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
+                            lastTap.current = null;
+                            dispatchAppEvent('open-habit-info', String(block.habitId));
+                        } else lastTap.current = {id: block.id, at: now, x: e.clientX, y: e.clientY};
+                    }}
                     onDragStart={isMasked ? undefined : (e) => {
                         e.dataTransfer.setData('source', 'timeline');
                         e.dataTransfer.setData('blockId', block.originalId || block.id);

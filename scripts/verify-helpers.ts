@@ -135,4 +135,29 @@ ok('pane resize: snap to rail, minimum width, middle pane keeps room');
     ok('now island: now, else missed within the hour, else next; never anytime habits');
 }
 
+{
+    // His ask 2026-12-10: a short item owes its own shortfall next day; the umbrella's backlog is their sum.
+    const { rolloverCounterIfNeeded } = await import('../src/utils/counterModel.ts');
+    const { counterStepProgress, stepCarried, payStepsOwed } = await import('../src/utils/counterSteps.ts');
+    const fz = { id: 'fz', name: 'Face Zikr', cadence: 'daily' as const, targetCount: 200, stepOrder: 'any' as const, createdAt: 0,
+        steps: [{ name: 'SubhanAllah', target: 100, done: 99 }, { name: 'Alhamdulillah', target: 100, done: 100 }],
+        backlog: 0, todayCount: 199, lastActiveDate: '2026-12-10', pastDaysCount: 0, pastTotalDid: 0 };
+    const d1 = rolloverCounterIfNeeded(fz, '2026-12-11');
+    assert.deepEqual(d1.steps!.map((x) => stepCarried(x, 0)), [1, 0]); // target stays 100; 1 carried over apart
+    assert.equal(stepCarried(d1.steps![0]!, 101), 0); // one extra today pays it off live
+    assert.equal(d1.backlog, 1);
+    assert.ok(d1.steps!.every((x) => !x.done));
+    const d3 = rolloverCounterIfNeeded(d1, '2026-12-13'); // two whole days missed
+    assert.deepEqual(d3.steps!.map((x) => x.owed), [201, 200]);
+    assert.equal(d3.backlog, 401);
+    assert.equal(counterStepProgress(d3, 0)!.target, 100); // today's target never includes what is carried
+    const paid = payStepsOwed(d3.steps, 250)!; // a past-day count pays items in order
+    assert.deepEqual(payStepsOwed(d3.steps, 34, 1)!.map((x) => x.owed || 0), [201, 166]); // a linked item pays its own
+    assert.deepEqual(paid.map((x) => x.owed || 0), [0, 151]);
+    const { carriedOverLive } = await import('../src/utils/counterStore.ts');
+    assert.equal(carriedOverLive(40000, 8000, 0), 40000); // Walk: today's 8000 is not carried over
+    assert.equal(carriedOverLive(40000, 8000, 9000), 39000);
+    ok('carried over is past days only, per item and per counter; today\'s target stays apart');
+}
+
 console.log(`\nverify-helpers: ${passedCount()} checks passed`);

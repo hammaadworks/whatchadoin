@@ -113,10 +113,10 @@ export default function HabitInfoModal({
                         </div>
                     )}
                     <StreakChip habitId={habit.id}/>
-                    {/* Always show each setting's state, so nothing needs Edit to check (his ask 2026-12-09). */}
+                    {/* Always show each setting's state, so nothing needs Edit to check (his ask 2026-12-09); same order as the habit row: carry-over, timed, public (2026-12-10). */}
                     {[
-                        habit.trackTime ? {Icon: Timer, label: habit.autoDone ? 'Timed · done at its length' : 'Timed · you tick it'} : {Icon: Timer, label: 'Not timed', off: true},
                         carriesOver(habit) ? {Icon: Inbox, label: 'Carries over'} : {Icon: Hourglass, label: 'No carry-over', off: true},
+                        habit.trackTime ? {Icon: Timer, label: habit.autoDone ? 'Timed · done at its length' : 'Timed · you tick it'} : {Icon: Timer, label: 'Not timed', off: true},
                         ...(habit.startDate ? [{Icon: CalendarClock, label: `Starts ${new Date(`${habit.startDate}T00:00`).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`}] : []),
                         habit.isPublic ? {Icon: Globe, label: 'Public', color: 'var(--success)'} : {Icon: Lock, label: 'Private', off: true},
                     ].map(({Icon, label, off, color}: {Icon?: typeof Timer; label: string; off?: boolean; color?: string}) => (
@@ -230,14 +230,6 @@ export default function HabitInfoModal({
                 <div style={{display: 'flex', gap: '8px', marginTop: '8px'}}>
                     <button
                         type="button"
-                        className="secondary"
-                        onClick={onClose}
-                        style={{flex: 1, padding: '10px 0', borderRadius: '6px', fontWeight: '500'}}
-                    >
-                        Close
-                    </button>
-                    <button
-                        type="button"
                         className="primary"
                         onClick={onEdit}
                         style={{
@@ -252,6 +244,15 @@ export default function HabitInfoModal({
                         }}
                     >
                         <Pencil size={14} /> Edit Habit
+                    </button>
+                    {/* Safe action on the right, where habit taps land (his rule 2026-12-10); Edit on the left. */}
+                    <button
+                        type="button"
+                        className="secondary"
+                        onClick={onClose}
+                        style={{flex: 1, padding: '10px 0', borderRadius: '6px', fontWeight: '500'}}
+                    >
+                        Close
                     </button>
                 </div>
             </div>

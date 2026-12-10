@@ -79,7 +79,7 @@ function moveLinkedCounters(s: WhatchadoinState, h: Habit, before: string[], aft
             const rolled = rolloverScoped(c, today, s.routines);
             return inCurrentPeriod(rolled, date, today)
                 ? recordCounterDelta(rolled, sign * hit.amount, h.name, hit.itemIndex, ctx)
-                : recordPastDelta(rolled, sign * hit.amount, h.name, date, ctx);
+                : recordPastDelta(rolled, sign * hit.amount, h.name, date, ctx, hit.itemIndex);
         });
     }
     return counters === s.counters ? s : { ...s, counters };

@@ -18,6 +18,7 @@ export interface CounterStep {
     target: number;           // count for this item in a period, e.g. 100
     step?: number;            // tap size for this item (any-order umbrellas), e.g. 4
     done?: number;            // count this period (any-order umbrellas only; in-order steps derive it from todayCount)
+    owed?: number;            // carried over from past periods for this item (his ask 2026-12-10); shown apart from today's target
 }
 
 export interface CounterItem {

@@ -137,7 +137,8 @@ export interface CounterStats {
 /**
  * Calculates current pacing, remaining targets, and live backlog.
  * Formula:
- * Live Backlog = counter.backlog + currentPeriodTarget - todayCount.
+ * Carried over (live) = what past periods left, less anything done today beyond today's target (his rule
+ * 2026-12-10: "target is today, carried over is for the past"; today's own shortfall moves over only at rollover).
  * Exactly verifies:
  * Day 1: Target 10, Did 2 -> Backlog = 8
  * Day 2: Target 10, Did 0 -> Backlog = 18
@@ -150,6 +151,10 @@ export interface CounterStats {
  * Day 9: Target 20, Did 30 -> Backlog = -15
  * Day 10: Target 20, Did 5 -> Backlog = 0
  */
+/** What past periods left, less today's extra beyond `target` (extra pays it off live). */
+export const carriedOverLive = (stored: number, target: number, did: number) =>
+    Math.round((stored - Math.max(0, did - target)) * 10000) / 10000;
+
 export function calculateCounterStats(
     counter: CounterItem,
     dateStr: string,
@@ -198,7 +203,7 @@ export function calculateCounterStats(
     let weekTotal = todayCount;
     let dailyPace: number | undefined = undefined;
 
-    let backlog = Math.round(((counter.backlog || 0) + (effectiveTarget - todayCount)) * 10000) / 10000;
+    let backlog = carriedOverLive(counter.backlog || 0, effectiveTarget, todayCount);
 
     if (counter.cadence === 'daily') {
         targetToday = effectiveTarget;
@@ -222,7 +227,7 @@ export function calculateCounterStats(
         targetToday = effectiveTarget;
         remainingToday = Math.max(0, Math.round((effectiveTarget - todayCount) * 10000) / 10000);
 
-        backlog = Math.round(((counter.backlog || 0) + (effectiveTarget - todayCount)) * 10000) / 10000;
+        backlog = carriedOverLive(counter.backlog || 0, effectiveTarget, todayCount);
 
         if (counter.isNegative) {
             isMet = todayCount <= effectiveTarget;

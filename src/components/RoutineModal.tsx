@@ -253,6 +253,16 @@ export default function RoutineModal({
               Save Routine
             </button>
 
+            <button
+              type="button"
+              onClick={() => { archive(editRoutine); setRoutineModalView('list'); }}
+              disabled={!canArchive}
+              className="secondary"
+              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', fontSize: '13px', border: '1px solid var(--panel-border)', opacity: canArchive ? 1 : 0.5, cursor: canArchive ? 'pointer' : 'not-allowed' }}
+            >
+              <Archive size={14} /> Archive
+            </button>
+
             <button 
               onClick={() => {
                 const newId = Date.now().toString();
@@ -269,15 +279,6 @@ export default function RoutineModal({
               <Copy size={14} /> Duplicate
             </button>
 
-            <button
-              type="button"
-              onClick={() => { archive(editRoutine); setRoutineModalView('list'); }}
-              disabled={!canArchive}
-              className="secondary"
-              style={{ flex: '1 1 calc(50% - 4px)', padding: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', borderRadius: '8px', fontSize: '13px', border: '1px solid var(--panel-border)', opacity: canArchive ? 1 : 0.5, cursor: canArchive ? 'pointer' : 'not-allowed' }}
-            >
-              <Archive size={14} /> Archive
-            </button>
             {!canArchive && (
               <div role="note" style={{ flex: '1 1 100%', fontSize: '12px', color: 'var(--text-secondary)' }}>
                 Your only active routine can't be archived. Create another first.

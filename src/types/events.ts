@@ -23,6 +23,8 @@ export interface AppEventMap {
     /** Where the assistant dock goes ('bottom', 'closed', ...). */
     'wcd:ai-dock': string;
     'navigate-to-milestone': { date: string; name?: string };
+    /** Habit id whose info window opens (double tap on a My Day block, his ask 2026-12-10). */
+    'open-habit-info': string;
     'fab:add-habits': void;
     'fab:add-myday': void;
     'fab:add-task': void;
