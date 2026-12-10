@@ -273,6 +273,9 @@ ok('10 complete score: habits + Gist counters today; limits met while under; hab
     assert.equal(resolveCounterLink(links[1]!, [face, walk])?.itemIndex, 1, 'case and hyphens ignored');
     assert.equal(resolveCounterLink(links[2]!, [face, walk])?.counterId, 'w', 'a counter without items');
     assert.equal(resolveCounterLink(links[3]!, [face, walk]), null, 'unknown name stays unresolved');
+    const dots = { ...face, steps: [{ name: 'La ilaha illallahu wahdahu la sharika lah...', target: 100 }] };
+    const dotLink = parseCounterLinks(`+100 ${counterLinkTag('Face Zikr', dots.steps[0]!.name)}`)[0]!;
+    assert.equal(resolveCounterLink(dotLink, [dots])?.itemIndex, 0, 'an item name ending in "..." resolves from its own tag');
     assert.equal(parseCounterLinks('SubhanAllah x33 +34').length, 0, 'a bare +34 is not a link');
     assert.equal(parseCounterLinks('a+34 @Walk').length, 0, 'must start a word');
     assert.equal(mapCounterLinks('+1 @Walk and +1 @Walk', r => `[${r}]`), '[+1 @Walk] and [+1 @Walk]', 'one pass, each once');

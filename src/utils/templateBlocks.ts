@@ -113,3 +113,24 @@ export function fillState(s: WhatchadoinState): WhatchadoinState {
     const goals = paintGoals(s.goals, s.settings.lifeAreas);
     return { ...s, goals, routines: s.routines.map((r) => fillRoutine(paintRoutine(r, s.settings.lifeAreas), goals)) };
 }
+
+/**
+ * A deleted habit leaves no blocks or bundle items behind (one rule for the app and the MCP; 2026-12-10 the MCP's
+ * delete_habit left a ghost "2 Sunnah Maghrib" block). Bundle blocks drop the habit and re-pack; an empty one goes.
+ */
+export function withoutHabit<R extends Pick<Routine, 'templates' | 'habitBundles'>>(r: R, id: string): Pick<Routine, 'templates' | 'habitBundles'> {
+    const templates = (r.templates || []).map(t => ({
+        ...t,
+        blocks: (t.blocks || []).map((b: any) => {
+            if (b.isBundle && Array.isArray(b.subBlocks)) {
+                let offset = 0;
+                const subBlocks = b.subBlocks.filter((sub: any) => sub.habitId !== id)
+                    .map((sub: any) => { const out = { ...sub, startTimeOffset: offset }; offset += sub.duration || 0; return out; });
+                return subBlocks.length ? { ...b, subBlocks, duration: offset } : null;
+            }
+            return b.habitId === id ? null : b;
+        }).filter(Boolean)
+    }));
+    const habitBundles = (r.habitBundles || []).map(b => ({ ...b, items: (b.items || []).filter(i => i.habitId !== id) })).filter(b => b.items.length > 0);
+    return { templates, habitBundles };
+}

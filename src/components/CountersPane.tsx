@@ -27,6 +27,7 @@ import {
     Globe
 } from 'lucide-react';
 import type { CounterItem, CounterCadence } from '../types/counter';
+import ClipText from './ClipText';
 import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, payStepsOwed } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import TemplatePicker from './TemplatePicker';
@@ -667,10 +668,10 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                     {anyOrder && stepProg
                                                         ? (stepProg.allDone
                                                             ? <>All {steps.length} done{periodWord}</>
-                                                            : <><strong className="counter-row-next-fixed">{stepProg.finished} of {steps.length}</strong> done<span className="counter-row-next-of counter-row-next-rest">next: {nextStep} {stepProg.done}/{stepProg.target}</span></>)
+                                                            : <><strong className="counter-row-next-fixed">{stepProg.finished} of {steps.length}</strong> done<span className="counter-row-next-of counter-row-next-rest">next: <ClipText text={nextStep!} still/> {stepProg.done}/{stepProg.target}</span></>)
                                                         : stepProg && nextStep
                                                         ? <>
-                                                            <strong>{nextStep}</strong>
+                                                            <strong><ClipText text={nextStep} still/></strong>
                                                             {stepProg.target > 1 && <span className="counter-row-next-count">{stepProg.done} / {stepProg.target}</span>}
                                                             <span className="counter-row-next-of">step {stepProg.index + 1} of {steps.length}</span>
                                                         </>
@@ -763,7 +764,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                                                 <span className="counter-step-mark" aria-hidden="true">
                                                                     {isDone ? <CheckCircle2 size={14} /> : i + 1}
                                                                 </span>
-                                                                <span className="counter-step-label">{s.name}</span>
+                                                                <span className="counter-step-label"><ClipText text={s.name}/></span>
                                                                 {s.target > 1 && <span className="counter-step-count">{did} / {s.target}{carried > 0 && <> · {carried} carried over</>}</span>}
                                                                 {isDone && <span className="sr-only"> (done)</span>}
                                                                 {anyOrder && isToday && (
@@ -1749,7 +1750,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                 )}
                                 <div className="focus-item-title">
                                     <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: 'var(--text-strong)' }} aria-live="polite">
-                                        {item ? item.name : showStep ? focusProg!.name : focusClickerCounter.name}
+                                        <ClipText text={item ? item.name : showStep ? focusProg!.name! : focusClickerCounter.name} max={item || showStep ? 20 : 60}/>
                                     </h2>
                                     <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                                         {item
@@ -1813,7 +1814,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                                 {item ? (
                                     <span>
                                         {itemDid >= item.target
-                                            ? <strong style={{ color: 'var(--accent)' }}>{item.name} done</strong>
+                                            ? <strong style={{ color: 'var(--accent)' }}><ClipText text={item.name}/> done</strong>
                                             : <>{Math.round((item.target - itemDid) * 10000) / 10000} to go</>}
                                         {' · '}{stats.todayCount} / {stats.todayTarget} in total
                                     </span>

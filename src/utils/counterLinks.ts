@@ -32,7 +32,8 @@ function trimLink(m: RegExpMatchArray): { link: CounterLink; tail: string } {
     const raw = m[0].slice(0, m[0].length - tail.length);
     return { link: { amount: Number(m[1]), counter: m[3] !== undefined ? m[2]! : last, item: m[3] !== undefined ? last : undefined, raw }, tail };
 }
-const norm = (s: string) => s.replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// Trailing punctuation never counts on either side: a link drops it (trimLink), so a name ending in "..." must too.
+const norm = (s: string) => s.replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '').trim().toLowerCase();
 const hyphen = (s: string) => s.trim().replace(/[\s/]+/g, '-');
 
 /** The text to write for a link: "@Face-Zikr/SubhanAllah". */

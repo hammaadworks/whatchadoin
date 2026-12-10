@@ -4,6 +4,7 @@ import {getVaultMemos} from '../../services/vaultMemos';
 import {currentCounters} from '../../utils/counterStore';
 import {mapCounterLinks, parseCounterLinks, resolveCounterLink} from '../../utils/counterLinks';
 import {taskLineIndex} from '../../utils/habitSteps';
+import ClipText from '../ClipText';
 
 /** "[[Note]]" / "[[Note|label]]" become links to the vault note (a "#note:" href passes the Markdown URL filter). */
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
@@ -18,7 +19,7 @@ function CounterChip({raw}: {raw: string}) {
     if (!hit) return <span className="desc-counter-chip" data-unknown="true" title={`No counter named "${link?.counter.replace(/-/g, ' ')}${link?.item ? ` / ${link.item.replace(/-/g, ' ')}` : ''}": check the spelling`}>{raw} ?</span>;
     return (
         <span className="desc-counter-chip" title={`Ticking this step adds ${hit.amount} to ${hit.counterName}${hit.itemName ? ` › ${hit.itemName}` : ''}`}>
-            +{hit.amount} {hit.counterName}{hit.itemName ? ` › ${hit.itemName}` : ''}
+            +{hit.amount} {hit.counterName}{hit.itemName ? <> › <ClipText text={hit.itemName}/></> : ''}
         </span>
     );
 }

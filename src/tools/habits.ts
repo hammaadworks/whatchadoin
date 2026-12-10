@@ -13,6 +13,7 @@ import { inCurrentPeriod, recordCounterDelta, recordPastDelta } from './counters
 import { rolloverScoped } from '../utils/counterScope.ts';
 import { parseTags } from '../utils/habitTags.ts';
 import { todayYmd } from '../utils/localDate.ts';
+import { withoutHabit } from '../utils/templateBlocks.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { startsPublic } from '../utils/publicItems.ts';
 import { DAYS_OF_WEEK } from '../utils/time.ts';
@@ -191,7 +192,8 @@ export const habitTools = {
 
     delete_habit: (s, i) => {
         const h = habitRef(s, i);
-        return { state: replaceHabit(s, h, null), result: { success: true, habit: h, message: `Deleted habit '${h.name}'.` } };
+        const state = withActiveRoutine(replaceHabit(s, h, null), (r) => withoutHabit(r, h.id)); // its blocks and bundle items go too
+        return { state, result: { success: true, habit: h, message: `Deleted habit '${h.name}' and its blocks.` } };
     },
 
     /** Ticks or unticks a habit for a day; flips when `completed` is not given. */

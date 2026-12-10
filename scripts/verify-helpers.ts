@@ -160,4 +160,17 @@ ok('pane resize: snap to rail, minimum width, middle pane keeps room');
     ok('carried over is past days only, per item and per counter; today\'s target stays apart');
 }
 
+{
+    const { withoutHabit } = await import('../src/utils/templateBlocks.ts');
+    const r: any = { templates: [{ id: 't', blocks: [{ id: 'a', habitId: 'x', startTime: 0, duration: 10 }, { id: 'b', habitId: 'y', startTime: 10, duration: 10 },
+        { id: 'c', isBundle: true, startTime: 20, duration: 30, subBlocks: [{ habitId: 'x', duration: 10, startTimeOffset: 0 }, { habitId: 'y', duration: 20, startTimeOffset: 10 }] }] }],
+        habitBundles: [{ id: 'B', items: [{ habitId: 'x' }] }, { id: 'C', items: [{ habitId: 'x' }, { habitId: 'y' }] }] };
+    const out = withoutHabit(r, 'x');
+    const blocks: any[] = out.templates![0]!.blocks;
+    assert.deepEqual(blocks.map((b) => b.id), ['b', 'c']);
+    assert.deepEqual([blocks[1].duration, blocks[1].subBlocks[0].startTimeOffset], [20, 0]);
+    assert.deepEqual(out.habitBundles!.map((b: any) => b.id), ['C']);
+    ok('deleting a habit removes its blocks and bundle items (app and MCP share one rule)');
+}
+
 console.log(`\nverify-helpers: ${passedCount()} checks passed`);

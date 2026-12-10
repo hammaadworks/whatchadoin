@@ -45,6 +45,7 @@ import {habitFromForm, habitToForm, newHabitForm, type HabitForm} from '../utils
 import MilestoneFormModal from './habits/MilestoneFormModal';
 import HabitInfoModal from './habits/HabitInfoModal';
 import { addAppEventListener } from '../utils/events';
+import { withoutHabit } from '../utils/templateBlocks';
 import { habitMatchesQuery } from '../utils/habitTags';
 
 
@@ -401,42 +402,12 @@ export default function HabitsPane({
                 // 1. Delete the goal from the pane
                 setHabits((habits || []).filter(g => g.id !== id));
 
-                // 2. Cascade delete blocks from the timeline
-                if (templates && setTemplates) {
-                    const updatedTemplates = templates.map(t => ({
-                        ...t,
-                        blocks: (t.blocks || []).map((b: any) => {
-                            if (b.isBundle && Array.isArray(b.subBlocks)) {
-                                const remainingSubs = b.subBlocks.filter((sub: any) => sub.habitId !== id);
-                                if (remainingSubs.length === 0) return null;
-                                let offset = 0;
-                                const recomputedSubs = remainingSubs.map((sub: any) => {
-                                    const updated = { ...sub, startTimeOffset: offset };
-                                    offset += (sub.duration || 0);
-                                    return updated;
-                                });
-                                return {
-                                    ...b,
-                                    subBlocks: recomputedSubs,
-                                    duration: offset
-                                };
-                            }
-                            return b.habitId === id ? null : b;
-                        }).filter(Boolean)
-                    }));
-                    setTemplates(updatedTemplates);
-                }
-
-                // 3. Cascade update bundles
+                // 2. Its blocks and bundle items go too (one rule with the MCP: utils/templateBlocks withoutHabit)
                 const currentBundles: HabitBundle[] = activeRoutine?.habitBundles || [];
-                if (currentBundles.some(b => (b.items || []).some(i => i.habitId === id))) {
-                    const updatedBundles = currentBundles.map(b => ({
-                        ...b,
-                        items: (b.items || []).filter(i => i.habitId !== id)
-                    })).filter(b => b.items.length > 0);
-                    if (updateActiveRoutine) {
-                        updateActiveRoutine({ habitBundles: updatedBundles });
-                    }
+                const cleaned = withoutHabit({ templates: templates || [], habitBundles: currentBundles }, id);
+                if (templates && setTemplates) setTemplates(cleaned.templates as any);
+                if (updateActiveRoutine && currentBundles.some(b => (b.items || []).some(i => i.habitId === id))) {
+                    updateActiveRoutine({ habitBundles: cleaned.habitBundles });
                 }
 
                 setShowHabitModal(false);

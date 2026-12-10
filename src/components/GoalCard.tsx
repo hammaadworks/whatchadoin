@@ -74,7 +74,7 @@ export default function GoalCard({
                 e.stopPropagation();
                 if (onCardClick) onCardClick(goal);
             }}>
-                <span className="item-title clamp-2" title={goal.name}>{goal.name}</span>
+                <span className="item-title">{goal.name}</span>{/* goal names are never cut (his rule 2026-12-10) */}
                 {(age || goal.desc || linkedCount > 0) && (
                     <span className="goal-row-sub">
                         {age && (

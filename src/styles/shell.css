@@ -1496,7 +1496,7 @@ input, textarea {
 }
 
 /* Opens on hover; not while dragging, so the green drop marker stays in view (his report 2026-12-09) */
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) {
     height: auto !important;
     min-height: 64px !important;
     overflow: visible;
@@ -1505,13 +1505,13 @@ input, textarea {
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.3) !important;
 }
 
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-meta,
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > div > button,
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > button {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) .time-block-meta,
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) > div > button,
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) > button {
     display: inline-flex !important;
 }
 
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) > div {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) > div {
     flex-wrap: wrap !important;
 }
 
@@ -1528,7 +1528,7 @@ input, textarea {
     display: inline;
 }
 
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-range {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) .time-block-range {
     display: none;
 }
 
@@ -1757,7 +1757,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 /* A crowded block keeps its own column on hover (it only grows taller via [data-compact]).
    Moving it to the left edge pulled it out from under the cursor: hover ended, it jumped back, and it flickered. */
 
-.time-block[data-crowded]:is(:focus-within, :hover) .time-block-range {
+.time-block[data-crowded]:is(:focus-visible, :has(:focus-visible)) .time-block-range {
     display: none;
 }
 
@@ -1777,7 +1777,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 /* editing a short block: the title keeps its own line, the time controls wrap beneath it */
-.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-within, :hover) .time-block-title {
+.timeline-grid:not([data-dragging]) .time-block[data-compact]:is(:focus-visible, :has(:focus-visible)) .time-block-title {
     flex: 1 0 100% !important;
     white-space: normal !important;
 }
@@ -3069,3 +3069,45 @@ button.week-offday-chip[aria-pressed="true"] {
     font-weight: 600; color: var(--accent); border: 1px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
+
+/* Clipped long names (ClipText): tap shows the full text */
+.clip-text { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.clip-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+/* A block opens on hover (mouse only) or keyboard focus, never on a click or tap (his ask 2026-12-10): a click does
+   nothing, a double click opens the habit info. Touch screens have no hover, so a tap leaves the block as it is. */
+@media (hover: hover) {
+    /* Opens on hover; not while dragging, so the green drop marker stays in view (his report 2026-12-09) */
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover {
+        height: auto !important;
+        min-height: 64px !important;
+        overflow: visible;
+        z-index: 40 !important;
+        /* keeps its own solid colour while it opens; the soft lift says "this one is active" */
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.3) !important;
+    }
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover .time-block-meta,
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover > div > button,
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover > button {
+        display: inline-flex !important;
+    }
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover > div {
+        flex-wrap: wrap !important;
+    }
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover .time-block-range {
+        display: none;
+    }
+    /* A crowded block keeps its own column on hover (it only grows taller via [data-compact]).
+       Moving it to the left edge pulled it out from under the cursor: hover ended, it jumped back, and it flickered. */
+    
+    .time-block[data-crowded]:hover .time-block-range {
+        display: none;
+    }
+    /* editing a short block: the title keeps its own line, the time controls wrap beneath it */
+    .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover .time-block-title {
+        flex: 1 0 100% !important;
+        white-space: normal !important;
+    }
+}
+/* an opened name inside a counter chip wraps instead of being cut again by the chip */
+.desc-counter-chip:has(.clip-text[aria-expanded="true"]) { white-space: normal; overflow: visible; border-radius: 10px; }
