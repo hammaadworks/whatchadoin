@@ -534,6 +534,7 @@ export default function HabitsPane({
     }, [effectiveDate, isCalendarTab, calendarSubTab]);
 
     useEffect(() => addAppEventListener('open-habit-info', e => setInfoHabitId(e.detail)), []);
+    useEffect(() => addAppEventListener('open-counter', () => setInfoHabitId(null)), []);
 
     useEffect(() => {
         const unsubscribe = addAppEventListener('navigate-to-milestone', () => {

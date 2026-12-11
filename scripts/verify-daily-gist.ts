@@ -283,6 +283,18 @@ ok('10 complete score: habits + Gist counters today; limits met while under; hab
 }
 ok('11 counter links: +N @Counter/Item parsed, resolved by name (case/hyphens), unknown kept, one-pass rewrite');
 
+// ---- 11b. bare "@Counter" shortcuts open a counter and never add (his ask 2026-12-10) ----
+{
+    const { parseCounterLinks, parseCounterGoLinks, mapCounterGoLinks, resolveCounterLink } = await import('../src/utils/counterLinks.ts');
+    const walk: any = { id: 'w', name: 'Walk', cadence: 'daily', targetCount: 10000, backlog: 0, todayCount: 0, lastActiveDate: '', createdAt: 0 };
+    const text = '1. [ ] Reps (@Walk) and +500 @Walk, mail a@b.com, https://x.com/@me';
+    assert.deepEqual(parseCounterGoLinks(text).map(l => [l.counter, l.amount, l.raw]), [['Walk', 0, '@Walk']], 'only the bare one; "+500 @Walk", emails and URLs are not shortcuts');
+    assert.deepEqual(parseCounterLinks('Go: @Walk').length, 0, 'a shortcut never adds');
+    assert.equal(resolveCounterLink(parseCounterGoLinks('@walk')[0]!, [walk])?.counterId, 'w', 'resolved by name like a link');
+    assert.equal(mapCounterGoLinks('(@Walk). +1 @Walk', r => `[${r}]`), '([@Walk]). +1 @Walk', 'punctuation stays outside; amount links untouched');
+}
+ok('11b counter shortcuts: bare @Counter opens, never adds, leaves +N links alone');
+
 // ---- 12. the steps decide (his rule 2026-12-09) ----
 {
     const { habitTools } = await import('../src/tools/habits.ts');

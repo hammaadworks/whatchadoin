@@ -102,6 +102,7 @@ export default function HabitFormModal({
                             <li><code>1. [ ] Step</code> a step you tick each day</li>
                             <li><code>[[Note]]</code> links a note (opens in Obsidian)</li>
                             <li><code>+34 @Counter/Item</code> on a step: ticking adds 34 to that counter. Type <code>@</code> to pick one</li>
+                            <li><code>@Counter</code> with no number: a shortcut that opens that counter</li>
                         </ul>
                     </div>
                     <div>
@@ -474,8 +475,8 @@ export default function HabitFormModal({
                             <input type="checkbox" className="checkbox-square" checked={!!form.autoDone}
                                    onChange={(e) => setForm({...form, autoDone: e.target.checked})}/>
                             <span>
-                                <span className="habit-carry-title">Done when time is reached</span>
-                                <span className="habit-carry-hint">Ticks itself once the day's minutes reach the planned length (Focused Work). Leave off when something else is the goal, like 100 push-ups: you tick it.</span>
+                                <span className="habit-carry-title">Tick it for me when the time is done</span>
+                                <span className="habit-carry-hint">For habits where the time is the goal. Reading is 30 min: read 15 in the morning and 15 at night, and it ticks itself at 30. Leave off when finishing is the goal: a 5 km run is done at 5 km, however long it takes.</span>
                             </span>
                         </label>
                     )}

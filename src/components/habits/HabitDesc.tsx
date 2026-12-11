@@ -2,7 +2,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {getVaultMemos} from '../../services/vaultMemos';
 import {currentCounters} from '../../utils/counterStore';
-import {mapCounterLinks, parseCounterLinks, resolveCounterLink} from '../../utils/counterLinks';
+import {mapCounterGoLinks, mapCounterLinks, parseCounterGoLinks, parseCounterLinks, resolveCounterLink} from '../../utils/counterLinks';
+import {dispatchAppEvent} from '../../utils/events';
 import {taskLineIndex} from '../../utils/habitSteps';
 import ClipText from '../ClipText';
 
@@ -12,6 +13,20 @@ const withNoteLinks = (md: string) => md.replace(WIKILINK, (_m, note: string, la
 
 /** "+34 @Face-Zikr/SubhanAllah" becomes a "#counter:" link the renderer draws as a chip. */
 const withCounterLinks = (md: string) => mapCounterLinks(md, raw => `[${raw}](#counter:${encodeURIComponent(raw)})`);
+/** A bare "@Workout" becomes a "#go-counter:" link: a chip that opens that counter. Runs first, so "+34 @X" is never taken. */
+const withCounterGoLinks = (md: string) => mapCounterGoLinks(md, raw => `[${raw}](#go-counter:${encodeURIComponent(raw)})`);
+
+function CounterGoChip({raw}: {raw: string}) {
+    const link = parseCounterGoLinks(raw)[0];
+    const hit = link && resolveCounterLink(link, currentCounters());
+    if (!hit) return <span className="desc-counter-chip" data-unknown="true" title={`No counter named "${link?.counter.replace(/-/g, ' ')}${link?.item ? ` / ${link.item.replace(/-/g, ' ')}` : ''}": check the spelling`}>{raw} ?</span>;
+    return (
+        <button type="button" className="desc-counter-chip desc-counter-go" title={`Open ${hit.counterName} in Counters`}
+                onClick={e => { e.preventDefault(); e.stopPropagation(); dispatchAppEvent('open-counter', hit.counterId); }}>
+            {hit.counterName}{hit.itemName ? <> › <ClipText text={hit.itemName}/></> : ''} →
+        </button>
+    );
+}
 
 function CounterChip({raw}: {raw: string}) {
     const link = parseCounterLinks(raw)[0];
@@ -46,6 +61,8 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
             a: ({node: _n, href, ...p}) => href?.startsWith('#counter:')
                 ? <CounterChip raw={decodeURIComponent(href.slice(9))}/>
+                : href?.startsWith('#go-counter:')
+                ? <CounterGoChip raw={decodeURIComponent(href.slice(12))}/>
                 : href?.startsWith('#note:')
                 // outside Obsidian there is no vault: the name stays as plain text
                 ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6))); }}/> : <span>{p.children}</span>)
@@ -65,7 +82,7 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
                 );
             },
         }}>
-            {withCounterLinks(withNoteLinks(text))}
+            {withCounterLinks(withCounterGoLinks(withNoteLinks(text)))}
         </ReactMarkdown>
     );
 }

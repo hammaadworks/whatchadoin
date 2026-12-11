@@ -11,6 +11,7 @@ A habit's description is Markdown with three extras: steps you tick, links to no
 | A link to a note | `[[Fard Zikr]]` or `[[Fard Zikr\|the set]]` | tap it to open the note in Obsidian |
 | To add to a counter | on a step: `+500 @Walk` | ticking the step adds 500 to Walk; unticking takes it back |
 | To add to one item of a counter | on a step: `+34 @Face-Zikr/SubhanAllah` | adds 34 to the SubhanAllah item of Face Zikr |
+| A shortcut to a counter | `@Workout` or `@Face-Zikr/SubhanAllah`, no number | a chip; tap it to open that counter in Counters (adds nothing) |
 
 ## Steps
 
@@ -44,8 +45,16 @@ A habit's description is Markdown with three extras: steps you tick, links to no
 - Renaming a counter or item breaks its links (they turn red); rewrite them with `@`.
 - A routine counter (D107) still counts a linked step on any day; on a day it is not planned, that count is an extra.
 
+## Counter shortcuts
+
+- Write `@` and the counter's name with **no number in front**: `@Workout`. The same name rules as counter links (hyphens for spaces, any case, `/Item` for one item).
+- It shows as a chip, `Workout →`. Tapping it closes the habit and opens Counters with that counter open, so you can see what is left.
+- It never adds to a count, and it can sit anywhere: on a step, in a note line, or in the text at the top.
+- `+500 @Walk` is still a counter link (it adds). Only an `@` with no `+number` before it is a shortcut; an email (`a@b.com`) or a URL is neither.
+- A name that matches no counter shows a red chip with `?`, like a broken link.
+
 ## For agents (MCP)
 
 Everything above is plain text in the habit's `desc`, so `edit_habit` writes it. `toggle_habit_step` ticks one step (by text or number); `toggle_habit_log` ticks the whole habit with its steps (`late: true` for a missed day). Match counter and item names as `read_counters` lists them, with spaces as hyphens. Never add a counter link he did not ask for.
 
-Code: `src/utils/counterLinks.ts` (parse, resolve), `components/habits/HabitDesc.tsx` (checkboxes, note links, chips), `HabitInfoModal.tsx` (a tick adds), `HabitFormModal.tsx` (`@` picker and hint). Decided with him 2026-12-09 (D104).
+Code: `src/utils/counterLinks.ts` (parse, resolve), `components/habits/HabitDesc.tsx` (checkboxes, note links, chips), `HabitInfoModal.tsx` (a tick adds), `HabitFormModal.tsx` (`@` picker and hint). Decided with him 2026-12-09 (D104); shortcuts 2026-12-10.

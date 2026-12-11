@@ -55,9 +55,11 @@ import {
 
 interface CountersPaneProps {
     isPublicView?: boolean;
+    /** Opened from a "@Workout" chip in a habit description: open this counter's row and scroll to it. */
+    focusCounter?: {id: string; n: number} | null;
 }
 
-export default function CountersPane({ isPublicView }: CountersPaneProps) {
+export default function CountersPane({ isPublicView, focusCounter }: CountersPaneProps) {
     const timeLogs = useTimeLogs();
     /** Minutes of Timelog ranges linked to this counter in the shown period (shown beside the count, never added to it). */
     const timedMinutes = (c: CounterItem, date: string) => {
@@ -166,6 +168,19 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
     // One row open at a time (its occasional controls), and that row's log history
     const [openCounterId, setOpenCounterId] = useState<string | null>(null);
     const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
+    useEffect(() => {
+        if (!focusCounter) return;
+        setOpenCounterId(focusCounter.id);
+        setHistoryOpenId(null);
+        // the pane may still be loading its list: try for about a second
+        let tries = 0;
+        const timer = setInterval(() => {
+            const row = document.querySelector(`[data-counter-id="${CSS.escape(focusCounter.id)}"]`);
+            if (row) row.scrollIntoView({block: 'center', behavior: 'smooth'});
+            if (row || ++tries >= 10) clearInterval(timer);
+        }, 100);
+        return () => clearInterval(timer);
+    }, [focusCounter]);
 
     // follows the store: this tab, the assistant, the MCP (file) and the Gist all change counters
     const storedCounters = useAppState(st => st.counters);
@@ -609,6 +624,7 @@ export default function CountersPane({ isPublicView }: CountersPaneProps) {
                             return (
                                 <div
                                     key={counter.id}
+                                    data-counter-id={counter.id}
                                     className={`counter-row${stats.isMet ? ' is-met' : ''}${counter.isNegative ? ' is-negative' : ''}${isOpen ? ' is-open' : ''}`}
                                     style={{ '--counter-color': hexColor } as React.CSSProperties}
                                 >

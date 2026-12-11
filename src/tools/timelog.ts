@@ -80,7 +80,7 @@ const habitOf = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habi
 
 /** D96: only habits with "Track time" on ask for minutes; every other tick is just a tick. */
 export const isTracked = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habitId: string) => habitOf(s, habitId)?.trackTime === true;
-/** D106: minutes finish it only when he said so ("Done when time is reached"). */
+/** D106: minutes finish it only when he said so ("Tick it for me when the time is done"). */
 export const isAutoDone = (s: Pick<WhatchadoinState, 'routines' | 'activeRoutineId'>, habitId: string) => isTracked(s, habitId) && habitOf(s, habitId)?.autoDone === true;
 
 /**

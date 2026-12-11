@@ -134,7 +134,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     days: { type: "array", items: { type: "string" }, description: "Weekdays this habit belongs to, e.g. [\"Monday\", \"Thursday\"], or [\"all\"]. Mapped to the routine's day templates; the habit list, calendar and Daily Gist then show it only on those days." },
                     templateIds: { type: "array", items: { type: "string" }, description: "Day templates (ids or names) this habit belongs to, or [\"all\"]. Use either days or templateIds." },
                     name: { type: "string", description: "The name of the habit" },
-                    desc: { type: "string", description: "Optional description of the habit. Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). Add counter links only when the user asks." },
+                    desc: { type: "string", description: "Optional description of the habit. Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). A bare '@Workout' (no number) is a shortcut chip that opens that counter and adds nothing. Add counter links only when the user asks." },
                     area: AREA_PARAM,
                     color: { type: "string", description: "Optional hex color code (e.g. #3498db). If omitted and linked to a goal, inherits goal color." },
                     duration: { type: "string", description: "Duration of the habit (e.g. '15 min', '30m', or minutes)" },
@@ -145,7 +145,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     linkedMoneyGoalId: { type: "string", description: "Optional ID of a Money Goal to link to" },
                     isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (default false: new habits start private, D108)" },
                     trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up (planned vs actual). Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
-                    autoDone: { type: "boolean", description: "Done when time is reached (only with trackTime): the habit ticks itself once the day's minutes reach its planned length. Off (default) = minutes are logged and only a tick marks it done (e.g. 100 push-ups)." },
+                    autoDone: { type: "boolean", description: "Tick it for me when the time is done (only with trackTime): the habit ticks itself once the day's timed minutes reach its planned length (e.g. Reading 30 min, timed in two sittings). Off (default) = minutes are logged and only a tick marks it done (e.g. a 5 km run: done at 5 km, however long it takes)." },
                     tags: { type: "array", items: { type: "string" }, description: "Optional lowercase tags for search, e.g. [\"asr\"] (the salah slot it sits in)." }
                 },
                 required: ["name"]
@@ -509,13 +509,13 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     newName: { type: "string", description: "New name for the habit" },
                     duration: { type: "string", description: "New duration (e.g. '30m', '1h', 45)" },
                     time: { type: "string", description: "New time display string" },
-                    desc: { type: "string", description: "New description (replaces it). Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). Add counter links only when the user asks." },
+                    desc: { type: "string", description: "New description (replaces it). Steps only, no times. Rules (docs/HABIT_DESCRIPTION.md): a step to tick = \"1. [ ] Text\"; a note link = \"[[Note]]\"; on a step, \"+34 @Face-Zikr/SubhanAllah\" adds 34 to that counter item when ticked (names as read_counters lists them, spaces as hyphens). A bare '@Workout' (no number) is a shortcut chip that opens that counter and adds nothing. Add counter links only when the user asks." },
                     area: AREA_PARAM,
                     color: { type: "string", description: "New hex color code" },
                     type: { type: "string", enum: ["daily", "weekly"], description: "Whether daily or weekly habit" },
                     carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
                     trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up (planned vs actual). Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
-                    autoDone: { type: "boolean", description: "Done when time is reached (only with trackTime): the habit ticks itself once the day's minutes reach its planned length. Off (default) = minutes are logged and only a tick marks it done (e.g. 100 push-ups)." },
+                    autoDone: { type: "boolean", description: "Tick it for me when the time is done (only with trackTime): the habit ticks itself once the day's timed minutes reach its planned length (e.g. Reading 30 min, timed in two sittings). Off (default) = minutes are logged and only a tick marks it done (e.g. a 5 km run: done at 5 km, however long it takes)." },
                     tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." }
                 }
             }

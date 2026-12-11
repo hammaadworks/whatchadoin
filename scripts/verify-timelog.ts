@@ -249,7 +249,7 @@ assert.equal(linkedMinutes(linked, 'c1', '2026-12-07', '2026-12-07'), 30);
 assert.equal(linkedMinutes(linked, 'c1', '2026-12-06', '2026-12-07'), 40);
 ok('counter: linked minutes per period');
 
-// D106: Track time without "Done when time is reached" logs minutes and never ticks (push-ups: the count is the goal)
+// D106: Track time without "Tick it for me when the time is done" logs minutes and never ticks (push-ups: the count is the goal)
 {
     let pu: any = tracked;
     for (const [a, b] of [['06:00', '06:15'], ['12:00', '12:15'], ['18:00', '18:15']]) pu = timelogTools.add_timelog!(pu, { habit: 'Push-ups 100', start: a, end: b, date: '2026-12-07' }).state!;
@@ -259,6 +259,6 @@ ok('counter: linked minutes per period');
     const stop = timelogTools.stop_timer!(run, {}, { now: at(7, 50), newId: () => 'p' });
     assert.notEqual((stop.state!.routines[0]!.dailyLogs as any)?.['2026-12-07']?.pu, true, '■ logs the time, no tick');
 }
-ok('D106 Track time alone never ticks; "Done when time is reached" ticks at the plan');
+ok('D106 Track time alone never ticks; "Tick it for me when the time is done" ticks at the plan');
 
 console.log(`\nverify-timelog: ${passedCount()} checks passed`);

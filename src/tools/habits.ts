@@ -23,8 +23,22 @@ import { applyColourChoice } from './lifeAreas.ts';
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const LINK_KEYS = ['linkedRoutineGoalId', 'routineGoalId', 'routineGoalIds', 'linkedRoutineGoalIds', 'linkedLifeGoalId', 'lifeGoalId', 'lifeGoalIds', 'linkedLifeGoalIds', 'linkedMoneyGoalId', 'moneyGoalId', 'moneyGoalIds', 'linkedMoneyGoalIds'];
 
+/** Some MCP clients send an undeclared array parameter as its JSON text ('["id"]'); read it as the array. */
+function asList(v: unknown): unknown[] {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim().startsWith('[')) {
+        try {
+            const parsed: unknown = JSON.parse(v);
+            if (Array.isArray(parsed)) return parsed;
+        } catch {
+            /* not JSON: keep it as one id */
+        }
+    }
+    return v ? [v] : [];
+}
+
 function idList(...vals: unknown[]): string[] {
-    return [...new Set(vals.flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])).filter(Boolean).map(String))];
+    return [...new Set(vals.flatMap(asList).filter(Boolean).map(String))];
 }
 
 /** Goal links in the app's fields; the tool names (linked*Id), the app names (*GoalIds) and singular forms all work. */

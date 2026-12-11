@@ -6,6 +6,7 @@
  * Rules (all description rules: docs/HABIT_DESCRIPTION.md):
  *   +<amount> @<Counter>            adds to the counter
  *   +<amount> @<Counter>/<Item>     adds to one item of a counter with items (e.g. Face Zikr › SubhanAllah)
+ *   @<Counter> or @<Counter>/<Item>  no amount: a shortcut that opens the counter, adds nothing (his ask 2026-12-10)
  *   Spaces in names are written as hyphens; matching ignores case. Several links can sit on one step.
  */
 import type { CounterItem } from '../types/counter';
@@ -15,6 +16,8 @@ export interface CounterLink { amount: number; counter: string; item?: string; r
 export interface ResolvedLink extends CounterLink { counterId: string; counterName: string; itemIndex?: number; itemName?: string }
 
 const LINK = /(?<![^\s(])\+(\d+(?:\.\d+)?)\s+@([^\s/]+)(?:\/([^\s]+))?/g;
+/** A bare "@Workout": same name rules, no "+amount" before it (the empty group keeps LINK's group numbers; amount 0). */
+const GO = /(?<![^\s(])(?<!\+\d+(?:\.\d+)?\s+)()@([^\s/]+)(?:\/([^\s]+))?/g;
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
 /**
@@ -43,9 +46,14 @@ export function parseCounterLinks(text: string): CounterLink[] {
     return [...text.matchAll(LINK)].map(m => trimLink(m).link);
 }
 
+const mapWith = (re: RegExp) => (text: string, fn: (raw: string) => string) =>
+    text.replace(re, (...args) => { const { link, tail } = trimLink(args.slice(0, 4) as unknown as RegExpMatchArray); return fn(link.raw) + tail; });
+
 /** Rewrites each link in one pass (a replacement that still contains the link text is never matched twice). */
-export const mapCounterLinks = (text: string, fn: (raw: string) => string) =>
-    text.replace(LINK, (...args) => { const { link, tail } = trimLink(args.slice(0, 4) as unknown as RegExpMatchArray); return fn(link.raw) + tail; });
+export const mapCounterLinks = mapWith(LINK);
+/** Same for the bare "@Counter" shortcuts (they never add to a count, so parseCounterLinks leaves them out). */
+export const mapCounterGoLinks = mapWith(GO);
+export const parseCounterGoLinks = (text: string): CounterLink[] => [...text.matchAll(GO)].map(m => trimLink(m).link);
 
 /** Finds the counter (and item) a link names; null when nothing matches, so the step shows the link as unknown. */
 export function resolveCounterLink(link: CounterLink, counters: CounterItem[]): ResolvedLink | null {

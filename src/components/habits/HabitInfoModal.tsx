@@ -116,7 +116,7 @@ export default function HabitInfoModal({
                     {/* Always show each setting's state, so nothing needs Edit to check (his ask 2026-12-09); same order as the habit row: carry-over, timed, public (2026-12-10). */}
                     {[
                         carriesOver(habit) ? {Icon: Inbox, label: 'Carries over'} : {Icon: Hourglass, label: 'No carry-over', off: true},
-                        habit.trackTime ? {Icon: Timer, label: habit.autoDone ? 'Timed · done at its length' : 'Timed · you tick it'} : {Icon: Timer, label: 'Not timed', off: true},
+                        habit.trackTime ? {Icon: Timer, label: habit.autoDone ? 'Timed · ticks itself when time is done' : 'Timed · you tick it'} : {Icon: Timer, label: 'Not timed', off: true},
                         ...(habit.startDate ? [{Icon: CalendarClock, label: `Starts ${new Date(`${habit.startDate}T00:00`).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`}] : []),
                         habit.isPublic ? {Icon: Globe, label: 'Public', color: 'var(--success)'} : {Icon: Lock, label: 'Private', off: true},
                     ].map(({Icon, label, off, color}: {Icon?: typeof Timer; label: string; off?: boolean; color?: string}) => (

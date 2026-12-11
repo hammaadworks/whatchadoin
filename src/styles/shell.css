@@ -3020,6 +3020,10 @@ button.week-offday-chip[aria-pressed="true"] {
     white-space: nowrap;
 }
 
+/* "@Workout" shortcut chip: a button that opens the counter (HabitDesc) */
+.desc-counter-go { cursor: pointer; font-family: inherit; }
+.desc-counter-go:hover, .desc-counter-go:focus-visible { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
 .desc-counter-chip[data-unknown] {
     border-color: color-mix(in srgb, var(--danger) 55%, transparent);
     background: color-mix(in srgb, var(--danger) 10%, transparent);

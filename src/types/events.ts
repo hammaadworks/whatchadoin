@@ -25,6 +25,8 @@ export interface AppEventMap {
     'navigate-to-milestone': { date: string; name?: string };
     /** Habit id whose info window opens (double tap on a My Day block, his ask 2026-12-10). */
     'open-habit-info': string;
+    /** Counter id to open in Counters (a bare "@Workout" chip in a habit description, his ask 2026-12-10). */
+    'open-counter': string;
     'fab:add-habits': void;
     'fab:add-myday': void;
     'fab:add-task': void;

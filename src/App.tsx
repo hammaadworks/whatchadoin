@@ -195,6 +195,15 @@ export default function App() {
         }
     }, [activeCenterTab]);
 
+    // A "@Workout" chip in a habit description opens Counters with that counter open (n: a repeat tap reopens it)
+    const [focusCounter, setFocusCounter] = useState<{id: string; n: number} | null>(null);
+    useEffect(() => addAppEventListener('open-counter', e => {
+        setActiveCenterTab('counters');
+        setMobileTab('counters');
+        setIsRoutineDrawerOpen(false);
+        setFocusCounter(f => ({id: e.detail, n: (f?.n ?? 0) + 1}));
+    }), []);
+
     useEffect(() => {
         const unsubscribe = addAppEventListener('navigate-to-milestone', (e) => {
             const date = e.detail?.date;
@@ -771,7 +780,7 @@ export default function App() {
                                 </React.Suspense>
                             ) : activeCenterTab === 'counters' ? (
                                 <React.Suspense fallback={<PaneSkeleton/>}>
-                                    <CountersPane isPublicView={isPublicView} />
+                                    <CountersPane isPublicView={isPublicView} focusCounter={focusCounter} />
                                 </React.Suspense>
                             ) : activeCenterTab === 'myday' ? (<MyDay
                                 isPublicView={isPublicView}
