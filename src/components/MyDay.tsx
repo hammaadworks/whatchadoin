@@ -178,6 +178,7 @@ export default function MyDay({
             onUpdateBlockTime={updateBlockTime}
             onDeleteBlock={deleteBlock}
             onDrop={handleTimelineDrop}
+            onZoomChange={setZoomLevel}
         />
 
 

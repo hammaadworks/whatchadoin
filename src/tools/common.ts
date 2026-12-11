@@ -10,7 +10,11 @@ import { normName } from '../utils/lookup.ts';
 
 export type Inputs = Record<string, any>;
 
-export interface ToolCtx { today?: string; newId?: () => string; now?: Date }
+export interface ToolCtx {
+    today?: string; newId?: () => string; now?: Date;
+    /** In the app: the template this device shows for a routine (utils/viewTemplate). The MCP has no screen, so none. */
+    viewTemplateOf?: (routineId: string) => string | undefined;
+}
 /** What every shared tool answers: a plain message plus the fields of that tool (entry, totals, timer, area...). */
 export interface ToolResult { success?: boolean; message?: string; warnings?: string[]; [field: string]: unknown }
 export interface ToolOut { state?: WhatchadoinState; result: ToolResult }

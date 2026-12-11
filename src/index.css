@@ -1104,8 +1104,31 @@ button.template-delete-btn {
 
 /* Habit description checklist: "- [ ]" items tick per day */
 .markdown-preview ul > li.habit-desc-task {
-    list-style: none; /* the checkbox is the bullet; numbered lists keep their numbers */
+    list-style: none; /* the checkbox is the bullet */
     margin-left: -20px;
+}
+
+/* Numbered steps ("1. [ ]"): the number sits in the row, before the checkbox. A ::marker beside a flex row lands
+   on its own line in Safari (iPhone), so the number is a counter instead (HabitDesc sets the start). */
+.markdown-preview ol > li {
+    counter-increment: desc-step;
+}
+
+.markdown-preview ol > li.habit-desc-task {
+    list-style: none;
+    margin-left: -20px;
+}
+
+.markdown-preview ol > li.habit-desc-task > label::before {
+    content: counter(desc-step) ".";
+    flex: none;
+    min-width: 1.6em;
+    margin-top: 1px;
+    text-align: right;
+    color: var(--accent);
+    font-weight: 600;
+    font-family: var(--font-mono, monospace), monospace;
+    font-size: 0.9em;
 }
 
 .habit-desc-task > label {
@@ -1378,6 +1401,20 @@ button.template-delete-btn {
         max-height: 85dvh;
         padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 20px));
         overscroll-behavior: none;
+    }
+
+    /* Full-height sheet: grown by scrolling its content or dragging the handle up (BaseModal) */
+    .modal-content.drawer-mode-mobile.drawer-expanded,
+    .modal-content.drawer-mode-tablet.drawer-expanded {
+        height: calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - 8px);
+        min-height: calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - 8px);
+        max-height: calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - 8px);
+        border-radius: 16px 16px 0 0;
+    }
+
+    .modal-content.drawer-mode-mobile,
+    .modal-content.drawer-mode-tablet {
+        transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1), min-height 0.3s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.3s ease;
     }
 
     .modal-content.drawer-mode-mobile .modal-body {

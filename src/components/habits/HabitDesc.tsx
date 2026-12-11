@@ -67,6 +67,9 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
                 // outside Obsidian there is no vault: the name stays as plain text
                 ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6))); }}/> : <span>{p.children}</span>)
                 : <a {...p} href={href} target="_blank" rel="noopener noreferrer"/>,
+            // numbered steps draw their own number (see index.css): Safari puts a list marker on its own line when the
+            // item holds a flex row, so "1." floated away from its step on iPhone (his report 2026-12-11)
+            ol: ({node: _n, start, style, ...p}) => <ol {...p} start={start} style={{...style, counterReset: `desc-step ${(start ?? 1) - 1}`}}/>,
             input: ({node: _n, ...p}) => (p.type === 'checkbox' ? null : <input {...p}/>), // li draws its own
             li: ({node, children, className, ...p}) => {
                 const task = lines.get(node?.position?.start.line ?? -1);

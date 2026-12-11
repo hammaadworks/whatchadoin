@@ -13,6 +13,10 @@ import {dispatchAppEvent} from '../../utils/events';
 /** A transparent drag image: while moving a block, the drop marker is the only preview (it shows the real landing spot). */
 const EMPTY_DRAG_IMAGE = typeof Image !== 'undefined' ? Object.assign(new Image(), {src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}) : null;
 
+/** Same range as the zoom buttons (MyDay). */
+const PINCH_MIN = 0.5;
+const PINCH_MAX = 3;
+
 export interface MyDayTimelineProps {
     /** The active template's blocks (none when no template is active). */
     blocks: TemplateBlock[];
@@ -27,6 +31,8 @@ export interface MyDayTimelineProps {
     onDeleteBlock: (blockId: string) => void;
     /** A drop on the grid, already snapped to a 15-minute start. */
     onDrop: (dataTransfer: DataTransfer, startMinutes: number) => void;
+    /** Pinch (two fingers, or a trackpad pinch) sets the zoom: spread to zoom in, pinch to zoom out. */
+    onZoomChange?: (zoom: number) => void;
 }
 
 /** The day's timeline: hour grid, now line, drag/drop surface and the laid-out blocks. */
@@ -40,7 +46,8 @@ export default function MyDayTimeline({
                                           todayLog,
                                           onUpdateBlockTime,
                                           onDeleteBlock,
-                                          onDrop
+                                          onDrop,
+                                          onZoomChange
                                       }: MyDayTimelineProps) {
     const [expandedBundleIds, setExpandedBundleIds] = useState<Record<string, boolean>>({});
     const [dragHoverMins, setDragHoverMins] = useState<number | null>(null);
@@ -56,6 +63,61 @@ export default function MyDayTimeline({
 
     // Open on what matters now: bring the current time about a third of the way down the pane.
     const timelineScrollRef = useRef<HTMLDivElement>(null);
+
+    // Pinch to zoom the timeline (his ask 2026-12-11). The page itself never zooms (viewport locked, iOS), so the
+    // gesture is ours: two fingers on the timeline, or ctrl+wheel (what a Mac trackpad pinch sends). The time under
+    // the fingers stays under them.
+    const zoomRef = useRef(zoomLevel);
+    zoomRef.current = zoomLevel;
+    const onZoomRef = useRef(onZoomChange);
+    onZoomRef.current = onZoomChange;
+    useEffect(() => {
+        const el = timelineScrollRef.current;
+        if (!el) return;
+        const apply = (next: number, clientY: number) => {
+            const z = Math.round(Math.min(PINCH_MAX, Math.max(PINCH_MIN, next)) * 20) / 20;
+            const prev = zoomRef.current;
+            if (!onZoomRef.current || z === prev) return;
+            const y = clientY - el.getBoundingClientRect().top;
+            const anchor = (el.scrollTop + y) / prev;
+            zoomRef.current = z;
+            onZoomRef.current(z);
+            requestAnimationFrame(() => { el.scrollTop = anchor * z - y; });
+        };
+        let pinch: {dist: number; zoom: number} | null = null;
+        const dist = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
+        const midY = (t: TouchList) => (t[0]!.clientY + t[1]!.clientY) / 2;
+        const onStart = (e: TouchEvent) => {
+            if (e.touches.length !== 2) return;
+            pinch = {dist: dist(e.touches) || 1, zoom: zoomRef.current};
+            e.stopPropagation(); // a second finger is a pinch, never the start of a block drag
+        };
+        const onMove = (e: TouchEvent) => {
+            if (!pinch || e.touches.length !== 2) return;
+            e.preventDefault();
+            // no stopPropagation: the block under the first finger must see this move, or its pending hold-to-drag
+            // (mobile-drag-drop, 150 ms) is never cancelled and a drag starts mid-pinch
+            apply(pinch.zoom * (dist(e.touches) / pinch.dist), midY(e.touches));
+        };
+        const onEnd = (e: TouchEvent) => { if (e.touches.length < 2) pinch = null; };
+        const onWheel = (e: WheelEvent) => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            apply(zoomRef.current * Math.exp(-e.deltaY / 100), e.clientY);
+        };
+        el.addEventListener('touchstart', onStart, {capture: true, passive: true});
+        el.addEventListener('touchmove', onMove, {capture: true, passive: false});
+        el.addEventListener('touchend', onEnd, {capture: true});
+        el.addEventListener('touchcancel', onEnd, {capture: true});
+        el.addEventListener('wheel', onWheel, {passive: false});
+        return () => {
+            el.removeEventListener('touchstart', onStart, {capture: true});
+            el.removeEventListener('touchmove', onMove, {capture: true});
+            el.removeEventListener('touchend', onEnd, {capture: true});
+            el.removeEventListener('touchcancel', onEnd, {capture: true});
+            el.removeEventListener('wheel', onWheel);
+        };
+    }, []);
     const hasAutoScrolled = useRef(false);
     useEffect(() => {
         const el = timelineScrollRef.current;
@@ -325,7 +387,7 @@ export default function MyDayTimeline({
                         border: `1px solid color-mix(in srgb, ${hex} 75%, #000)`,
                         boxShadow: isExpanded ? '0 10px 28px rgba(0,0,0,0.45)' : undefined, // CSS owns rest + hover elevation
                         position: 'absolute',
-                        padding: (block.duration <= 30 && !isExpanded) ? '2px 30px 2px 6px' : '6px 30px 6px 8px',
+                        padding: (block.duration <= 30 && !isExpanded) ? '2px 30px 2px 6px' : '2px 30px 6px 6px', // same top-left as short blocks: title and time line up on every block
                         borderRadius: '4px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -358,7 +420,7 @@ export default function MyDayTimeline({
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '5px',
-                                flex: (block.duration <= 30 && !isExpanded) ? 1 : 'none',
+                                flex: 1, // every block: title takes the row, so the time sits at the right edge (same place on short and tall blocks)
                                 minWidth: 0
                             }}>
                                 {isBundleBlock && <Package size={13} style={{ flexShrink: 0 }} />}

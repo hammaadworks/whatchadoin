@@ -6,11 +6,12 @@ import {isJournalTool, journalTools} from '../tools/journal';
 import {appJournalStore} from './journalStore';
 import {isSharedTool, sharedTools, type SharedToolName} from '../tools';
 import type {ToolCtx, ToolResult} from '../tools/common';
+import {viewTemplateOf} from '../utils/viewTemplate';
 
 /** Runs a shared tool on the app state (the same code the MCP runs) and saves the result. Throws on a refusal. */
 export function applyTool(name: SharedToolName, inputs: Record<string, unknown> = {}, ctx?: ToolCtx): ToolResult {
     if (!isSharedTool(name)) throw new Error(`Unknown tool: ${name}`);
-    const out = sharedTools[name](storageManager.getState(), inputs, ctx);
+    const out = sharedTools[name](storageManager.getState(), inputs, {viewTemplateOf, ...ctx});
     if (out.state) storageManager.updateState(() => out.state!);
     return out.result;
 }

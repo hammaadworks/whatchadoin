@@ -251,6 +251,18 @@ ok('routines: create (active, one schedule, unique ids, memo words refused, same
     assert.throws(() => run('map_template_to_day', s, { day: 'Funday', templateId: 'tw' }), /Invalid day/);
     const dflt = run('schedule_myday_block', s, { name: 'Zikr', startTime: '6:00' }).result.block;
     assert.equal(dflt.duration, 10, "no length given: the habit's own (review note 5)");
+    // no day given: the template on this device's screen, else today's (the file's activeTemplateId is only a default)
+    {
+        let v: any = createDefaultState();
+        v.routines[0].habits = [{ id: 'hz', name: 'Zikr', duration: 10 }];
+        v.routines[0].templates = [{ id: 'ta', name: 'A', blocks: [] }, { id: 'tb', name: 'B', blocks: [] }, { id: 'tc', name: 'C', blocks: [] }];
+        v.routines[0].dayMapping = { ...Object.fromEntries(days.map((d) => [d, 'ta'])), Friday: 'tb' };
+        v.routines[0].activeTemplateId = 'ta';
+        const rid = v.routines[0].id;
+        const onTpl = (o: any) => o.state.routines[0].templates.find((t: any) => t.blocks.length).id;
+        assert.equal(onTpl(sharedTools.schedule_myday_block(v, { name: 'Zikr', startTime: '6:00' }, { today: '2026-12-11' })), 'tb', "today's template (a Friday)");
+        assert.equal(onTpl(sharedTools.schedule_myday_block(v, { name: 'Zikr', startTime: '6:00' }, { today: '2026-12-11', viewTemplateOf: (id) => (id === rid ? 'tc' : undefined) })), 'tc', 'the template on screen wins');
+    }
 }
 ok('schedule: block only on its day (shared template copied), dedupe, overlap note, move across days, delete on one day, templates');
 

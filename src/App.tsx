@@ -2,6 +2,7 @@ import TabBar from './components/TabBar';
 import GoalsPane from './components/GoalsPane';
 import PaneResizer from './components/PaneResizer';
 import {safeLazy} from './utils/safeLazy';
+import {readViewTemplates, writeViewTemplates} from './utils/viewTemplate';
 import {useSyncSettings} from './hooks/useSyncSettings';
 import {storedState} from './utils/templateBlocks';
 import {dispatchAppEvent} from './utils/events';
@@ -514,7 +515,24 @@ export default function App() {
     const setRoutineGoals = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({routineGoals: goals});
     const setHabits = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({habits: goals});
     const setTemplates = (templates: any[]) => updateActiveRoutine({templates: templates});
-    const setActiveTemplateId = (id: string) => updateActiveRoutine({activeTemplateId: id});
+    // Which template is on screen is this device's view (utils/viewTemplate), never written to the shared file.
+    const [viewTemplate, setViewTemplate] = useState<Record<string, string>>(readViewTemplates);
+    const setActiveTemplateId = (id: string) => setViewTemplate(prev => {
+        const next = {...prev, [activeRoutine.id]: id};
+        writeViewTemplates(next);
+        return next;
+    });
+    // The app never writes the file's activeTemplateId any more, so a change there is deliberate (the assistant or MCP
+    // switched it, a new routine): the screen follows it once.
+    const fileActiveSeen = useRef<Record<string, string | undefined>>({});
+    useEffect(() => {
+        const id = activeRoutine?.id, fileTpl = activeRoutine?.activeTemplateId;
+        if (!id) return;
+        const seen = fileActiveSeen.current;
+        if (id in seen && seen[id] !== fileTpl && fileTpl) setActiveTemplateId(fileTpl);
+        seen[id] = fileTpl;
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the file's value changes
+    }, [activeRoutine?.id, activeRoutine?.activeTemplateId]);
     const setDayMapping = (mapping: any) => updateActiveRoutine({dayMapping: mapping});
 
     // Same write as the Daily Gist (setHabitDone), so unticking also clears a "done late" mark.
@@ -576,7 +594,8 @@ export default function App() {
     const routineGoals = activeRoutine.routineGoals || [];
     const habits = habitsOf(activeRoutine);
     const templates = activeRoutine.templates || [];
-    const activeTemplateId = activeRoutine.activeTemplateId || '';
+    const viewed = viewTemplate[activeRoutine.id];
+    const activeTemplateId = (viewed && templates.some((t: any) => t.id === viewed) ? viewed : activeRoutine.activeTemplateId) || '';
     const dayMapping = activeRoutine.dayMapping || {};
 
     const allWalletGoals = [...(Array.isArray(lifeGoals) ? lifeGoals : []).map((g: any) => ({

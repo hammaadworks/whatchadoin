@@ -2,7 +2,7 @@ import * as React from 'react';
 import {useEffect, useState} from 'react';
 import {Clock} from 'lucide-react';
 import type {LaidOutBlock} from './layout';
-import {formatTime, formatTime24, parseTime} from './timeFormat';
+import {formatRange, formatTime, formatTime24, parseTime} from './timeFormat';
 
 interface BlockTimeInputsProps {
     block: LaidOutBlock;
@@ -17,6 +17,13 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
     const [endVal, setEndVal] = useState(formatTime((actualStart + actualDuration) % 1440));
     const isEditingRef = React.useRef(false);
     const hiddenPickerStartRef = React.useRef<HTMLInputElement>(null);
+    // Phones force fields to 16px (no iOS zoom), so the inline boxes came out bigger than every other block's time and
+    // clipped ("12:50 PN"). On touch the time reads like any block's; a tap opens the boxes, leaving them closes them.
+    const [coarse] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
+    const [open, setOpen] = useState(false);
+    const startInputRef = React.useRef<HTMLInputElement>(null);
+    const pickedStartRef = React.useRef<string | null>(null);
+    useEffect(() => { if (open) startInputRef.current?.focus(); }, [open]);
 
     useEffect(() => {
         if (!isEditingRef.current) {
@@ -77,8 +84,23 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
         }
     };
 
+    const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+    if (coarse && !open) return (<button
+        type="button"
+        className="time-block-time-btn no-drag"
+        draggable={false}
+        onMouseDown={stop}
+        onTouchStart={stop}
+        onPointerDown={stop}
+        onClick={(e) => { e.stopPropagation(); setOpen(true); }}
+        aria-label={`Edit time, ${formatRange(actualStart, (actualStart + actualDuration) % 1440)}`}
+    >
+        {formatRange(actualStart, (actualStart + actualDuration) % 1440)}
+    </button>);
+
     return (<div
         className="time-block-meta no-drag"
+        onBlur={(e) => { if (coarse && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}
         draggable={false}
         onDragStart={(e) => {
             e.stopPropagation();
@@ -100,35 +122,35 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
             position: 'relative'
         }}
     >
-        <Clock
-            size={11}
-            color="currentColor"
-            style={{cursor: 'pointer', flexShrink: 0, opacity: 0.85}}
-            onClick={(e) => {
-                e.stopPropagation();
-                if (hiddenPickerStartRef.current && (hiddenPickerStartRef.current as any).showPicker) {
-                    try {
-                        (hiddenPickerStartRef.current as any).showPicker();
-                    } catch {
-                    }
-                }
-            }}
-        />
-        {/* Hidden native time picker input for Clock icon trigger */}
+        {/* Clock: a native time picker. iOS only opens its wheel when a real time field is tapped (showPicker on a
+            hidden field does nothing there), so the field sits invisibly over the icon; desktop opens it via showPicker. */}
+        <span style={{position: 'relative', display: 'inline-flex', flexShrink: 0, cursor: 'pointer'}}>
+            <Clock size={11} color="currentColor" style={{opacity: 0.85}} aria-hidden="true"/>
+            <input
+                ref={hiddenPickerStartRef}
+                type="time"
+                aria-label="Pick start time"
+                title="Pick start time"
+                value={formatTime24(actualStart)}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    try { (e.currentTarget as any).showPicker?.(); } catch { /* the tap itself opens it on phones */ }
+                }}
+                onChange={(e) => {
+                    // the iOS wheel fires a change per spin: on touch save once, when the picker closes
+                    if (coarse) pickedStartRef.current = e.target.value;
+                    else handleCommitStart(e.target.value);
+                }}
+                onBlur={() => {
+                    const v = pickedStartRef.current;
+                    pickedStartRef.current = null;
+                    if (v) handleCommitStart(v);
+                }}
+                style={{position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '32px', height: '32px', minWidth: 0, minHeight: 0, maxWidth: 'none', opacity: 0, cursor: 'pointer', padding: 0, margin: 0, border: 0}}
+            />
+        </span>
         <input
-            ref={hiddenPickerStartRef}
-            type="time"
-            value={formatTime24(actualStart)}
-            onChange={(e) => {
-                handleCommitStart(e.target.value);
-            }}
-            aria-hidden="true"
-            style={{
-                position: 'absolute', opacity: 0, pointerEvents: 'none', width: 0, height: 0
-            }}
-            tabIndex={-1}
-        />
-        <input
+            ref={startInputRef}
             name={`start_time_${block.id}`}
             aria-label="Start time"
             type="text"
@@ -182,7 +204,7 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
                 minHeight: '24px',
                 outline: 'none',
                 cursor: 'text',
-                width: '70px',
+                width: coarse ? '90px' : '70px',
                 textAlign: 'center',
                 boxSizing: 'border-box',
                 flexShrink: 0
@@ -201,7 +223,7 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
                     fontFamily: 'inherit',
                     padding: '2px 4px',
                     minHeight: '24px',
-                    width: '70px',
+                    width: coarse ? '90px' : '70px',
                     textAlign: 'center',
                     boxSizing: 'border-box',
                     flexShrink: 0,
@@ -273,7 +295,7 @@ export const BlockTimeInputs: React.FC<BlockTimeInputsProps> = ({block, onUpdate
                 minHeight: '24px',
                 outline: 'none',
                 cursor: 'text',
-                width: '70px',
+                width: coarse ? '90px' : '70px',
                 textAlign: 'center',
                 boxSizing: 'border-box',
                 flexShrink: 0

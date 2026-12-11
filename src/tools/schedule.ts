@@ -8,6 +8,8 @@ import type { Habit, Routine, Template, TemplateBlock } from '../types/routine.t
 import { parseDuration } from '../utils.ts';
 import { habitsOf } from '../utils/dailyGist.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
+import { todayYmd } from '../utils/localDate.ts';
+import { templateFor } from '../utils/templateDay.ts';
 import { DAYS_OF_WEEK, formatMinutesToTime, normalizeDayMapping, normalizeDayName, parseTimeStringToMinutes } from '../utils/time.ts';
 import { activeRoutine, deduped, findExisting, newId, normName, pickName, withActiveRoutine, type SharedTool, type ToolCtx } from './common.ts';
 
@@ -42,8 +44,11 @@ function dayTemplate(templates: Template[], mapping: Mapping, day: string, ctx: 
     return t;
 }
 
+/** No day given: the template on screen (in the app), else today's, else the file's default. */
 function defaultTemplate(templates: Template[], r: Routine, ctx: ToolCtx): Template {
-    const found = templates.find((t) => t.id === r.activeTemplateId) || templates[0];
+    const viewed = ctx.viewTemplateOf?.(r.id);
+    const todays = templateFor({...r, templates}, ctx.today || todayYmd());
+    const found = templates.find((t) => t.id === viewed) || (todays && templates.find((t) => t.id === todays.id)) || templates.find((t) => t.id === r.activeTemplateId) || templates[0];
     if (found) return found;
     const t = { id: freshId(ctx), name: 'Default Template', blocks: [] } as Template;
     templates.push(t);

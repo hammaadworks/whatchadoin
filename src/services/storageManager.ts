@@ -362,11 +362,14 @@ class StorageManager {
     public updateState(updater: (prev: WhatchadoinState) => WhatchadoinState): WhatchadoinState {
         const current = this.getState();
         // Deep snapshot before updater runs to prevent in-place mutation comparison bug
-        const prevJson = JSON.stringify({ ...current, updatedAt: '', revision: 0 });
+        // Compare what lands in the file (slim), not the in-memory shape: a freshly read file is slim while fillState adds
+        // derived block fields, so a no-op update looked like an edit and re-saved identical data on every open. Each such
+        // save raced iCloud and made conflicts between devices (found 2026-12-11).
+        const prevJson = JSON.stringify({ ...storedState(current), updatedAt: '', revision: 0 });
         const updated = updater(current);
         // blocks show their habit's current name, colour and Public switch after every edit (utils/templateBlocks)
         const nextState = fillState(updated);
-        const nextJson = JSON.stringify({ ...nextState, updatedAt: '', revision: 0 });
+        const nextJson = JSON.stringify({ ...storedState(nextState), updatedAt: '', revision: 0 });
 
         // Bail out if data didn't actually change (ignore updatedAt and revision for comparison)
         if (prevJson === nextJson) {

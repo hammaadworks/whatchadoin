@@ -4,6 +4,9 @@ import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {X} from 'lucide-react';
 
+const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const SIZE_EASE = `height 0.3s ${EASE}, min-height 0.3s ${EASE}, max-height 0.3s ${EASE}, border-radius 0.3s ease`;
+
 interface BaseModalProps {
     isOpen?: boolean;
     onClose?: () => void;
@@ -21,6 +24,10 @@ export default function BaseModal({
     const [dragY, setDragY] = useState(0);
     const touchStartRef = useRef<number | null>(null);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+    // Sheet sizes (phones/tablets): opens at 85%; scrolling the content or dragging the handle up grows it to full
+    // height, pulling down at the top shrinks it back, and pulling down again closes it (his ask 2026-12-11).
+    const [expanded, setExpanded] = useState(false);
+    const dragFromRef = useRef<'handle' | 'body' | null>(null);
     const titleId = React.useId();
 
     const isDrawerActive = () => {
@@ -66,6 +73,7 @@ export default function BaseModal({
             document.body.style.width = '100%';
             document.body.style.top = `-${window.scrollY}px`;
             setDragY(0); // Reset drag on open
+            setExpanded(false);
         }
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
@@ -107,41 +115,65 @@ export default function BaseModal({
         };
     }, [isOpen]);
 
+    const PULL = 70; // px down that shrinks a full sheet; 120 closes a normal one
+
+    const startDrag = (y: number, from: 'handle' | 'body') => {
+        touchStartRef.current = y;
+        dragFromRef.current = from;
+        // the sheet follows the finger (no transform easing) but still grows smoothly if a scroll expands it
+        if (contentRef.current) contentRef.current.style.transition = SIZE_EASE;
+    };
+
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-        if (isDrawerActive() && e.touches[0]) {
-            touchStartRef.current = e.touches[0].clientY;
-            if (contentRef.current) {
-                contentRef.current.style.transition = 'none';
-            }
-        }
+        if (isDrawerActive() && e.touches[0]) startDrag(e.touches[0].clientY, 'handle');
     };
 
     const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
         if (touchStartRef.current === null || !e.touches[0]) return;
-        const currentY = e.touches[0].clientY;
-        const deltaY = currentY - touchStartRef.current;
-
-        if (deltaY > 0) {
-            setDragY(deltaY);
-        } else {
-            setDragY(0);
+        const deltaY = e.touches[0].clientY - touchStartRef.current;
+        if (deltaY < -30 && !expanded) { // the handle pulled up: full height
+            setExpanded(true);
+            touchStartRef.current = e.touches[0].clientY;
+            return;
         }
+        setDragY(deltaY > 0 ? deltaY : 0);
     };
 
     const handleTouchEnd = () => {
         if (touchStartRef.current === null) return;
         touchStartRef.current = null;
-
+        dragFromRef.current = null;
         if (contentRef.current) {
-            contentRef.current.style.transition = 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)';
+            contentRef.current.style.transition = `transform 0.3s ${EASE}, ${SIZE_EASE}`;
         }
-
-        if (dragY > 120 && onClose) {
+        if (expanded && dragY > PULL) {
+            setExpanded(false); // one step down: back to the normal size
+            setDragY(0);
+        } else if (!expanded && dragY > 120 && onClose) {
             onClose();
             setTimeout(() => setDragY(0), 300);
         } else {
             setDragY(0);
         }
+    };
+
+    // The content: scrolling it grows the sheet; pulling down while it is at its top works like the handle.
+    const onBodyScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        if (!expanded && isDrawerActive() && e.currentTarget.scrollTop > 8) setExpanded(true);
+    };
+    const onBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (isDrawerActive() && e.touches[0] && e.currentTarget.scrollTop <= 0) startDrag(e.touches[0].clientY, 'body');
+    };
+    const onBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (dragFromRef.current !== 'body' || touchStartRef.current === null || !e.touches[0]) return;
+        const deltaY = e.touches[0].clientY - touchStartRef.current;
+        if (deltaY <= 0 || e.currentTarget.scrollTop > 0) { // scrolling the content, not pulling the sheet
+            touchStartRef.current = null;
+            dragFromRef.current = null;
+            setDragY(0);
+            return;
+        }
+        setDragY(deltaY);
     };
 
     if (!isOpen) return null;
@@ -155,7 +187,7 @@ export default function BaseModal({
     >
         <div
             ref={contentRef}
-            className={`modal-content drawer-mode-${drawerMode} ${isKeyboardOpen && isDrawerActive() ? 'keyboard-active-mobile' : ''}`}
+            className={`modal-content drawer-mode-${drawerMode} ${isKeyboardOpen && isDrawerActive() ? 'keyboard-active-mobile' : ''} ${expanded && isDrawerActive() ? 'drawer-expanded' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
@@ -190,7 +222,12 @@ export default function BaseModal({
                             <X size={24}/>
                         </button>)}
                 </div>)}
-            <div className={`modal-body ${bodyClassName || ''}`}>
+            <div className={`modal-body ${bodyClassName || ''}`}
+                 onScroll={onBodyScroll}
+                 onTouchStart={onBodyTouchStart}
+                 onTouchMove={onBodyTouchMove}
+                 onTouchEnd={handleTouchEnd}
+                 onTouchCancel={handleTouchEnd}>
                 {children}
             </div>
         </div>

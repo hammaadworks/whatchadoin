@@ -90,7 +90,8 @@ export function useTemplateActions({
         });
 
         if (updateActiveRoutine) {
-            updateActiveRoutine({templates: nextTemplates, ...(mappingChanged ? {dayMapping: updatedMapping} : {}), activeTemplateId: newId});
+            updateActiveRoutine({templates: nextTemplates, ...(mappingChanged ? {dayMapping: updatedMapping} : {})});
+            setActiveTemplateId(newId); // the view is per device (App), not in the file
         } else {
             setTemplates(nextTemplates);
             if (mappingChanged) setDayMapping(updatedMapping);
@@ -165,6 +166,7 @@ export function useTemplateActions({
 
                 if (updateActiveRoutine) {
                     updateActiveRoutine(updates);
+                    setActiveTemplateId(newActiveId);
                 } else {
                     setTemplates(finalTemplates);
                     setActiveTemplateId(newActiveId);
