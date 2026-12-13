@@ -4,19 +4,34 @@
  */
 import type { CounterItem, WhatchadoinState } from '../types/schema.ts';
 import type { Routine } from '../types/routine.ts';
-import { getTargetForDate, rolloverCounterIfNeeded } from '../utils/counterModel.ts';
+import type { CounterMeasure } from '../types/counter.ts';
+import { applyEntry, beatStatus, carriesOver, COUNTER_CADENCES, counterMetOn, getTargetForDate, itemValues, measureOf, measureValue, periodStart, rolloverCounterIfNeeded, winRule, withMeasure, withPastEntry, withWinRule, type WinRule } from '../utils/counterModel.ts';
 import { counterActiveOn, counterRoutineIds, rolloverScoped } from '../utils/counterScope.ts';
 import { startsPublic } from '../utils/publicItems.ts';
-import { applyStepDelta, clearStepsIfReset, payStepsOwed, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
-import { sundayOf, todayYmd } from '../utils/localDate.ts';
+import { applyStepDelta, clearStepsIfReset, stepUnit, payStepsOwed, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
+import { todayYmd } from '../utils/localDate.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { deduped, findExisting, newId, normName, pickName, type Inputs, type SharedTool, type ToolCtx } from './common.ts';
 
-const CADENCES = ['daily', 'weekly', 'total'];
+const CADENCES: string[] = COUNTER_CADENCES;
 const dayOf = (ctx: ToolCtx = {}) => ctx.today ?? todayYmd();
 const withCounters = (s: WhatchadoinState, counters: CounterItem[]): WhatchadoinState => ({ ...s, counters });
 const replace = (s: WhatchadoinState, c: CounterItem) => withCounters(s, s.counters.map((x) => (x.id === c.id ? c : x)));
 const isAnyOrderInput = (v: unknown) => /^any/i.test(String(v ?? '').trim());
+/** "reach" / "stay under" / "beat last" (plain words accepted); undefined when not given or not understood. */
+function goalInput(v: unknown): WinRule | undefined {
+    const t = String(v ?? '').trim().toLowerCase();
+    if (/beat|last/.test(t)) return 'beat';
+    if (/under|limit|less/.test(t)) return 'under';
+    if (/reach|target/.test(t)) return 'reach';
+    return undefined;
+}
+const measureInput = (v: unknown): CounterMeasure | undefined => {
+    const t = String(v ?? '').trim().toLowerCase();
+    return /best|max|high/.test(t) ? 'best' : /latest|last/.test(t) ? 'latest' : /total|sum|add/.test(t) ? 'total' : undefined;
+};
+const NEEDS_PERIOD = 'Beat my last one needs a period that starts fresh (daily, weekly, monthly or yearly).';
+const PERIOD_WORD: Record<string, string> = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' };
 const newCounterId = (i: Inputs, ctx: ToolCtx) => newId(i, { newId: ctx.newId ?? (() => `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`) });
 
 /** The counter named by the inputs, rolled over to today with its active days (D107), so later steps add no stray target. */
@@ -79,6 +94,14 @@ export function counterEvent(amount: number, why: string | undefined, ctx: ToolC
 /** Roll over first, then add `delta` (clamped at 0) with an audit event; items move by `itemIndex` when given. */
 export function recordCounterDelta(c: CounterItem, delta: number, why: string | undefined, itemIndex: number | undefined, ctx: ToolCtx = {}): CounterItem {
     const rolled = rolloverCounterIfNeeded(c, dayOf(ctx));
+    if (measureOf(rolled) !== 'total') {
+        // best/latest: +v logs an entry of v, -v takes one entry of v off (a habit step's untick undoes its tick)
+        const r = applyEntry(rolled, delta, itemIndex);
+        if (!r.changed) return rolled;
+        const out: CounterItem = { ...rolled, ...r.patch, todayEvents: [counterEvent(delta, why || r.itemName, ctx), ...(rolled.todayEvents || [])] };
+        if (!out.entries) delete out.entries;
+        return out;
+    }
     const stepped = applyStepDelta(rolled, delta, itemIndex);
     if (stepped.steps && stepped.delta === 0) return { ...rolled, steps: stepped.steps };
     const reason = !why && stepped.itemName && rolled.stepOrder === 'any' ? stepped.itemName : why;
@@ -87,17 +110,22 @@ export function recordCounterDelta(c: CounterItem, delta: number, why: string | 
 }
 
 /**
- * Is `date` inside the counter's current period (today; this week for weekly; always for a total counter)? Any other
- * day, past or future, moves what is owed instead, so a tick and its later untick always land in the same place.
+ * Is `date` inside the counter's current period (today; this week, month or year; always for a total counter)? Any
+ * other day, past or future, moves what is owed instead, so a tick and its later untick always land in the same place.
  */
 export const inCurrentPeriod = (c: CounterItem, date: string, today: string) =>
-    c.cadence === 'total' || date === today || (c.cadence === 'weekly' && sundayOf(date) === sundayOf(today));
+    c.cadence === 'total' || periodStart(c.cadence, date) === periodStart(c.cadence, today);
 
 /**
  * A count for a past period (his pick 2026-12-09: a past day's tick counts for that day): what is owed drops by
  * `delta` (an untick puts it back); today's count and items are untouched. `c` is already rolled over to today.
  */
 export function recordPastDelta(c: CounterItem, delta: number, why: string, date: string, ctx: ToolCtx = {}, itemIndex?: number): CounterItem {
+    if (!carriesOver(c)) {
+        // beat and best/latest counters owe nothing: the tick moves that period's history (see withPastEntry)
+        const moved = withPastEntry(c, delta, date, itemIndex);
+        return { ...moved, todayEvents: [counterEvent(0, `${why}, for ${date}: ${delta >= 0 ? `+${delta}` : delta}`, ctx), ...(c.todayEvents || [])] };
+    }
     const owed = delta >= 0 ? `owed −${delta}` : `owed +${-delta}`;
     return {
         ...c,
@@ -111,7 +139,8 @@ export function recordPastDelta(c: CounterItem, delta: number, why: string, date
 /** Today back to 0 (rolled over first), logged as a manual reset; items restart too. */
 export function resetCounter(c: CounterItem, ctx: ToolCtx = {}): CounterItem {
     const rolled = rolloverCounterIfNeeded(c, dayOf(ctx));
-    return clearStepsIfReset({ ...rolled, todayCount: 0, todayEvents: [counterEvent(-(rolled.todayCount || 0), 'Manual reset', ctx), ...(rolled.todayEvents || [])] });
+    const { entries: _e, ...rest } = rolled; // a best/latest counter's entries go too
+    return clearStepsIfReset({ ...rest, todayCount: 0, todayEvents: [counterEvent(-(rolled.todayCount || 0), 'Manual reset', ctx), ...(rolled.todayEvents || [])] });
 }
 
 /** A new target from today on; past days keep theirs (a dated history entry wins from today). Total counters just change. */
@@ -122,20 +151,46 @@ export function withTargetFromToday(c: CounterItem, target: number, today: strin
     return { ...c, targetHistory: history };
 }
 
+const GOAL_WORD: Record<WinRule, string> = { reach: 'reach', under: 'stay under', beat: 'beat last' };
+
 function counterView(c: CounterItem, today: string, routines: Routine[]) {
     const target = getTargetForDate(c, today);
     const todayCount = c.todayCount || 0;
     const ids = counterRoutineIds(c);
-    const out: Record<string, unknown> = { id: c.id, name: c.name, cadence: c.cadence || 'daily', targetCount: target, unit: c.unit, todayCount, backlog: c.backlog || 0, step: c.step || 1, isMet: todayCount >= target, isPublic: !!c.isPublic };
+    const rule = winRule(c);
+    const measure = measureOf(c);
+    const out: Record<string, unknown> = { id: c.id, name: c.name, cadence: c.cadence || 'daily', measure, goal: GOAL_WORD[rule], unit: c.unit, todayCount, step: c.step || 1, isMet: counterMetOn(c, today), isPublic: !!c.isPublic };
+    if (rule === 'beat') {
+        // no fixed target, no backlog: this period against the last closed one
+        const b = beatStatus(c);
+        Object.assign(out, { thisPeriod: b.value, lastPeriod: b.bar, growthPercent: b.growth });
+        if (b.first) out.firstPeriod = true;
+    } else {
+        out.targetCount = target;
+        if (carriesOver(c)) out.backlog = c.backlog || 0;
+    }
+    if (measure !== 'total' && !c.steps?.length) out.entries = c.entries || [];
     if (ids.length) {
         out.routines = routines.filter((r) => ids.includes(r.id)).map((r) => r.name);
         if (c.templateIds?.length) out.templates = routines.flatMap((r) => r.templates || []).filter((t) => c.templateIds!.includes(t.id)).map((t) => t.name);
         out.activeToday = counterActiveOn(c, routines, today);
     } else out.scope = 'life';
-    if (c.steps?.length) {
+    if (c.steps?.length && (rule === 'beat' || measure !== 'total')) {
+        // each item: its value this period (its best, latest or count), its own bar and whether it beat it
+        const values = itemValues(c);
+        const bars = rule === 'beat' ? beatStatus(c).items : undefined;
+        const key = measure === 'total' ? 'done' : measure;
+        out.steps = parseCounterSteps(c.steps).map((st, i) => ({
+            name: st.name,
+            [key]: values[i] || 0,
+            unit: stepUnit(st, c.unit),
+            ...(measure !== 'total' ? { entries: st.entries || [] } : {}),
+            ...(bars ? { bar: bars[i]!.bar, beaten: bars[i]!.beaten } : { target: st.target })
+        }));
+    } else if (c.steps?.length) {
         const pr = counterStepProgress(c, todayCount);
         out.stepOrder = c.stepOrder === 'any' ? 'any' : 'in order';
-        out.steps = parseCounterSteps(c.steps).map((st, i) => ({ ...st, done: pr?.perStep[i] ?? 0 }));
+        out.steps = parseCounterSteps(c.steps).map((st, i) => ({ ...st, done: pr?.perStep[i] ?? 0, unit: stepUnit(st, c.unit) }));
         out.nextStep = nextCounterStep(c, todayCount);
     }
     if (c.notes) out.notes = c.notes;
@@ -161,6 +216,20 @@ export const counterTools = {
             if (itemIndex === -1) throw new Error(`Item '${i.item}' not found in '${target.name}'. Items: ${parseCounterSteps(target.steps).map((x) => x.name).join(', ')}.`);
             if (target.stepOrder !== 'any') throw new Error(`'${target.name}' counts its items in order; leave out item.`);
         }
+        const measure = measureOf(target);
+        if (measure !== 'total') {
+            // best/latest: the delta is one entry (a set of 8, a weigh-in), on one item when the counter has items
+            if (target.steps?.length && itemIndex === undefined) throw new Error(`'${target.name}' keeps each item's own ${measure}; give item (${parseCounterSteps(target.steps).map((x) => x.name).join(', ')}).`);
+            const updated = recordCounterDelta(target, delta, i.why ?? i.note, itemIndex, ctx);
+            if (updated === target || updated.todayEvents === target.todayEvents) throw new Error(`No entry of ${-delta} to take off '${target.name}' this period.`);
+            const item = itemIndex !== undefined ? parseCounterSteps(updated.steps)[itemIndex]! : undefined;
+            const value = item ? measureValue(measure, item.entries) : updated.todayCount || 0;
+            const word = PERIOD_WORD[updated.cadence] ? ` this ${PERIOD_WORD[updated.cadence]}` : '';
+            const bar = winRule(updated) === 'beat' ? (item ? beatStatus(updated).items?.[itemIndex!]?.bar : beatStatus(updated).bar) : undefined;
+            const barNote = bar === undefined ? '' : bar === null ? ' (first period: setting the bar)' : ` (bar ${bar}${value > bar ? ', beaten' : ''})`;
+            const message = `${delta > 0 ? `Logged ${delta}` : `Took off an entry of ${-delta}`} on '${updated.name}${item ? ` › ${item.name}` : ''}': ${measure}${word} ${value} ${stepUnit(item, updated.unit)}`.trim() + barNote + '.';
+            return { state: replace(s, updated), result: { success: true, counter: updated, message } };
+        }
         const updated = recordCounterDelta(target, delta, i.why ?? i.note, itemIndex, ctx);
         const next = nextCounterStep(updated, updated.todayCount || 0);
         const stepNote = updated.steps?.length ? (next ? ` Now: ${next}.` : ' All items done.') : '';
@@ -185,14 +254,23 @@ export const counterTools = {
         if (existing) return { result: deduped('counter', existing.name, existing) };
         const steps = parseCounterSteps(i.steps);
         const scope = scopeFields(s, i);
+        const cadence = CADENCES.includes(i.cadence) ? i.cadence : 'daily';
+        const rule = goalInput(i.goal) ?? (i.isNegative === true ? 'under' : 'reach');
+        const measure = measureInput(i.measure) ?? 'total';
+        if (rule === 'beat' && cadence === 'total') throw new Error(NEEDS_PERIOD);
+        // best/latest items each keep their own entries, so they are counted one by one
+        const anyOrder = isAnyOrderInput(i.stepOrder) || (steps.length > 0 && measure !== 'total');
         const counter: CounterItem = withScope({
             id: newCounterId(i, ctx),
             name,
-            cadence: CADENCES.includes(i.cadence) ? i.cadence : 'daily',
-            targetCount: counterStepsTotal(steps) || Number(i.targetCount ?? i.target) || 100,
+            cadence,
+            // a beat counter has no fixed target: its bar is its last period
+            targetCount: rule === 'beat' ? 0 : counterStepsTotal(steps) || Number(i.targetCount ?? i.target) || 100,
             unit: i.unit || 'reps',
             step: Number(i.step) || 1,
-            ...(steps.length ? { steps, ...(isAnyOrderInput(i.stepOrder) ? { stepOrder: 'any' as const } : {}) } : {}),
+            ...(steps.length ? { steps, ...(anyOrder ? { stepOrder: 'any' as const } : {}) } : {}),
+            ...(rule === 'under' ? { isNegative: true } : rule === 'beat' ? { beatLast: true as const } : {}),
+            ...(measure !== 'total' ? { measure } : {}),
             quickSteps: [1, 5, 10, 25],
             color: i.color || '#00F5D4',
             notes: i.notes || '',
@@ -205,7 +283,8 @@ export const counterTools = {
             todayEvents: [],
             isPublic: startsPublic('counter', i.isPublic)
         }, scope);
-        return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' with target ${counter.targetCount}.` } };
+        const aim = rule === 'beat' ? `beat last ${PERIOD_WORD[cadence]}` : `${rule === 'under' ? 'limit' : 'target'} ${counter.targetCount}`;
+        return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' (${aim}${measure !== 'total' ? `, keeps the ${measure} entry` : ''}).` } };
     },
 
     edit_counter: (s, i, ctx = {}) => {
@@ -214,29 +293,34 @@ export const counterTools = {
         const changed: string[] = [];
         const newName = typeof i.newName === 'string' ? i.newName.trim() : '';
         if (newName && newName !== c.name) { c.name = newName; changed.push('name'); }
+        const rule = goalInput(i.goal) ?? (typeof i.isNegative === 'boolean' ? (i.isNegative ? 'under' : 'reach') : winRule(c));
+        if ((CADENCES.includes(i.cadence) ? i.cadence : c.cadence) === 'total' && rule === 'beat') throw new Error(NEEDS_PERIOD);
         if (CADENCES.includes(i.cadence) && i.cadence !== c.cadence) { c.cadence = i.cadence; changed.push('cadence'); }
+        if (rule !== winRule(c)) { c = withWinRule(c, rule); changed.push('goal'); }
         if (typeof i.unit === 'string' && i.unit.trim()) { c.unit = i.unit.trim(); changed.push('unit'); }
         if (typeof i.color === 'string' && i.color.trim()) { c.color = i.color.trim(); changed.push('color'); }
         if (typeof i.notes === 'string') { c.notes = i.notes.trim() || undefined; changed.push('notes'); }
-        if (typeof i.isNegative === 'boolean') { c.isNegative = i.isNegative; changed.push('isNegative'); }
         if (typeof i.isPublic === 'boolean' && i.isPublic !== !!c.isPublic) { c.isPublic = i.isPublic; changed.push('isPublic'); }
         if (i.routines !== undefined || i.templates !== undefined) { c = withScope(c, scopeFields(s, i, c)); changed.push(i.routines !== undefined ? 'routines' : 'templates'); }
         const orderGiven = i.stepOrder !== undefined && i.stepOrder !== '';
         if (i.steps !== undefined || orderGiven) {
             const rolled = c;
-            const nextOrder = orderGiven ? (isAnyOrderInput(i.stepOrder) ? 'any' : undefined) : c.stepOrder;
+            // best/latest items each keep their own entries, so they stay counted one by one
+            const nextOrder = measureOf(c) !== 'total' || (orderGiven ? isAnyOrderInput(i.stepOrder) : c.stepOrder === 'any') ? 'any' : undefined;
             const rebased = rebaseSteps(rolled, i.steps !== undefined ? i.steps : rolled.steps, nextOrder);
             c = { ...rolled };
             if (rebased.steps.length) {
                 c.steps = rebased.steps;
                 c.todayCount = rebased.todayCount;
                 if (nextOrder === 'any') c.stepOrder = 'any'; else delete c.stepOrder;
-                if (getTargetForDate(c, today) !== counterStepsTotal(c.steps)) c = withTargetFromToday(c, counterStepsTotal(c.steps), today);
-            } else { delete c.steps; delete c.stepOrder; }
+                if (winRule(c) !== 'beat' && getTargetForDate(c, today) !== counterStepsTotal(c.steps)) c = withTargetFromToday(c, counterStepsTotal(c.steps), today);
+            } else { delete c.steps; delete c.stepOrder; if (measureOf(c) !== 'total') c.todayCount = measureValue(measureOf(c), c.entries); }
             changed.push(i.steps !== undefined ? 'steps' : 'stepOrder');
         }
+        const measure = measureInput(i.measure);
+        if (measure && measure !== measureOf(c)) { c = withMeasure(c, measure); changed.push('measure'); }
         if (i.step !== undefined && Number(i.step) > 0) { c.step = Number(i.step); changed.push('step'); }
-        if (!c.steps?.length && i.targetCount !== undefined && Number(i.targetCount) > 0) { c = withTargetFromToday(c, Number(i.targetCount), today); changed.push('targetCount'); }
+        if (winRule(c) !== 'beat' && !c.steps?.length && i.targetCount !== undefined && Number(i.targetCount) > 0) { c = withTargetFromToday(c, Number(i.targetCount), today); changed.push('targetCount'); }
         if (!changed.length) return { result: { success: true, counter: c, message: `Nothing to change on counter '${c.name}'.` } };
         return { state: replace(s, c), result: { success: true, counter: c, changed, message: `Edited counter '${c.name}' (${changed.join(', ')}).` } };
     },
@@ -256,6 +340,7 @@ export const counterTools = {
         });
         if (new Set(sources.map((x) => x.id)).size !== sources.length) throw new Error('A counter is listed twice.');
         if (sources.some((x) => x.steps?.length)) throw new Error('Counters that already have items cannot be merged; edit them instead.');
+        if (sources.some((x) => !carriesOver(x))) throw new Error('Only counters whose entries add up toward a target or limit can be merged.');
         const cadences = new Set(sources.map((x) => x.cadence || 'daily'));
         if (cadences.size > 1) throw new Error(`All counters must share one cadence (got ${[...cadences].join(', ')}).`);
         const clash = all.find((c) => normName(c.name) === normName(name) && !sources.some((x) => x.id === c.id));

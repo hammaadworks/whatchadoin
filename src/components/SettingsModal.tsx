@@ -1,3 +1,4 @@
+import WeekStartSetting from './WeekStartSetting';
 import LifeAreasSetting from './LifeAreasSetting';
 import {askConfirm} from './askConfirm';
 import {useAppState} from '../hooks/useAppState';
@@ -629,6 +630,8 @@ export default function SettingsModal({
                             />
                         </div>
                     </div>
+
+                    <WeekStartSetting/>
 
                     <AskHowLongSetting/>
 

@@ -13,7 +13,7 @@ import type { CounterItem } from '../types/counter';
 import { parseCounterSteps } from './counterSteps.ts';
 
 export interface CounterLink { amount: number; counter: string; item?: string; raw: string }
-export interface ResolvedLink extends CounterLink { counterId: string; counterName: string; itemIndex?: number; itemName?: string }
+export interface ResolvedLink extends CounterLink { counterId: string; counterName: string; itemIndex?: number; itemName?: string; itemUnit?: string }
 
 const LINK = /(?<![^\s(])\+(\d+(?:\.\d+)?)\s+@([^\s/]+)(?:\/([^\s]+))?/g;
 /** A bare "@Workout": same name rules, no "+amount" before it (the empty group keeps LINK's group numbers; amount 0). */
@@ -62,5 +62,5 @@ export function resolveCounterLink(link: CounterLink, counters: CounterItem[]): 
     if (!link.item) return { ...link, counterId: c.id, counterName: c.name };
     const items = parseCounterSteps(c.steps);
     const i = items.findIndex(s => norm(s.name) === norm(link.item!));
-    return i < 0 ? null : { ...link, counterId: c.id, counterName: c.name, itemIndex: i, itemName: items[i]!.name };
+    return i < 0 ? null : { ...link, counterId: c.id, counterName: c.name, itemIndex: i, itemName: items[i]!.name, ...(items[i]!.unit ? { itemUnit: items[i]!.unit } : {}) };
 }

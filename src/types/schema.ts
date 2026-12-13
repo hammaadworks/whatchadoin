@@ -113,6 +113,8 @@ export interface SettingsState {
     askHowLong?: boolean;
     /** The user's areas of life (name + any colour); items with an `areaId` show its colour. See utils/lifeAreas. */
     lifeAreas?: LifeArea[];
+    /** "Week starts on": 0 = Sunday (absent) ... 6 = Saturday; every weekly rule follows it (utils/localDate weekStartOf, D114). */
+    weekStart?: number;
 }
 
 /** The one running habit timer (▶/■); its start lives in state so it survives a reload. */

@@ -26,9 +26,11 @@ import {
     CalendarRange,
     Globe
 } from 'lucide-react';
-import type { CounterItem, CounterCadence } from '../types/counter';
+import type { CounterItem, CounterCadence, CounterMeasure } from '../types/counter';
+import {CounterLogForm} from './CounterLog';
+import {beatExplainer, beatLine, logLabel} from '../utils/counterCopy';
 import ClipText from './ClipText';
-import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, payStepsOwed } from '../utils/counterSteps';
+import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, stepUnit, payStepsOwed } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import TemplatePicker from './TemplatePicker';
 import {PublicSwitch} from './PublicSwitch';
@@ -39,7 +41,8 @@ import {placementLabel} from '../utils/dailyGist';
 import SearchSortBar from './SearchSortBar';
 import OrderControls from './OrderControls';
 import { moveItemRelativeTo } from '../hooks/useDragReorder';
-import {addDays, formatDay, sundayOf, todayYmd} from '../utils/localDate';
+import {formatDay, todayYmd, weekStartFrom} from '../utils/localDate';
+import {WEEKDAY_NAMES} from '../tools/settings';
 import {useTimeLogs} from '../hooks/useTimeLogs';
 import {linkedMinutes} from '../utils/timeLog';
 import {
@@ -50,7 +53,17 @@ import {
     recordCounterDelta,
     resetCounterDay,
     calculateCounterStats,
-    rolledNow
+    rolledNow,
+    beatStatus,
+    carriesOver,
+    itemValues,
+    measureOf,
+    periodEnd,
+    periodStart,
+    winRule,
+    withMeasure,
+    withWinRule,
+    type WinRule
 } from '../utils/counterStore';
 
 interface CountersPaneProps {
@@ -59,14 +72,38 @@ interface CountersPaneProps {
     focusCounter?: {id: string; n: number} | null;
 }
 
+const PERIOD_NOUN: Record<CounterCadence, string> = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year', total: '' };
+const CADENCE_LABEL: Partial<Record<CounterCadence, string>> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
+const PERIOD_WORD: Partial<Record<CounterCadence, string>> = { daily: ' today', weekly: ' this week', monthly: ' this month', yearly: ' this year' };
+
+/** A small set of choice cards (a radiogroup): bold name and a plain hint. Stacked = one per line. */
+function ChoiceCards<T extends string>({label, value, options, onChange, stacked, hideLabel}: {
+    label: string; value: T; options: [T, string, string][]; onChange: (v: T) => void; stacked?: boolean; hideLabel?: boolean;
+}) {
+    return (
+        <div>
+            {!hideLabel && <span className="form-label form-label--tight form-label--bold">{label}</span>}
+            <div role="radiogroup" aria-label={label} className={`choice-cards${stacked ? ' is-stacked' : ''}`}>
+                {options.map(([val, name, hint]) => (
+                    <button key={val} type="button" role="radio" aria-checked={value === val}
+                            className={`choice-card ${value === val ? 'primary' : 'secondary'}`}
+                            onClick={() => onChange(val)}>
+                        <strong>{name}</strong>
+                        <span className="choice-card-hint">{hint}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export default function CountersPane({ isPublicView, focusCounter }: CountersPaneProps) {
     const timeLogs = useTimeLogs();
     /** Minutes of Timelog ranges linked to this counter in the shown period (shown beside the count, never added to it). */
     const timedMinutes = (c: CounterItem, date: string) => {
         const list = isPublicView ? timeLogs.filter(e => e.isPublic) : timeLogs;
         if (c.cadence === 'total') return linkedMinutes(list, c.id, '0000-00-00', '9999-99-99');
-        const from = c.cadence === 'weekly' ? sundayOf(date) : date;
-        return linkedMinutes(list, c.id, from, c.cadence === 'weekly' ? addDays(from, 6) : date);
+        return linkedMinutes(list, c.id, periodStart(c.cadence, date), periodEnd(c.cadence, date));
     };
     const [selectedDate, setSelectedDate] = useState<string>(todayYmd);
     // D107: life counters show in every routine; a routine counter only while its routine is active
@@ -76,6 +113,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
     /** Does this counter's period on `date` carry a target? (a routine counter off its days: no, counts are extras) */
     const periodActive = useCallback((c: CounterItem, date: string) => counterPeriodActive(c, routines, date), [routines]);
     const [counters, setCounters] = useState<CounterItem[]>(loadCounters);
+    // "Week starts on" (D114): weekly counters follow it; re-read them when it changes
+    const weekStart = weekStartFrom(useAppState(st => st.settings.weekStart));
 
     // Search and sort states matching Goals/Habits
     const [searchQuery, setSearchQuery] = useState('');
@@ -96,7 +135,10 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         notes: string;
         steps: string;
         stepOrder: 'order' | 'any';
-        isNegative: boolean;
+        /** what counts as winning: reach a target, stay under a limit, beat my last one */
+        aim: WinRule;
+        /** how entries count: add up, keep my best, keep my latest */
+        measure: CounterMeasure;
         backlog: number;
         isPublic: boolean;
         /** D107: [] = life counter */
@@ -115,7 +157,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         notes: '',
         steps: '',
         stepOrder: 'order',
-        isNegative: false,
+        aim: 'reach',
+        measure: 'total',
         backlog: 0,
         isPublic: false,
         routineIds: [],
@@ -184,7 +227,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
 
     // follows the store: this tab, the assistant, the MCP (file) and the Gist all change counters
     const storedCounters = useAppState(st => st.counters);
-    useEffect(() => setCounters(loadCounters()), [storedCounters]);
+    useEffect(() => setCounters(loadCounters()), [storedCounters, weekStart]);
 
     useEffect(() => {
         // the latest handler (it reads Public Mode and the active routine), not the one from the first render
@@ -255,7 +298,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
     const handleResetDay = async (counter: CounterItem) => {
         const msg = counter.cadence === 'total'
             ? `Reset ${counter.name} count to 0?`
-            : `Reset ${counter.name} count to 0 for today?`;
+            : `Reset ${counter.name} count to 0 for${PERIOD_WORD[counter.cadence] ?? ' today'}?`;
         if (await askConfirm({title: 'Reset counter', message: msg, confirmText: 'Reset'})) {
             const updated = resetCounterDay(counters, counter.id);
             setCounters(updated);
@@ -306,7 +349,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             notes: '',
             steps: '',
             stepOrder: 'order',
-            isNegative: false,
+            aim: 'reach',
+            measure: 'total',
             backlog: 0,
             isPublic: startsPublicIn('counter', isPublicView),
             routineIds: scope === 'routine' && activeRoutine ? [activeRoutine.id] : [],
@@ -332,7 +376,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             notes: counter.notes || '',
             steps: formatCounterSteps(counter.steps),
             stepOrder: counter.stepOrder === 'any' ? 'any' : 'order',
-            isNegative: !!counter.isNegative,
+            aim: winRule(counter),
+            measure: measureOf(counter),
             backlog: counter.backlog || 0,
             isPublic: !!counter.isPublic,
             routineIds: counterRoutineIds(counter),
@@ -369,13 +414,18 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         // Named steps ("Alhamdulillah x100"): taps fill each step in turn, so the target is the sum of the step counts.
         const parsedSteps = parseCounterSteps(counterForm.steps);
         const hasSteps = parsedSteps.length > 0;
-        const orderField = hasSteps && counterForm.stepOrder === 'any' ? 'any' as const : undefined;
+        const beat = counterForm.aim === 'beat';
+        // best/latest items each keep their own entries, so they are counted one by one
+        const orderField = hasSteps && (counterForm.stepOrder === 'any' || counterForm.measure !== 'total') ? 'any' as const : undefined;
+        /** The aim and how entries count, applied last (a measure switch keeps this period: a count becomes one entry). */
+        const withKind = (c: CounterItem) => withWinRule(withMeasure(c, counterForm.measure), counterForm.aim);
         // Editing keeps today's progress per item (any order) or as a running total (in order)
-        const rebased = editingCounter && hasSteps ? rebaseSteps(rolledNow(editingCounter), parsedSteps, orderField) : null;
+        const rebased = editingCounter && hasSteps ? rebaseSteps(rolledNow(editingCounter), parsedSteps, orderField, false) : null; // the text shows every item's unit
         // A backlog changed in the form moves what the items owe by the same amount, so the umbrella stays their sum
         const stepsField = hasSteps ? (rebased ? payStepsOwed(rebased.steps, (editingCounter!.backlog || 0) - (Number(counterForm.backlog) || 0)) : parsedSteps) : undefined;
         const validatedStep = Number(counterForm.step) > 0 ? Number(counterForm.step) : 1;
-        const validatedTarget = hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
+        // a beat counter has no fixed target: its bar is its last period
+        const validatedTarget = beat ? 0 : hasSteps ? counterStepsTotal(parsedSteps) : Number(counterForm.targetCount) > 0 ? Number(counterForm.targetCount) : 1;
 
         if (editingCounter) {
             const isTotal = counterForm.cadence === 'total';
@@ -383,9 +433,9 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             const oldTarget = wasTotal ? editingCounter.targetCount : getTargetForDate(editingCounter, selectedDate);
             const targetChanged = validatedTarget !== oldTarget;
 
-            if (!isTotal && !wasTotal && targetChanged) {
+            if (!isTotal && !wasTotal && targetChanged && !beat && winRule(editingCounter) !== 'beat') {
                 // If target changed on date-bound counter, prompt user with Target Scope Modal
-                const baseUpdated: CounterItem = withFormScope({
+                const baseUpdated: CounterItem = withKind(withFormScope({
                     ...editingCounter,
                     name: counterForm.name.trim(),
                     cadence: counterForm.cadence,
@@ -395,11 +445,10 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                     color: counterForm.color,
                     notes: counterForm.notes.trim() || undefined,
                     steps: stepsField,
-                        stepOrder: orderField,
-                    isNegative: counterForm.isNegative,
+                    stepOrder: orderField,
                     backlog: Number(counterForm.backlog) || 0,
                     ...(rebased ? { todayCount: rebased.todayCount, lastActiveDate: todayYmd() } : {})
-                });
+                }));
                 setShowCounterModal(false);
                 setTargetChangeModal({
                     counter: baseUpdated,
@@ -413,11 +462,12 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             // Target not changed, direct update
             const updated = counters.map(c => {
                 if (c.id === editingCounter.id) {
-                    return withFormScope({
+                    return withKind(withFormScope({
                         ...c,
                         name: counterForm.name.trim(),
                         cadence: counterForm.cadence,
-                        targetCount: validatedTarget,
+                        // a beat counter keeps its old target untouched (never shown), so switching back restores it
+                        targetCount: beat ? c.targetCount : validatedTarget,
                         targetHistory: isTotal ? [] : (c.targetHistory || []),
                         unit: counterForm.unit.trim() || undefined,
                         step: validatedStep,
@@ -426,10 +476,9 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                         notes: counterForm.notes.trim() || undefined,
                         steps: stepsField,
                         stepOrder: orderField,
-                        isNegative: counterForm.isNegative,
                         todayCount: rebased ? rebased.todayCount : isTotal ? (Number(counterForm.currentCount) || 0) : c.todayCount,
                         backlog: isTotal ? 0 : (Number(counterForm.backlog) || 0)
-                    });
+                    }));
                 }
                 return c;
             });
@@ -439,7 +488,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             // New counter
             const isTotal = counterForm.cadence === 'total';
             const todayStr = todayYmd();
-            const newCounter: CounterItem = withFormScope({
+            const newCounter: CounterItem = withKind(withFormScope({
                 id: `cnt-${Date.now()}`,
                 name: counterForm.name.trim(),
                 cadence: counterForm.cadence,
@@ -450,8 +499,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                 color: counterForm.color,
                 notes: counterForm.notes.trim() || undefined,
                 steps: stepsField,
-                        stepOrder: orderField,
-                isNegative: counterForm.isNegative,
+                stepOrder: orderField,
                 createdAt: Date.now(),
                 startDate: todayStr,
                 backlog: isTotal ? 0 : (Number(counterForm.backlog) || 0),
@@ -460,7 +508,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                 pastDaysCount: 0,
                 pastTotalDid: 0,
                 todayEvents: []
-            });
+            }));
             const updated = [...counters, newCounter];
             setCounters(updated);
             saveCounters(updated);
@@ -609,8 +657,14 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             const unit = counter.unit || 'reps';
                             const step = counter.step || 1;
                             const hasTarget = stats.todayTarget > 0;
-                            const cadenceLabel = counter.cadence === 'daily' ? 'Daily' : counter.cadence === 'weekly' ? 'Weekly' : null;
-                            const periodWord = counter.cadence === 'total' ? '' : counter.cadence === 'weekly' ? ' this week' : ' today';
+                            const cadenceLabel = CADENCE_LABEL[counter.cadence] ?? null;
+                            const periodWord = PERIOD_WORD[counter.cadence] ?? '';
+                            // his ask 2026-12-13: beat my last one (a bar instead of a target), best/latest entries (a Log box)
+                            const rule = winRule(counter);
+                            const beat = rule === 'beat';
+                            const measure = measureOf(counter);
+                            const logs = measure !== 'total';
+                            const beatInfo = beat ? beatStatus(counter) : null;
                             const moreId = `counter-more-${counter.id}`;
                             const steps = parseCounterSteps(counter.steps);
                             const hasSteps = steps.length > 0;
@@ -618,6 +672,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             const nextStep = stepProg && !stepProg.allDone ? stepProg.name : null;
                             const hasStepCounts = steps.some(s => s.target > 1);
                             const anyOrder = hasSteps && counter.stepOrder === 'any';
+                            const values = hasSteps && (logs || beat) ? itemValues(counter) : null;
                             // Any-order items are counted per item for today only
                             const isToday = selectedDate === todayYmd() || counter.cadence !== 'daily';
 
@@ -625,7 +680,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                 <div
                                     key={counter.id}
                                     data-counter-id={counter.id}
-                                    className={`counter-row${stats.isMet ? ' is-met' : ''}${counter.isNegative ? ' is-negative' : ''}${isOpen ? ' is-open' : ''}`}
+                                    className={`counter-row${stats.isMet ? ' is-met' : ''}${rule === 'under' ? ' is-negative' : ''}${isOpen ? ' is-open' : ''}`}
                                     style={{ '--counter-color': hexColor } as React.CSSProperties}
                                 >
                                     <div className="counter-row-main">
@@ -655,8 +710,13 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                             <span className="counter-row-title">
                                                 <span className="counter-row-dot" aria-hidden="true" />
                                                 <span className="counter-row-name">{counter.name}</span>
-                                                {counter.isNegative && <span className="counter-row-limit">Limit</span>}
-                                                {cadenceLabel && <span className="counter-row-cadence">{cadenceLabel}</span>}
+                                                {rule === 'under' && <span className="counter-row-limit">Limit</span>}
+                                                {/* one chip, so a narrow pane keeps the name: "Weekly · best · beat last" */}
+                                                {(cadenceLabel || beat || logs) && (
+                                                    <span className="counter-row-cadence">
+                                                        {[cadenceLabel, logs ? measure : null, beat ? 'beat last' : null].filter(Boolean).join(' · ')}
+                                                    </span>
+                                                )}
                                                 {placement && <span className="placement-chip" title={`Planned on ${placement}; a count here is an extra`}>{placement}</span>}
                                                 <span className="habit-facts">
                                                     {[
@@ -669,9 +729,9 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                     ))}
                                                 </span>
                                                 <span className="counter-row-value">
-                                                    {stats.isMet && hasTarget && <CheckCircle2 size={13} aria-label="Target met" />}
-                                                    <strong>{stats.todayCount}</strong>
-                                                    {hasTarget ? ` / ${stats.todayTarget}` : ''} {unit}
+                                                    {stats.isMet && (hasTarget || beat) && <CheckCircle2 size={13} aria-label={beat ? 'Beat the last one' : 'Target met'} />}
+                                                    {/* items of a beat or best counter each have their own value; the line below says how many beat their bar */}
+                                                    {!(hasSteps && values) && <><strong>{stats.todayCount}</strong>{hasTarget ? ` / ${stats.todayTarget}` : ''} {unit}</>}
                                                     {timedMinutes(counter, selectedDate) > 0 && (
                                                         <span className="counter-linked" title="Time ranges linked in the Timelog (not added to the count)">
                                                             {' '}· {timedMinutes(counter, selectedDate)} min timed
@@ -679,7 +739,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                     )}
                                                 </span>
                                             </span>
-                                            {hasSteps && (
+                                            {beat && <span className="counter-row-next counter-beat-line">{beatLine(counter)}</span>}
+                                            {hasSteps && !beat && (
                                                 <span className={`counter-row-next${nextStep ? '' : ' is-done'}`}>
                                                     {anyOrder && stepProg
                                                         ? (stepProg.allDone
@@ -694,7 +755,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                         : <>All {steps.length} done{periodWord}</>}
                                                 </span>
                                             )}
-                                            {hasTarget && (
+                                            {(hasTarget || (beatInfo?.bar && !hasSteps)) && (
                                                 <span className="counter-row-bar" aria-hidden="true">
                                                     <span style={{ width: `${Math.min(100, stats.percentage)}%` }} />
                                                 </span>
@@ -712,6 +773,18 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                         >
                                             <ChevronDown size={18} aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-fast) var(--ease-out)' }} />
                                         </button>
+                                        ) : logs ? (
+                                        // a best/latest entry is a number to type (a set, a weigh-in), so this opens the Log box
+                                        <button
+                                            type="button"
+                                            className="counter-step-btn"
+                                            onClick={() => { setOpenCounterId(counter.id); setHistoryOpenId(null); }}
+                                            aria-expanded={isOpen}
+                                            aria-controls={moreId}
+                                            aria-label={`Log ${counter.name}`}
+                                        >
+                                            Log
+                                        </button>
                                         ) : (
                                         <button
                                             type="button"
@@ -728,24 +801,37 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                         <div className="counter-row-more" id={moreId}>
                                             {/* Status, target and pacing */}
                                             <div className="counter-more-facts">
+                                                {beat ? (
+                                                    <span>
+                                                        <strong className={beatInfo!.met ? 'counter-more-met' : undefined}>{beatInfo!.met ? 'Beaten' : beatInfo!.first ? 'Setting your bar' : 'Not beaten yet'}</strong>
+                                                        {' · '}{beatExplainer(counter.cadence)}
+                                                    </span>
+                                                ) : (<>
                                                 <span>
+                                                    {measure === 'best' ? 'Best' : measure === 'latest' ? 'Latest' : 'Logged'}{' '}
                                                     {counter.cadence === 'total'
-                                                        ? 'Counted so far'
-                                                        : counter.cadence === 'weekly'
-                                                            ? 'Logged this week'
-                                                            : `Logged on ${formatDay(selectedDate)}`}
+                                                        ? 'so far'
+                                                        : counter.cadence === 'daily'
+                                                            ? `on ${formatDay(selectedDate)}`
+                                                            : periodWord.trim()}
                                                     {hasTarget && (stats.isMet
-                                                        ? <> · <strong className="counter-more-met">target met</strong></>
-                                                        : <> · <strong>{stats.remainingToday}</strong> to go ({stats.percentage}%)</>)}
+                                                        ? <> · <strong className="counter-more-met">{rule === 'under' ? 'under the limit' : 'target met'}</strong></>
+                                                        : rule === 'under'
+                                                            ? <> · <strong>{Math.round((stats.todayCount - stats.todayTarget) * 10000) / 10000}</strong> over</>
+                                                            : <> · <strong>{stats.remainingToday}</strong> to go ({stats.percentage}%)</>)}
                                                 </span>
                                                 <span className="counter-more-fact">
-                                                    {counter.cadence === 'weekly' ? 'Week target' : 'Target'}: <strong>{stats.todayTarget}</strong> {unit}
-                                                    {counter.cadence === 'weekly' && stats.dailyPace ? <> (~{stats.dailyPace}/day)</> : null}
+                                                    {rule === 'under' ? 'Limit' : 'Target'}{counter.cadence === 'total' ? '' : ` per ${PERIOD_NOUN[counter.cadence]}`}: <strong>{stats.todayTarget}</strong> {unit}
+                                                    {counter.cadence !== 'daily' && stats.dailyPace ? <> (~{stats.dailyPace}/day)</> : null}
                                                     <button type="button" className="counter-link" onClick={() => handleOpenChangeTarget(counter)}>
                                                         Change
                                                     </button>
                                                 </span>
-                                                {counter.cadence !== 'total' && (
+                                                </>)}
+                                                {logs && !hasSteps && (counter.entries?.length || 0) > 0 && (
+                                                    <span className="counter-more-fact">Entries: {counter.entries!.join(', ')}</span>
+                                                )}
+                                                {counter.cadence !== 'total' && carriesOver(counter) && (
                                                     <span className="counter-more-fact">
                                                         Carried over:{' '}
                                                         <strong style={{ color: stats.backlog > 0 ? 'var(--due)' : 'var(--accent)' }}>
@@ -763,9 +849,14 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                 <ol className="counter-steps" aria-label={`${counter.name} steps`}>
                                                     {steps.map((s, i) => {
                                                         const did = stepProg?.perStep[i] ?? 0;
-                                                        const isDone = did >= s.target;
+                                                        // a beat item is done when it beat its own bar; a best/latest item shows its own value
+                                                        const own = values ? values[i] ?? 0 : did;
+                                                        const bi = beatInfo?.items?.[i];
+                                                        const isDone = bi ? bi.beaten : did >= s.target;
                                                         const carried = stepCarried(s, did);
-                                                        const state = isDone ? 'is-done' : i === stepProg?.index ? 'is-next' : '';
+                                                        const state = isDone ? 'is-done' : !beat && i === stepProg?.index ? 'is-next' : '';
+                                                        const lastEntry = s.entries?.[s.entries.length - 1];
+                                                        const ownUnit = s.unit ? ` ${s.unit}` : ''; // an item's own unit (Dead hang: sec); the counter's is implied
                                                         const toolsKey = `${counter.id}:${i}`;
                                                         const toolsOpen = anyOrder && isToday && itemTools === toolsKey;
                                                         const itemStep = s.step || 1;
@@ -776,14 +867,23 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                             setItemAmount('');
                                                         };
                                                         return (
-                                                            <li key={`${i}-${s.name}`} className={`counter-step ${state}${toolsOpen ? ' has-tools' : ''}`}>
+                                                            <li key={`${i}-${s.name}`} className={`counter-step ${state}${toolsOpen ? ' has-tools' : ''}${logs && isToday ? ' has-log' : ''}`}>
                                                                 <span className="counter-step-mark" aria-hidden="true">
                                                                     {isDone ? <CheckCircle2 size={14} /> : i + 1}
                                                                 </span>
                                                                 <span className="counter-step-label"><ClipText text={s.name}/></span>
-                                                                {s.target > 1 && <span className="counter-step-count">{did} / {s.target}{carried > 0 && <> · {carried} carried over</>}</span>}
-                                                                {isDone && <span className="sr-only"> (done)</span>}
-                                                                {anyOrder && isToday && (
+                                                                {values
+                                                                    ? <span className="counter-step-count">
+                                                                        {logs ? `${measure} ${own}` : own}{!bi && s.target > 1 ? ` / ${s.target}` : ''}{ownUnit}
+                                                                        {bi && (bi.bar === null ? ' · no bar yet' : ` · bar ${bi.bar}`)}
+                                                                    </span>
+                                                                    : s.target > 1 && <span className="counter-step-count">{did} / {s.target}{ownUnit}{carried > 0 && <> · {carried} carried over</>}</span>}
+                                                                {isDone && <span className="sr-only">{bi ? ' (beat its bar)' : ' (done)'}</span>}
+                                                                {logs && isToday && (
+                                                                    <CounterLogForm label={logLabel(counter)} what={s.name} unit={stepUnit(s, unit)} placeholder={s.step || counter.step}
+                                                                                    last={lastEntry} onLog={v => handleDelta(counter, v, i)} showLabel={false}/>
+                                                                )}
+                                                                {!logs && anyOrder && isToday && (
                                                                     <span className="counter-step-actions">
                                                                         <button type="button" className="secondary counter-step-minus" disabled={did <= 0}
                                                                             onClick={() => handleDelta(counter, -itemStep, i)}
@@ -831,8 +931,13 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                 </ol>
                                             )}
 
+                                            {/* A best/latest counter logs one entry at a time: "Log a set: [ 8 ] reps" */}
+                                            {logs && !hasSteps && (
+                                                <CounterLogForm label={logLabel(counter)} what={counter.name} unit={unit} placeholder={counter.step}
+                                                                last={counter.entries?.[counter.entries.length - 1]} onLog={v => handleDelta(counter, v)}/>
+                                            )}
                                             {/* Quick play controls (any-order umbrellas count on each item instead) */}
-                                            {!anyOrder && <div className="counter-btn-row">
+                                            {!anyOrder && !logs && <div className="counter-btn-row">
                                                 <button
                                                     type="button"
                                                     className="secondary counter-icon-step"
@@ -878,9 +983,10 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                     <ChevronDown size={13} className={isHistoryOpen ? 'is-flipped' : ''} />
                                                 </button>
                                                 <span className="counter-more-icons">
-                                                    <button type="button" className="icon-btn" aria-label="Focus fullscreen clicker" title="Focus clicker" onClick={() => openFocusClicker(counter)}>
+                                                    {/* the clicker taps +N; a best/latest entry is typed in the Log box instead */}
+                                                    {!logs && <button type="button" className="icon-btn" aria-label="Focus fullscreen clicker" title="Focus clicker" onClick={() => openFocusClicker(counter)}>
                                                         <Maximize2 size={15} />
-                                                    </button>
+                                                    </button>}
                                                     <button
                                                         type="button"
                                                         className="icon-btn"
@@ -906,7 +1012,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                 <div className="counter-history">
                                                     {stats.events.length === 0 ? (
                                                         <span className="counter-history-empty">
-                                                            {counter.cadence === 'total' ? 'No entries recorded yet.' : counter.cadence === 'weekly' ? 'No entries recorded this week.' : 'No entries recorded for this date.'}
+                                                            {counter.cadence === 'total' ? 'No entries recorded yet.' : counter.cadence === 'daily' ? 'No entries recorded for this date.' : `No entries recorded${periodWord}.`}
                                                         </span>
                                                     ) : (
                                                         stats.events.map(ev => (
@@ -926,6 +1032,9 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                 </div>
                             );
     };
+
+    /** Items that keep their own value (best/latest) or bar (beat): no "x count" per item */
+    const ownItems = counterForm.measure !== 'total' || counterForm.aim === 'beat';
 
     return (
         <div className="counters-pane">
@@ -1060,27 +1169,45 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             />
                         </div>
 
+                        {/* Three plain questions answer every counter (his ask 2026-12-13): the aim, how entries count, when it starts fresh */}
+                        <ChoiceCards label="What's the aim?" value={counterForm.aim} stacked
+                                     options={[['reach', 'Reach a target', 'e.g. 100 SubhanAllah a day'], ['under', 'Stay under a limit', 'e.g. under 30 min of scrolling'], ['beat', 'Beat my last one', beatExplainer(counterForm.cadence === 'total' ? 'weekly' : counterForm.cadence).replace(/\.$/, '')]]}
+                                     // "Never" has no last one to beat, so a beat counter starts fresh every week unless chosen otherwise
+                                     onChange={aim => setCounterForm(prev => ({ ...prev, aim, cadence: aim === 'beat' && prev.cadence === 'total' ? 'weekly' : prev.cadence }))}/>
+                        <ChoiceCards label="How should entries count?" value={counterForm.measure} stacked
+                                     options={[['total', 'Add them up', 'every tap adds to the total'], ['best', 'Keep my best', 'only your best single entry counts, like most push-ups in one set'], ['latest', 'Keep my latest', 'the last entry counts, like your weight']]}
+                                     onChange={measure => setCounterForm(prev => ({ ...prev, measure }))}/>
+
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                             <div>
-                                <label className="form-label form-label--tight form-label--bold">
-                                    Cadence
+                                <label htmlFor="counter-cadence" className="form-label form-label--tight form-label--bold">
+                                    Starts fresh every
                                 </label>
                                 <select
+                                    id="counter-cadence"
                                     value={counterForm.cadence}
                                     onChange={e => setCounterForm(prev => ({ ...prev, cadence: e.target.value as CounterCadence }))}
                                     style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}
                                 >
-                                    <option value="daily">Daily Target</option>
-                                    <option value="weekly">Weekly Target (Starts Sun)</option>
-                                    <option value="total">Plain Counter (No date bound / to target)</option>
+                                    <option value="daily">Day</option>
+                                    <option value="weekly">Week (from {WEEKDAY_NAMES[weekStart]})</option>
+                                    <option value="monthly">Month</option>
+                                    <option value="yearly">Year</option>
+                                    <option value="total" disabled={counterForm.aim === 'beat'}>Never</option>
                                 </select>
                             </div>
 
+                            {counterForm.aim === 'beat' ? (
+                                <p className="counter-form-explainer">
+                                    No fixed target. {beatExplainer(counterForm.cadence)}
+                                </p>
+                            ) : (
                             <div>
-                                <label className="form-label form-label--tight form-label--bold">
-                                    {counterForm.cadence === 'total' ? 'Target to Reach' : counterForm.cadence === 'weekly' ? 'Weekly Target Count' : 'Daily Target Count'}
+                                <label htmlFor="counter-target" className="form-label form-label--tight form-label--bold">
+                                    {counterForm.aim === 'under' ? 'Limit' : 'Target'}{counterForm.cadence === 'total' ? '' : ` per ${PERIOD_NOUN[counterForm.cadence]}`}
                                 </label>
                                 <input
+                                    id="counter-target"
                                     type="number"
                                     min="0.0001"
                                     step="any"
@@ -1091,6 +1218,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                     style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}
                                 />
                             </div>
+                            )}
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -1108,8 +1236,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             </div>
 
                             <div>
-                                <label className="form-label form-label--tight form-label--bold">
-                                    Default Step
+                                <label className="form-label form-label--tight form-label--bold" title={counterForm.measure === 'total' ? undefined : 'Shown in the Log box as a hint'}>
+                                    {counterForm.measure === 'total' ? 'Default Step' : 'Usual entry'}
                                 </label>
                                 <input
                                     type="number"
@@ -1125,7 +1253,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             </div>
                         </div>
 
-                        <div>
+                        {/* best/latest counters log one entry at a time (a Log box), so no quick +N buttons */}
+                        {counterForm.measure === 'total' && <div>
                             <label className="form-label form-label--tight form-label--bold">
                                 Quick Step Buttons (comma separated)
                             </label>
@@ -1136,7 +1265,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                 placeholder="1, 5, 10, 25, 33"
                                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}
                             />
-                        </div>
+                        </div>}
 
                         <div>
                             <label className="form-label form-label--bold">
@@ -1147,33 +1276,28 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
 
                         <div>
                             <label htmlFor="counter-steps-input" className="form-label form-label--tight form-label--bold">
-                                Steps in order (optional, one per line, count after x)
+                                {ownItems ? 'Items (optional, one per line)' : 'Steps in order (optional, one per line, count after x)'}
                             </label>
                             <textarea
                                 id="counter-steps-input"
                                 value={counterForm.steps}
                                 onChange={e => setCounterForm(prev => ({ ...prev, steps: e.target.value }))}
-                                placeholder={'e.g.\nSubhanAllah x33\nAlhamdulillah x33\nAllahu Akbar x34'}
+                                placeholder={ownItems ? 'e.g.\nPush-ups\nPull-ups\nDead hang [sec]' : 'e.g.\nSubhanAllah x33\nAlhamdulillah x33\nAllahu Akbar x34'}
                                 rows={parseCounterSteps(counterForm.steps).length > 3 ? 6 : 3}
                                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px', resize: 'vertical', fontFamily: 'inherit' }}
                             />
                             {parseCounterSteps(counterForm.steps).length > 0 && (
                                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginTop: '4px' }}>
-                                    {parseCounterSteps(counterForm.steps).length} items, {counterStepsTotal(counterForm.steps)} in total. Add +N for an item's tap size (Pushups x52 +4).
+                                    {ownItems
+                                        ? <>{parseCounterSteps(counterForm.steps).length} items, each with its own {counterForm.measure === 'latest' ? 'latest entry' : counterForm.measure === 'best' ? 'best' : 'count'}{counterForm.aim === 'beat' ? ' and its own bar to beat' : ''}.</>
+                                        : <>{parseCounterSteps(counterForm.steps).length} items, {counterStepsTotal(counterForm.steps)} in total. Add +N for an item's tap size (Pushups x52 +4).</>}
+                                    {' '}End a line with [unit] for an item's own unit (Dead hang x30 [sec]).
                                 </span>
                             )}
-                            {parseCounterSteps(counterForm.steps).length > 0 && (
-                                <div role="radiogroup" aria-label="How items are counted" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                                    {([['order', 'In order', 'Finish one, then the next (dhikr)'], ['any', 'Any order', 'Count each item on its own (workout)']] as const).map(([val, label, hint]) => (
-                                        <button key={val} type="button" role="radio" aria-checked={counterForm.stepOrder === val}
-                                            className={counterForm.stepOrder === val ? 'primary' : 'secondary'}
-                                            onClick={() => setCounterForm(prev => ({ ...prev, stepOrder: val }))}
-                                            style={{ flex: 1, padding: '8px', borderRadius: '8px', fontSize: '13px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                            <strong>{label}</strong>
-                                            <span style={{ fontSize: '11px', opacity: 0.8 }}>{hint}</span>
-                                        </button>
-                                    ))}
-                                </div>
+                            {parseCounterSteps(counterForm.steps).length > 0 && counterForm.measure === 'total' && (
+                                <ChoiceCards label="How items are counted" value={counterForm.stepOrder} hideLabel
+                                             options={[['order', 'In order', 'Finish one, then the next (dhikr)'], ['any', 'Any order', 'Count each item on its own (workout)']]}
+                                             onChange={stepOrder => setCounterForm(prev => ({ ...prev, stepOrder }))}/>
                             )}
                         </div>
 
@@ -1190,7 +1314,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                             />
                         </div>
 
-                        {counterForm.cadence === 'total' ? (
+                        {counterForm.cadence === 'total' && counterForm.measure === 'total' ? (
                             <div style={{
                                 background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 padding: '12px',
@@ -1230,7 +1354,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                     Current count towards target. Tap step buttons on the card or adjust the count directly here.
                                 </div>
                             </div>
-                        ) : editingCounter && (
+                        ) : editingCounter && counterForm.cadence !== 'total' && carriesOver({ beatLast: counterForm.aim === 'beat' || undefined, measure: counterForm.measure }) && (
                             <div style={{
                                 background: 'color-mix(in srgb, var(--ink) 3%, transparent)',
                                 padding: '12px',
@@ -1270,16 +1394,6 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                 </div>
                             </div>
                         )}
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-strong)' }}>
-                            <input
-                                type="checkbox"
-                                className="checkbox-square"
-                                checked={counterForm.isNegative}
-                                onChange={e => setCounterForm(prev => ({ ...prev, isNegative: e.target.checked }))}
-                            />
-                            <span>Track something I want to do less of (e.g. scrolling, smoking)</span>
-                        </label>
 
                         {/* D107: like memos, a counter belongs to life or to routines; like habits, to some templates */}
                         <div>
@@ -1707,6 +1821,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                 const tapSize = item ? item.step || 1 : focusClickerCounter.step || 1;
                 const tap = (n: number) => (item ? handleDelta(focusClickerCounter, n, fi) : handleDelta(focusClickerCounter, n));
                 const switchItem = (by: number) => setFocusItem((fi + by + focusSteps.length) % focusSteps.length);
+                const focusBeat = winRule(focusClickerCounter) === 'beat';
 
                 // Portalled to the app root (like BaseModal) so its scrim covers the header, tab bar and + button.
                 return createPortal(
@@ -1773,7 +1888,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                             ? `${focusClickerCounter.name} · item ${fi + 1} of ${focusSteps.length}`
                                             : showStep
                                             ? `${focusClickerCounter.name} · step ${focusProg!.index + 1} of ${focusSteps.length}`
-                                            : `Target: ${stats.todayTarget} ${focusClickerCounter.unit || 'reps'}`}
+                                            : focusBeat ? beatLine(focusClickerCounter) : `Target: ${stats.todayTarget} ${focusClickerCounter.unit || 'reps'}`}
                                     </span>
                                 </div>
                                 {item && focusSteps.length > 1 && (
@@ -1831,8 +1946,12 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                     <span>
                                         {itemDid >= item.target
                                             ? <strong style={{ color: 'var(--accent)' }}><ClipText text={item.name}/> done</strong>
-                                            : <>{Math.round((item.target - itemDid) * 10000) / 10000} to go</>}
+                                            : <>{Math.round((item.target - itemDid) * 10000) / 10000} {stepUnit(item, focusClickerCounter.unit || 'reps')} to go</>}
                                         {' · '}{stats.todayCount} / {stats.todayTarget} in total
+                                    </span>
+                                ) : focusBeat ? (
+                                    <span style={stats.isMet ? { color: 'var(--accent)', fontWeight: '700' } : undefined}>
+                                        {stats.isMet ? 'Beat your last one!' : beatExplainer(focusClickerCounter.cadence)}
                                     </span>
                                 ) : stats.isMet ? (
                                     <span style={{ color: 'var(--accent)', fontWeight: '700' }}>

@@ -4,7 +4,7 @@
  * time entries; counts are counters. A habit-linked entry's minutes are reported with that habit, never added on top
  * of its progress. Pure and node-safe: the app, the in-app assistant and the MCP all call these.
  */
-import { sundayOf, todayYmd, ymdLocal } from './localDate.ts';
+import { todayYmd, weekStartOf, ymdLocal } from './localDate.ts';
 
 export interface TimeEntry {
     id: string;
@@ -159,7 +159,7 @@ export function summarizeTime(list: TimeEntry[], q: TimeQuery = {}) {
     let billableMinutes = 0, unpricedBillableMinutes = 0, amount = 0;
     for (const e of entries) {
         add(byDay, e.date, e.minutes);
-        add(byWeek, sundayOf(e.date), e.minutes);
+        add(byWeek, weekStartOf(e.date), e.minutes); // keyed by the week's start day (D114)
         if (e.client) add(byClient, e.client, e.minutes);
         if (!e.billable) continue;
         billableMinutes += e.minutes;

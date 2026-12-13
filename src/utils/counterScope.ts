@@ -9,8 +9,7 @@
  */
 import type { CounterItem } from '../types/counter';
 import type { Routine } from '../types/routine';
-import { rolloverCounterIfNeeded } from './counterModel.ts';
-import { addDays, sundayOf } from './localDate.ts';
+import { periodIsActive, periodStart, rolloverCounterIfNeeded } from './counterModel.ts';
 import { templateFor } from './templateDay.ts';
 
 type Scoped = Pick<CounterItem, 'routineIds' | 'templateIds'>;
@@ -53,12 +52,10 @@ export function counterActiveOn(c: Scoped, routines: Routine[], date: string): b
 export const counterActiveDays = (c: CounterItem, routines: Routine[]): ((date: string) => boolean) | undefined =>
     isLifeCounter(c) ? undefined : (date: string) => counterActiveOn(c, routines, date);
 
-/** Does the period holding `date` carry a target? Daily: that day. Weekly: any active day in its week. Total: always. */
+/** Does the period holding `date` carry a target? Daily: that day. Week, month, year: any active day in it. Total: always. */
 export function counterPeriodActive(c: CounterItem, routines: Routine[], date: string): boolean {
     if (isLifeCounter(c) || c.cadence === 'total') return true;
-    if (c.cadence !== 'weekly') return counterActiveOn(c, routines, date);
-    const sun = sundayOf(date);
-    return [0, 1, 2, 3, 4, 5, 6].some(i => counterActiveOn(c, routines, addDays(sun, i)));
+    return periodIsActive(c.cadence, periodStart(c.cadence, date), d => counterActiveOn(c, routines, d));
 }
 
 /** Rolls the counter over to `today`, adding targets only for its active days. The one entry point for rollover. */

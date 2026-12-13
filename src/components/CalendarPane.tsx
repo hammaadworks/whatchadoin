@@ -7,7 +7,8 @@ import type {LifeGoal, MoneyGoal} from '../types/goals';
 import type {CalendarSubTab} from '../types/ui';
 import {dueOn} from '../utils/dailyGist';
 import {parseMilestoneBlock} from '../utils/milestoneHelpers';
-import {parseYmd, todayYmd, ymdLocal} from '../utils/localDate';
+import {parseYmd, todayYmd, weekStartFrom, ymdLocal} from '../utils/localDate';
+import {useAppState} from '../hooks/useAppState';
 
 interface CalendarPaneProps {
     isPublicView?: boolean;
@@ -46,6 +47,8 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
     const visibleLifeGoals = useMemo(() => (lifeGoals || []).filter(visibleIn(isPublicView)), [lifeGoals, isPublicView]);
     const visibleMoneyGoals = useMemo(() => (moneyGoals || []).filter(visibleIn(isPublicView)), [moneyGoals, isPublicView]);
     const milestonesPublic = useMilestonesPublic();
+    // the grid's first column is the "Week starts on" day (D114)
+    const weekStart = weekStartFrom(useAppState(st => st.settings.weekStart));
     /** A day's milestone blocks, public ones only in Public Mode (dots, colours and the day panel all use this). */
     const visibleBlocksOn = (dateStr: string) => (milestones[dateStr] || '').split('\n\n').map(b => b.trim()).filter(Boolean)
         .filter(b => !isPublicView || isMilestonePublic(milestonesPublic, dateStr, b));
@@ -117,10 +120,10 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         const month = currentMonthDate.getMonth();
 
         const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const firstDayOfWeek = new Date(year, month, 1).getDay();
+        const leadingBlanks = (new Date(year, month, 1).getDay() - weekStart + 7) % 7;
 
         const days: Array<Date | null> = [];
-        for (let i = 0; i < firstDayOfWeek; i++) {
+        for (let i = 0; i < leadingBlanks; i++) {
             days.push(null);
         }
         for (let d = 1; d <= daysInMonth; d++) {
@@ -217,7 +220,7 @@ const CalendarPane: React.FC<CalendarPaneProps> = ({
         )}
 
         <div className="cal-weekdays" aria-hidden="true">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, i) => <span key={i}>{day}</span>)}
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((_, i, all) => <span key={i}>{all[(i + weekStart) % 7]}</span>)}
         </div>
 
         <div className="cal-grid" role="group" aria-label={`${m.monthName} ${m.year}`}

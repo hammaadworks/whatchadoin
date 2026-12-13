@@ -1879,8 +1879,9 @@ button > svg {
 
 .counter-row-title {
     display: flex;
+    flex-wrap: wrap; /* in a narrow pane the value drops to its own line instead of running under the + button */
     align-items: center;
-    gap: var(--s-2);
+    gap: 2px var(--s-2);
     min-width: 0;
 }
 
@@ -1910,6 +1911,10 @@ button > svg {
     font-size: var(--fs-xs);
     color: var(--text-2);
 }
+
+/* the period/kind chip gives way before the name does (a narrow pane showed chips and no name) */
+.counter-row-cadence { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter-row-name { flex-shrink: 0; max-width: 55%; }
 
 .counter-row-limit {
     color: var(--danger);
@@ -2658,6 +2663,25 @@ button > svg {
 }
 .counter-step-focus { gap: 6px; font-weight: 600; }
 
+/* Counter form: choice cards (aim, how entries count, item order); stacked = one per line, name and hint side by side */
+.choice-cards { display: flex; gap: 8px; margin-top: 8px; }
+.choice-cards.is-stacked { flex-direction: column; gap: 6px; margin-top: 0; }
+.choice-card { flex: 1; min-width: 0; padding: 8px; border-radius: 8px; font-size: 13px; text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; }
+.choice-cards.is-stacked .choice-card { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; column-gap: 8px; padding: 8px 10px; }
+.choice-card-hint { font-size: 11px; opacity: 0.8; overflow-wrap: anywhere; }
+.counter-form-explainer { margin: 0; align-self: end; padding-bottom: 6px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
+
+/* Best/latest counters: "Log a set: [ 8 ] reps [Log]" instead of +1 taps (one entry = one set or one weigh-in) */
+.counter-log { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }
+.counter-log-field { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.counter-log-label { white-space: nowrap; }
+.counter-log-field input { width: 80px; height: 36px; padding: 0 10px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.counter-log-unit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* an item's log sits on its own line under the item name */
+.counter-step.has-log { flex-wrap: wrap; }
+.counter-step.has-log .counter-log { flex-basis: 100%; padding: 2px 0 4px 28px; }
+.counter-beat-line { font-variant-numeric: tabular-nums; }
+
 /* Full-screen clicker: item name between prev / next (any-order umbrellas) */
 .focus-item-head {
     width: 100%;
@@ -3111,6 +3135,24 @@ button.week-offday-chip[aria-pressed="true"] {
     .timeline-grid:not([data-dragging]) .time-block[data-compact]:hover .time-block-title {
         flex: 1 0 100% !important;
         white-space: normal !important;
+    }
+    /* One time style on every block, tall or short (his ask 2026-12-12): the plain range shows; the edit boxes
+       and the remove button appear on hover or keyboard focus, as on short blocks. */
+    .time-block:not([data-compact], [data-crowded]) .time-block-range {
+        display: inline;
+    }
+    .time-block:not([data-compact]) .time-block-meta,
+    .time-block:not([data-compact]) > div > button,
+    .time-block:not([data-compact]) > button {
+        display: none !important;
+    }
+    .timeline-grid:not([data-dragging]) .time-block:not([data-compact]):is(:hover, :focus-visible, :has(:focus-visible)) .time-block-meta,
+    .timeline-grid:not([data-dragging]) .time-block:not([data-compact]):is(:hover, :focus-visible, :has(:focus-visible)) > div > button,
+    .timeline-grid:not([data-dragging]) .time-block:not([data-compact]):is(:hover, :focus-visible, :has(:focus-visible)) > button {
+        display: inline-flex !important;
+    }
+    .timeline-grid:not([data-dragging]) .time-block:not([data-compact]):is(:hover, :focus-visible, :has(:focus-visible)) .time-block-range {
+        display: none;
     }
 }
 /* an opened name inside a counter chip wraps instead of being cut again by the chip */

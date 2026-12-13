@@ -157,6 +157,11 @@ ok('pane resize: snap to rail, minimum width, middle pane keeps room');
     const { carriedOverLive } = await import('../src/utils/counterStore.ts');
     assert.equal(carriedOverLive(40000, 8000, 0), 40000); // Walk: today's 8000 is not carried over
     assert.equal(carriedOverLive(40000, 8000, 9000), 39000);
+    const { rebaseSteps } = await import('../src/utils/counterSteps.ts');
+    const renamed = rebaseSteps(d3, ['SubhanAllah x100', 'Alhamdulillahi Rabbil-alamin x100'], 'any').steps;
+    assert.deepEqual(renamed.map((x) => x.owed), [201, 200]); // an item renamed in place keeps what it owes
+    const grown = rebaseSteps(d3, ['SubhanAllah x100', 'New x100', 'Other x100'], 'any').steps;
+    assert.deepEqual(grown.map((x) => x.owed), [201, undefined, undefined]); // a changed list length: names only
     ok('carried over is past days only, per item and per counter; today\'s target stays apart');
 }
 

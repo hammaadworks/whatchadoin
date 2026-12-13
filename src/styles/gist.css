@@ -448,3 +448,14 @@ button.gist-action:disabled {
 
 /* ▶/■ in a gist row: a full tap target around the small round button */
 .gist-row > button.timer-btn { width: 32px; height: 32px; }
+
+/* ⓘ in a gist row: opens the habit's info (its steps can be ticked there); full tap target, quiet until hovered */
+.gist-row > button.gist-info-btn {
+    flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px;
+    background: transparent; color: var(--text-2);
+}
+.gist-row > button.gist-info-btn:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* a best/latest counter: its Log box sits on the right like the +N buttons */
+.gist-row > .counter-log { margin-left: auto; }

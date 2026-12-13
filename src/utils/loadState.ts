@@ -5,7 +5,7 @@
  */
 import type { MemosState, Routine, WhatchadoinState } from '../types/schema.ts';
 import { sanitizeRoutine } from '../utils.ts';
-import { ymdLocal } from './localDate.ts';
+import { setWeekStart, ymdLocal } from './localDate.ts';
 import { milestoneIdentity, type PublicMilestones } from './publicItems.ts';
 import { migrateRoutineTimeLogs } from './timeLog.ts';
 import { fillRoutine } from './templateBlocks.ts';
@@ -56,6 +56,7 @@ export function loadState(input: unknown): WhatchadoinState {
     if (!isObj(input)) return createDefaultState();
     const raw = Object.keys(input).some((k) => k.startsWith('whatchadoin_')) ? fromLegacyDict(input) : input;
     const settings = objOf(raw.settings);
+    setWeekStart(settings.weekStart); // the one week rule follows the stored setting (localDate weekStartOf, D114)
     const lifeAreas = Array.isArray(settings.lifeAreas) ? sanitizeAreas(settings.lifeAreas) : undefined;
     const goals = paintGoals({ life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) }, lifeAreas);
     const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)

@@ -30,8 +30,21 @@ export function datesBetween(from: string, to: string, max = 365): string[] {
 /** 0 = Sunday ... 6 = Saturday. */
 export const weekdayOf = (s: string) => parseYmd(s).getDay();
 
-/** The Sunday that starts the week holding `s` (weeks start on Sunday). */
+/** The Sunday before or on `s` (a calendar fact; for "the week holding s" use weekStartOf, which follows the setting). */
 export const sundayOf = (s: string) => addDays(s, -weekdayOf(s));
+
+/*
+ * "Week starts on" (his ask 2026-12-13, D114): 0 = Sunday (default) ... 6 = Saturday, stored in settings.weekStart.
+ * loadState sets it on every state read and write (app, plugin and MCP all pass through it), so every weekly rule
+ * (weekly counters, weekly habits, the Timelog's weeks, the calendar grid) follows the one setting.
+ */
+let weekStartDay = 0;
+/** A valid start day (0-6), else Sunday. */
+export const weekStartFrom = (d: unknown): number => { const n = Number(d); return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0; };
+export const setWeekStart = (d: unknown) => { weekStartDay = weekStartFrom(d); };
+export const getWeekStart = () => weekStartDay;
+/** First day of the week holding `s`, by the "Week starts on" setting (Sunday by default, then identical to sundayOf). */
+export const weekStartOf = (s: string) => addDays(s, -((weekdayOf(s) - weekStartDay + 7) % 7));
 
 /** 'Today' / 'Yesterday' / 'Tomorrow', else 'Mon, Dec 7' in the user's locale. */
 export function formatDay(s: string, today = todayYmd()): string {

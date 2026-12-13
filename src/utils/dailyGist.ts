@@ -7,7 +7,7 @@ import type { Habit, QuickTask, Routine } from '../types/routine';
 import type { NoteItem } from '../types/schema';
 import { getBundleVisibility, getEffectiveHabitBlocks } from '../utils.ts';
 import { appendEntry, JOURNAL_INTRO, journalMemoId, journalTitle } from './journal.ts';
-import { addDays, sundayOf, todayYmd, weekdayOf, ymdLocal } from './localDate.ts';
+import { addDays, todayYmd, weekdayOf, weekStartOf, ymdLocal } from './localDate.ts';
 import { counterMetOn } from './counterModel.ts';
 import { isMilestonePublic, isPublicItem, type PublicMilestones } from './publicItems.ts';
 import { templateFor, templateForDay } from './templateDay.ts';
@@ -178,10 +178,10 @@ export const dueOn = (h: Habit, routine: Routine, date: string) => {
 
 const isDone = (logs: DayLogs | undefined, date: string, id: string) => logs?.[date]?.[id] === true;
 
-/** Sunday-start week, like counters. */
+/** The week holding `date`, from the "Week starts on" day, like counters (D114). */
 function weekDates(date: string): string[] {
-    const sunday = sundayOf(date);
-    return Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
+    const start = weekStartOf(date);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
 /** The habit's first day: its startDate, else the date in an app id ("rg-<ms>"), else null (= the routine's start). */

@@ -1,8 +1,10 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {ChevronDown, ExternalLink, Minus} from 'lucide-react';
+import {ChevronDown, ExternalLink, Info, Minus} from 'lucide-react';
 import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
-import {counterMetOn, currentCounters, getTargetForDate, recordCounterDelta} from '../utils/counterStore';
+import {carriesOver, counterMetOn, currentCounters, getTargetForDate, measureOf, recordCounterDelta, winRule} from '../utils/counterStore';
+import {beatLine, logLabel} from '../utils/counterCopy';
+import {CounterLogForm} from './CounterLog';
 import {counterInRoutine} from '../utils/counterScope';
 import {todayYmd} from '../utils/localDate';
 import {toggleSlotCompletion} from '../utils/dispatchStore';
@@ -22,6 +24,9 @@ import {announceTick} from '../services/habitTick';
 import {DayMinutes} from './timelog/DayMinutes';
 import {PlannedVsActual, TimerButton} from './timelog/HabitTimer';
 import {countdown, PICK_LABEL, pickIslandItem} from '../utils/nowIsland';
+import {dispatchAppEvent} from '../utils/events';
+
+const GIST_PERIOD: Partial<Record<CounterItem['cadence'], string>> = {daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year'};
 
 interface DailyGistProps {
     routine: Routine;
@@ -247,6 +252,11 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                             {habitMeta(h) && <span className="gist-meta">{habitMeta(h)}</span>}
                                             {!h.done && <TimerButton habitId={h.id} name={h.name}/>}
                                             <PlannedVsActual habitId={h.id}/>
+                                            {/* the habit's info (steps to tick, notes) without ticking the whole habit; safe, so on the right */}
+                                            <button type="button" className="gist-info-btn" aria-label={`${h.name}: info and steps`} title="Info and steps"
+                                                    onClick={() => dispatchAppEvent('open-habit-info', String(h.id))}>
+                                                <Info size={16}/>
+                                            </button>
                                         </li>
                                     ))}
                                 </ul>
@@ -283,16 +293,23 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                             {gistCounters.map(c => {
                                 const target = getTargetForDate(c, today);
                                 const step = c.step || c.quickSteps?.[0] || 1;
+                                // his ask 2026-12-13: a beat counter shows its bar, a best/latest counter a Log box (items log in the Counters pane)
+                                const logs = measureOf(c) !== 'total';
                                 return (
                                     <li key={c.id} className={`gist-row gist-counter ${counterMetOn(c, today) ? 'is-done' : ''}`}>
                                         <div className="gist-counter-text">
                                             <span className="gist-name">{c.name}</span>
                                             <span className="gist-meta">
-                                                {c.cadence === 'total' ? 'total' : c.cadence === 'weekly' ? 'this week' : 'today'} {c.todayCount || 0} / {target}{c.unit ? ` ${c.unit}` : ''}
-                                                {(c.backlog || 0) > 0 && <> · carried {c.backlog}</>}
+                                                {winRule(c) === 'beat' ? beatLine(c) : <>
+                                                    {c.cadence === 'total' ? 'total' : GIST_PERIOD[c.cadence] ?? 'today'} {c.todayCount || 0} / {target}{c.unit ? ` ${c.unit}` : ''}
+                                                    {carriesOver(c) && (c.backlog || 0) > 0 && <> · carried {c.backlog}</>}
+                                                </>}
                                             </span>
                                         </div>
-                                        <div className="gist-steps">
+                                        {logs ? (!c.steps?.length && (
+                                            <CounterLogForm label={logLabel(c)} what={c.name} unit={c.unit} placeholder={c.step} showLabel={false}
+                                                            last={c.entries?.[c.entries.length - 1]} onLog={v => addToCounter(c.id, v)}/>
+                                        )) : <div className="gist-steps">
                                             <button type="button" className="secondary gist-step" disabled={(c.todayCount || 0) <= 0}
                                                     onClick={() => addToCounter(c.id, -step)} aria-label={`Minus ${step} ${c.name}`}>
                                                 <Minus size={14} aria-hidden="true"/>
@@ -301,7 +318,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                                 <button key={qs} type="button" className="secondary gist-step"
                                                         onClick={() => addToCounter(c.id, qs)} aria-label={`Add ${qs} ${c.name}`}>+{qs}</button>
                                             ))}
-                                        </div>
+                                        </div>}
                                     </li>
                                 );
                             })}

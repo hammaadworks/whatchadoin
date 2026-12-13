@@ -77,6 +77,7 @@ export default function HabitInfoModal({
         <BaseModal
             isOpen={true}
             onClose={onClose}
+            maxWidth="760px" // long steps and duas read better wide on big screens; phones still get the full-width sheet
             title={
                 <span style={{display: 'flex', alignItems: 'center', gap: '8px', color: primaryColor}}>
                     <Sparkles size={18} color={primaryColor} />

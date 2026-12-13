@@ -6,9 +6,9 @@ import { storageManager } from '../services/storageManager';
 import { recordCounterDelta as recordDelta, resetCounter, withTargetFromToday } from '../tools/counters';
 
 export * from './counterModel';
-import { getTargetForDate } from './counterModel';
+import { beatStatus, carriesOver, COUNTER_CADENCES, getTargetForDate, measureOf, periodEnd, winRule } from './counterModel';
 import { rolloverScoped } from './counterScope';
-import { todayYmd } from './localDate';
+import { datesBetween, todayYmd } from './localDate';
 
 export function loadCounters(): CounterItem[] {
     const todayStr = todayYmd();
@@ -20,7 +20,7 @@ export function loadCounters(): CounterItem[] {
             const updated = counters.map((item: CounterItem) => {
                 const normalized: CounterItem = {
                     ...item,
-                    cadence: item.cadence === 'weekly' ? 'weekly' : item.cadence === 'total' ? 'total' : 'daily',
+                    cadence: COUNTER_CADENCES.includes(item.cadence) ? item.cadence : 'daily',
                     backlog: item.cadence === 'total' ? 0 : (typeof item.backlog === 'number' ? item.backlog : 0),
                     todayCount: typeof item.todayCount === 'number' ? item.todayCount : 0,
                     lastActiveDate: item.lastActiveDate || todayStr,
@@ -193,6 +193,17 @@ export function calculateCounterStats(
         };
     }
 
+    if (winRule(counter) === 'beat') {
+        // no fixed target and nothing carried over: this period against the last one (the bar)
+        const b = beatStatus(counter);
+        return {
+            effectiveTarget: 0, todayTarget: 0, todayCount: b.value, backlog: 0, totalTargetSoFar: 0,
+            totalDidSoFar: (counter.pastTotalDid || 0) + b.value, targetToday: 0, remainingToday: 0, isMet: b.met,
+            percentage: b.bar ? Math.min(100, Math.round((b.value / b.bar) * 100)) : 0,
+            weekTotal: b.value, avg7Days: b.value, events: counter.todayEvents || []
+        };
+    }
+
     const effectiveTarget = periodActive ? getTargetForDate(counter, dateStr) : 0;
     const todayCount = counter.todayCount || 0;
 
@@ -203,7 +214,8 @@ export function calculateCounterStats(
     let weekTotal = todayCount;
     let dailyPace: number | undefined = undefined;
 
-    let backlog = carriedOverLive(counter.backlog || 0, effectiveTarget, todayCount);
+    // best/latest counters carry nothing over (a best set is not a sum to make up)
+    const backlog = carriesOver(counter) ? carriedOverLive(counter.backlog || 0, effectiveTarget, todayCount) : 0;
 
     if (counter.cadence === 'daily') {
         targetToday = effectiveTarget;
@@ -217,17 +229,13 @@ export function calculateCounterStats(
             percentage = targetToday > 0 ? Math.min(100, Math.round((todayCount / targetToday) * 100)) : 100;
         }
     } else {
-        // Weekly cadence (starts Sunday = day 0)
-        const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
-        const dayIdx = new Date(y, m - 1, d).getDay(); // 0 is Sunday, 6 is Saturday
-        const daysRemaining = 7 - dayIdx; // includes today
+        // Weekly (from the week start day), monthly, yearly: the pace spreads what is left over the period's remaining days
+        const daysRemaining = datesBetween(dateStr, periodEnd(counter.cadence, dateStr), 400).length; // includes today
         const neededForWeek = Math.max(0, effectiveTarget - todayCount);
-        dailyPace = daysRemaining > 0 ? Math.ceil(neededForWeek / daysRemaining) : 0;
+        dailyPace = measureOf(counter) !== 'total' ? undefined : daysRemaining > 0 ? Math.ceil(neededForWeek / daysRemaining) : 0; // no pace for a best or latest
 
         targetToday = effectiveTarget;
         remainingToday = Math.max(0, Math.round((effectiveTarget - todayCount) * 10000) / 10000);
-
-        backlog = carriedOverLive(counter.backlog || 0, effectiveTarget, todayCount);
 
         if (counter.isNegative) {
             isMet = todayCount <= effectiveTarget;

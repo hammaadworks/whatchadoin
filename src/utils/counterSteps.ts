@@ -7,12 +7,13 @@ import type { CounterItem, CounterStep } from '../types/counter';
 
 type StepsHolder = Pick<CounterItem, 'steps' | 'stepOrder' | 'todayCount'>;
 
+const UNIT_SUFFIX = /\s*\[([^\]]*)\]\s*$/;                         // "Dead hang x30 +5 [sec]" -> its own unit 'sec'
 const STEP_SUFFIX = /\s+\+\s*(\d+(?:\.\d+)?)\s*$/;                  // "Pushups x52 +4" -> tap step 4
 const COUNT_SUFFIX = /\s*(?:[x×*|]\s*|:\s*)(\d+)\s*$/i;            // "Alhamdulillah x100", "| 100", ": 100"
 
 const posInt = (v: unknown, d: number) => { const n = Math.floor(Number(v)); return n > 0 ? n : d; };
 
-/** One item from "Name x100 +4", "Name | 100", "Name: 100", a plain name (target 1) or an object. */
+/** One item from "Name x100 +4 [unit]", "Name | 100", "Name: 100", a plain name (target 1) or an object. */
 function toStep(raw: unknown): CounterStep | null {
     if (raw && typeof raw === 'object') {
         const o = raw as Partial<CounterStep>;
@@ -20,12 +21,21 @@ function toStep(raw: unknown): CounterStep | null {
         if (!name) return null;
         const s: CounterStep = { name, target: posInt(o.target, 1) };
         if (Number(o.step) > 0) s.step = Number(o.step);
+        if (typeof o.unit === 'string' && o.unit.trim()) s.unit = o.unit.trim();
         if (Number(o.done) > 0) s.done = Number(o.done);
         if (Number(o.owed)) s.owed = Number(o.owed);
+        // best/latest counters keep each item's entries and closed periods (the bar to beat)
+        const entries = Array.isArray(o.entries) ? o.entries.map(Number).filter(n => Number.isFinite(n) && n > 0) : [];
+        if (entries.length) s.entries = entries;
+        const history = Array.isArray(o.history) ? o.history.filter(h => h && typeof h.start === 'string' && Number.isFinite(Number(h.value))).map(h => ({ start: h.start, value: Number(h.value), ...(Array.isArray(h.entries) && h.entries.length ? { entries: h.entries.map(Number).filter(n => Number.isFinite(n) && n > 0) } : {}) })) : [];
+        if (history.length) s.history = history;
         return s;
     }
     let text = String(raw ?? '').trim();
     if (!text) return null;
+    let unit: string | undefined;
+    const um = text.match(UNIT_SUFFIX);
+    if (um) { unit = um[1]!.trim() || undefined; text = text.slice(0, um.index).trim(); }
     let step: number | undefined;
     const sm = text.match(STEP_SUFFIX);
     if (sm) { step = Number(sm[1]); text = text.slice(0, sm.index).trim(); }
@@ -34,6 +44,7 @@ function toStep(raw: unknown): CounterStep | null {
     if (!name) return null;
     const s: CounterStep = { name, target: m ? posInt(m[1], 1) : 1 };
     if (step && step > 0) s.step = step;
+    if (unit) s.unit = unit;
     return s;
 }
 
@@ -43,12 +54,15 @@ export function parseCounterSteps(input: unknown): CounterStep[] {
     return raw.map(toStep).filter((s): s is CounterStep => s !== null);
 }
 
-/** Items as editable text, one per line ("Pushups x52 +4"; a target of 1 and a step of 1 are left off). */
+/** Items as editable text, one per line ("Pushups x52 +4", "Dead hang x30 [sec]"; a target of 1 and a step of 1 are left off). */
 export function formatCounterSteps(steps: unknown): string {
     return parseCounterSteps(steps)
-        .map(s => `${s.name}${s.target > 1 ? ` x${s.target}` : ''}${s.step && s.step !== 1 ? ` +${s.step}` : ''}`)
+        .map(s => `${s.name}${s.target > 1 ? ` x${s.target}` : ''}${s.step && s.step !== 1 ? ` +${s.step}` : ''}${s.unit ? ` [${s.unit}]` : ''}`)
         .join('\n');
 }
+
+/** An item's unit: its own, else the counter's. */
+export const stepUnit = (s: Pick<CounterStep, 'unit'> | undefined, counterUnit: string | undefined) => s?.unit || counterUnit || '';
 
 /** Total of all item targets: the counter's target when it has items. */
 export function counterStepsTotal(steps: unknown): number {
@@ -93,9 +107,11 @@ export function counterStepProgress(c: Pick<CounterItem, 'steps' | 'stepOrder'>,
 export function nextCounterStep(c: Pick<CounterItem, 'steps' | 'stepOrder'>, count: number): string | null {
     const p = counterStepProgress(c, count);
     if (!p || p.allDone) return null;
-    const total = parseCounterSteps(c.steps).length;
-    if (c.stepOrder === 'any') return `${p.finished} of ${total} items done; next unfinished: ${p.name} ${p.done}/${p.target}`;
-    return p.target > 1 ? `${p.name} ${p.done}/${p.target} (step ${p.index + 1} of ${total})` : `${p.name} (step ${p.index + 1} of ${total})`;
+    const list = parseCounterSteps(c.steps);
+    const total = list.length;
+    const unit = list[p.index]?.unit ? ` ${list[p.index]!.unit}` : ''; // an item's own unit (e.g. sec) is said; the counter's is implied
+    if (c.stepOrder === 'any') return `${p.finished} of ${total} items done; next unfinished: ${p.name} ${p.done}/${p.target}${unit}`;
+    return p.target > 1 ? `${p.name} ${p.done}/${p.target}${unit} (step ${p.index + 1} of ${total})` : `${p.name} (step ${p.index + 1} of ${total})`;
 }
 
 /** Find an item by 0-based index, 1-based number string, or name (exact, then contains). */
@@ -134,10 +150,10 @@ export function applyStepDelta(c: StepsHolder, delta: number, itemIndex?: number
     return { steps: list, delta: after - before, itemName: list[i]!.name };
 }
 
-/** After a rollover or reset (todayCount 0), any-order items start the new period at 0 too. */
+/** After a rollover or reset (todayCount 0), items start the new period at 0 too (any-order counts, best/latest entries). */
 export function clearStepsIfReset<T extends StepsHolder>(c: T): T {
-    if (c.stepOrder !== 'any' || !c.steps?.length || (c.todayCount || 0) > 0 || !c.steps.some(s => s.done)) return c;
-    return { ...c, steps: c.steps.map(({ done: _d, ...s }) => s) };
+    if (!c.steps?.length || (c.todayCount || 0) > 0 || !c.steps.some(s => s.done || s.entries)) return c;
+    return { ...c, steps: c.steps.map(({ done: _d, entries: _e, ...s }) => s) };
 }
 
 /**
@@ -145,16 +161,27 @@ export function clearStepsIfReset<T extends StepsHolder>(c: T): T {
  * any -> any carries each item's count by name; in order -> any splits today's total in order; -> in order drops per-item counts.
  * Returns the items and the matching todayCount.
  */
-export function rebaseSteps(prev: StepsHolder, nextSteps: unknown, nextOrder: 'any' | undefined): { steps: CounterStep[]; todayCount: number } {
+export function rebaseSteps(prev: StepsHolder, nextSteps: unknown, nextOrder: 'any' | undefined, carryUnits = true): { steps: CounterStep[]; todayCount: number } {
     const old = parseCounterSteps(prev.steps);
-    const owedOf = (name: string) => old.find(o => o.name.toLowerCase() === name.toLowerCase())?.owed;
-    // An item keeps what it owes when the list is edited (matched by name); a new item starts owing nothing.
-    const list = parseCounterSteps(nextSteps).map(({ done: _d, owed: _o, ...s }) => { const owed = owedOf(s.name); return (owed ? { ...s, owed } : s) as CounterStep; });
+    const next = parseCounterSteps(nextSteps);
+    const names = new Set(next.map(n => n.name.toLowerCase()));
+    // An item keeps what it owes (and today's count) when the list is edited: matched by name, or, when the list keeps
+    // its length, an item renamed in place keeps its slot's (fixing a dhikr's wording must not wipe what it owes).
+    const prior = (name: string, i: number) => old.find(o => o.name.toLowerCase() === name.toLowerCase())
+        ?? (old.length === next.length && !names.has(old[i]!.name.toLowerCase()) ? old[i] : undefined);
+    // what an item owes, logged this period (best/latest entries) and its past periods (the bar) follow it the same way;
+    // so does its own unit when the new text names none (an agent's plain names), unless the caller's text is the
+    // whole truth (`carryUnits` false: the counter form shows every unit, so a deleted "[sec]" is meant)
+    const list = next.map(({ done: _d, owed: _o, entries: _e, history: _h, ...s }, i) => {
+        const p = prior(s.name, i);
+        const unit = s.unit || (carryUnits ? p?.unit : undefined);
+        return { ...s, ...(unit ? { unit } : {}), ...(p?.owed ? { owed: p.owed } : {}), ...(p?.entries ? { entries: p.entries } : {}), ...(p?.history ? { history: p.history } : {}) } as CounterStep;
+    });
     const count = prev.todayCount || 0;
     if (nextOrder !== 'any') return { steps: list, todayCount: count };
     let per: number[];
     if (prev.stepOrder === 'any') {
-        per = list.map(s => old.find(o => o.name.toLowerCase() === s.name.toLowerCase())?.done || 0);
+        per = list.map((s, i) => prior(s.name, i)?.done || 0);
     } else {
         per = splitInOrder(list, count);
     }

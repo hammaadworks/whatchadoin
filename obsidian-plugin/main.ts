@@ -312,8 +312,10 @@ export default class WhatchadoinPlugin extends Plugin {
         return this.app.metadataCache.getFirstLinkpathDest(r.link, typeof r.from === 'string' ? r.from : '')?.path ?? null;
     }
 
+    /** "notes/Zikr.md#Before Relax" opens the note scrolled to that heading (a habit's [[Zikr#Before Relax]] link). */
     async openNote(path: unknown): Promise<void> {
-        await this.app.workspace.getLeaf('tab').openFile(this.noteFile(path));
+        const [file, heading] = typeof path === 'string' ? path.split(/(?<=\.md)#/) : [path];
+        await this.app.workspace.getLeaf('tab').openFile(this.noteFile(file), heading ? { eState: { subpath: `#${heading}` } } : undefined);
     }
 
     /** Obsidian's local graph for one note, beside the app. */

@@ -41,7 +41,8 @@ A habit's description is Markdown with three extras: steps you tick, links to no
 - You always write the link yourself; the app never links a habit and a counter by name.
 - Items can be picked on counters whose items count on their own (Face Zikr, Workout). On an in-order counter, link the counter itself.
 - Ticking the whole habit anywhere ticks its steps, so the amounts are added there too; each step adds once.
-- **A past day counts for that day** (his pick 2026-12-09): ticking or unticking last Monday changes what you owe on the counter, never today's count. This week still counts as this week for a weekly counter.
+- **A past day counts for that day** (his pick 2026-12-09): ticking or unticking last Monday changes what you owe on the counter, never today's count. This week (from the "Week starts on" day in Settings, Sunday by default) still counts as this week for a weekly counter.
+- **On a counter that keeps the best or latest entry** (e.g. Calisthenics, best set per week), the amount is one entry, not a count: `+8 @Calisthenics/Pullups` logs a set of 8, `+20 @Calisthenics/Dead-hang` a 20 s hold; unticking takes that entry off. A tick on a day in a closed week logs that set in that week (its best, and so the bar, can change), and unticking it takes the set off again. An item with its own unit shows it on the chip: `+20 sec Calisthenics › Dead hang`.
 - Renaming a counter or item breaks its links (they turn red); rewrite them with `@`.
 - A routine counter (D107) still counts a linked step on any day; on a day it is not planned, that count is an extra.
 

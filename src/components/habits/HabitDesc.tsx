@@ -33,16 +33,18 @@ function CounterChip({raw}: {raw: string}) {
     const hit = link && resolveCounterLink(link, currentCounters());
     if (!hit) return <span className="desc-counter-chip" data-unknown="true" title={`No counter named "${link?.counter.replace(/-/g, ' ')}${link?.item ? ` / ${link.item.replace(/-/g, ' ')}` : ''}": check the spelling`}>{raw} ?</span>;
     return (
-        <span className="desc-counter-chip" title={`Ticking this step adds ${hit.amount} to ${hit.counterName}${hit.itemName ? ` › ${hit.itemName}` : ''}`}>
-            +{hit.amount} {hit.counterName}{hit.itemName ? <> › <ClipText text={hit.itemName}/></> : ''}
+        <span className="desc-counter-chip" title={`Ticking this step adds ${hit.amount}${hit.itemUnit ? ` ${hit.itemUnit}` : ''} to ${hit.counterName}${hit.itemName ? ` › ${hit.itemName}` : ''}`}>
+            +{hit.amount}{hit.itemUnit ? ` ${hit.itemUnit}` : ''} {hit.counterName}{hit.itemName ? <> › <ClipText text={hit.itemName}/></> : ''}
         </span>
     );
 }
 
 async function openVaultNote(link: string) {
     const vault = getVaultMemos();
-    const path = vault && await vault.resolve(link, '');
-    if (vault && path) await vault.open(path);
+    // "[[Zikr#Before Relax]]": resolve the note alone (Obsidian finds no file for "Zikr#Before Relax"), open at the heading
+    const [note, heading] = link.split('#');
+    const path = vault && await vault.resolve(note!.trim(), '');
+    if (vault && path) await vault.open(heading?.trim() ? `${path}#${heading.trim()}` : path);
 }
 
 interface Props {

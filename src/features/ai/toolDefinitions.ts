@@ -497,7 +497,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_habit",
-            description: "Edits an existing habit's name, duration, description, color, type, carry-over, tags, days or start date in the active routine.",
+            description: "Edits an existing habit's name, duration, description, color, type, carry-over, Public Mode, tags, days or start date in the active routine.",
             parameters: {
                 type: "object",
                 properties: {
@@ -516,7 +516,8 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     carryOver: { type: "boolean", description: "Whether a missed day carries over to the Daily Gist until done (default true). Set false for time-bound habits that cannot be made up (e.g. Tahajjud, Fajr in the masjid)." },
                     trackTime: { type: "boolean", description: "Track time (default false): after a tick, ask how long; the day's minutes (timer, logged time) add up (planned vs actual). Turn on only for habits where minutes matter (e.g. Focused Work, Boxing)." },
                     autoDone: { type: "boolean", description: "Tick it for me when the time is done (only with trackTime): the habit ticks itself once the day's timed minutes reach its planned length (e.g. Reading 30 min, timed in two sittings). Off (default) = minutes are logged and only a tick marks it done (e.g. a 5 km run: done at 5 km, however long it takes)." },
-                    tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." }
+                    tags: { type: "array", items: { type: "string" }, description: "Replaces the habit's tags, e.g. [\"asr\"]; [] clears them." },
+                    isPublic: { type: "boolean", description: "Whether this habit is visible in Public Mode (its blocks follow it)" }
                 }
             }
         }
@@ -700,7 +701,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_counters",
-            description: "Reads all counters with their cadence, today count, target, and backlog.",
+            description: "Reads all counters: period (cadence), how entries add up (measure), aim (goal), this period's value, target and carried over; for 'beat last' counters thisPeriod, lastPeriod (the bar), growthPercent and per item its best/bar/beaten instead of a target.",
             parameters: {
                 type: "object",
                 properties: {}
@@ -711,7 +712,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "update_counter",
-            description: "Records an increment or decrement (delta) on a counter by ID or name.",
+            description: "Records an increment or decrement (delta) on a counter by ID or name. On a counter that keeps the best or latest entry, delta is one entry (e.g. 8 = a set of 8 pull-ups, 79.5 = a weigh-in) and a negative delta takes one entry of that size off; give item when it has items.",
             parameters: {
                 type: "object",
                 properties: {
@@ -719,7 +720,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     name: { type: "string", description: "Name of the counter" },
                     delta: { type: "number", description: "Amount to add or subtract (e.g. 1, -1, 5, 25)" },
                     why: { type: "string", description: "Optional note or reason for the log event" },
-                    item: { type: "string", description: "For an umbrella counter whose items are counted in any order (e.g. Workout): the item name or its 1-based number, e.g. 'Pushups'. Leave out for in-order counters (e.g. Face Zikr), where taps fill the current item." }
+                    item: { type: "string", description: "For an umbrella counter whose items are counted in any order (e.g. Workout, Calisthenics): the item name or its 1-based number, e.g. 'Pushups'. Required on best/latest counters with items. Leave out for in-order counters (e.g. Face Zikr), where taps fill the current item." }
                 },
                 required: ["delta"]
             }
@@ -744,18 +745,21 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_counter",
-            description: "Creates a new counter (daily, weekly, or total) with target and step. A life counter by default; give routines (and templates) for a routine counter, e.g. Surah al-Kahf on the Jumuah template. Private unless isPublic.",
+            description: "Creates a new counter: how entries add up (measure), when it starts fresh (cadence) and what counts as winning (goal: reach a target, stay under a limit, or beat last period, e.g. most pull-ups in one set this week must beat last week's, or sales this month must beat last month's). A life counter by default; give routines (and templates) for a routine counter, e.g. Surah al-Kahf on the Jumuah template. Private unless isPublic.",
             parameters: {
                 type: "object",
                 properties: {
                     name: { type: "string", description: "Name of the counter" },
-                    cadence: { type: "string", enum: ["daily", "weekly", "total"], description: "Counter cadence (default 'daily')" },
-                    targetCount: { type: "number", description: "Target count (default 100)" },
+                    cadence: { type: "string", enum: ["daily", "weekly", "monthly", "yearly", "total"], description: "When it starts fresh: every day (default), week (from the 'Week starts on' day, Sunday by default), calendar month, calendar year, or never ('total')" },
+                    measure: { type: "string", enum: ["total", "best", "latest"], description: "How entries count: 'total' adds them up (default); 'best' keeps only the best single entry of the period (most push-ups in one set); 'latest' keeps the last entry (body weight)" },
+                    goal: { type: "string", enum: ["reach", "stay under", "beat last"], description: "What counts as winning: 'reach' a target (default), 'stay under' a limit (e.g. scrolling), or 'beat last' period (no fixed target; this period's value must be more than the last one's; needs a period, not 'total')" },
+                    isNegative: { type: "boolean", description: "Older way to say goal 'stay under'" },
+                    targetCount: { type: "number", description: "Target (or limit) count (default 100; not used with goal 'beat last')" },
                     unit: { type: "string", description: "Measurement unit (e.g. 'reps', 'pages', 'km', default 'reps')" },
                     step: { type: "number", description: "Default increment step size (default 1)" },
                     color: { type: "string", description: "Optional hex color code" },
                     notes: { type: "string", description: "Optional notes" },
-                    steps: { type: "array", items: { type: "string" }, description: "Optional named steps done in order, each with its own count, written 'Name x100' (no count = 1). Taps fill the current step, then the next (e.g. 100 SubhanAllah, then 100 Alhamdulillah). The target becomes the sum of the step counts. Add '+N' for an item's tap size (e.g. 'Pushups x52 +4')." },
+                    steps: { type: "array", items: { type: "string" }, description: "Optional named steps done in order, each with its own count, written 'Name x100' (no count = 1). Taps fill the current step, then the next (e.g. 100 SubhanAllah, then 100 Alhamdulillah). The target becomes the sum of the step counts. Add '+N' for an item's tap size (e.g. 'Pushups x52 +4') and '[unit]' last for an item's own unit when it differs from the counter's (e.g. 'Dead hang x30 [sec]')." },
                     stepOrder: { type: "string", enum: ["in order", "any"], description: "With steps: 'in order' (default; finish one item, then the next, e.g. dhikr) or 'any' (each item counted on its own, e.g. a workout)." },
                     routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
                     templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
@@ -769,21 +773,23 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_counter",
-            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, limit flag, named steps, routines/templates (life vs routine counter) or Public. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
+            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, how entries count (measure), aim (goal), named steps, routines/templates (life vs routine counter) or Public. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
             parameters: {
                 type: "object",
                 properties: {
                     counterId: { type: "string", description: "ID of the counter" },
                     name: { type: "string", description: "Current name of the counter (used to find it when counterId is not given)" },
                     newName: { type: "string", description: "New name" },
-                    cadence: { type: "string", enum: ["daily", "weekly", "total"], description: "New cadence" },
-                    targetCount: { type: "number", description: "New target (ignored when steps are set)" },
+                    cadence: { type: "string", enum: ["daily", "weekly", "monthly", "yearly", "total"], description: "When it starts fresh: day, week (from the 'Week starts on' day, Sunday by default), calendar month, calendar year, or never ('total')" },
+                    measure: { type: "string", enum: ["total", "best", "latest"], description: "How entries count: 'total' adds them up, 'best' keeps the best single entry, 'latest' the last one. Switching keeps this period: a count becomes one entry." },
+                    goal: { type: "string", enum: ["reach", "stay under", "beat last"], description: "What counts as winning: reach a target, stay under a limit, or beat last period (no fixed target)" },
+                    targetCount: { type: "number", description: "New target (ignored when steps are set or with goal 'beat last')" },
                     unit: { type: "string", description: "New unit" },
                     step: { type: "number", description: "New tap step size" },
                     color: { type: "string", description: "New hex color" },
                     notes: { type: "string", description: "New notes; empty string clears them" },
-                    isNegative: { type: "boolean", description: "true = a limit to stay under (vice), false = a target to reach" },
-                    steps: { type: "array", items: { type: "string" }, description: "Named steps done in order, 'Name x100' each (no count = 1); the target becomes their sum. Empty array removes them" },
+                    isNegative: { type: "boolean", description: "Older way to set goal: true = stay under a limit, false = reach a target" },
+                    steps: { type: "array", items: { type: "string" }, description: "Named steps done in order, 'Name x100' each (no count = 1), optional '+N' tap size and '[unit]' last for an item's own unit (e.g. 'Dead hang x30 [sec]'); the target becomes their sum. An item named again without a unit keeps its unit. Empty array removes them" },
                     stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." },
                     routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
                     templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
@@ -1124,6 +1130,20 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     currency: { type: "string", description: "3-letter currency code (e.g. USD, INR, EUR)" }
                 },
                 required: ["currency"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "set_week_start",
+            description: "Sets the day weeks start on (default Sunday) for every weekly rule: weekly counters, weekly habits, the Timelog's weeks and the calendar. A weekly counter keeps this week's count, which runs until the next start day.",
+            parameters: {
+                type: "object",
+                properties: {
+                    day: { type: "string", description: "Weekday name or short name (e.g. 'Monday', 'fri'), or 0-6 (0 = Sunday)" }
+                },
+                required: ["day"]
             }
         }
     },

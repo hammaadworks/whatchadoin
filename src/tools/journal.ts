@@ -3,7 +3,7 @@
  * and the Daily Gist. Reading and writing a month note is platform work, so it goes through a JournalStore.
  */
 import type { WhatchadoinState } from '../types/schema.ts';
-import { getTargetForDate } from '../utils/counterModel.ts';
+import { beatStatus, carriesOver, getTargetForDate, measureOf, winRule } from '../utils/counterModel.ts';
 import { rolloverScoped } from '../utils/counterScope.ts';
 import { appendJournalMemo, buildDailyGist, habitsOf } from '../utils/dailyGist.ts';
 import { tickHabits } from './habits.ts';
@@ -120,7 +120,9 @@ const tools = {
             const c0 = s.counters.find((x) => x.id === id);
             if (!c0) return [];
             const c = date === today ? rolloverScoped(c0, today, s.routines) : c0;
-            return [{ id: c.id, name: c.name, cadence: c.cadence, unit: c.unit, today: c.todayCount || 0, target: getTargetForDate(c, date), carried: c.backlog || 0, quickSteps: c.quickSteps || [1, 5, 10] }];
+            // a beat counter has no target or carry-over: its bar is the last period
+            const aim = winRule(c) === 'beat' ? { goal: 'beat last', bar: beatStatus(c).bar } : { target: getTargetForDate(c, date), carried: carriesOver(c) ? c.backlog || 0 : 0 };
+            return [{ id: c.id, name: c.name, cadence: c.cadence, measure: measureOf(c), unit: c.unit, today: c.todayCount || 0, ...aim, quickSteps: c.quickSteps || [1, 5, 10] }];
         });
         const dispatch = dispatchDataOf(s.contentDispatch);
         const slots = dispatch.personas.flatMap((p) => (p.platforms || []).flatMap((pl) => getResolvedPlatformSlots(dispatch, date, pl)
