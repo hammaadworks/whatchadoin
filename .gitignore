@@ -46,3 +46,4 @@ tasks/
 
 # Screenshots of the real planner (private data): local only, never commit
 docs/design-shots/
+graphify-out/

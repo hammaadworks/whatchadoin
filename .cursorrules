@@ -3,3 +3,6 @@
 1. **No Native JS Alerts/Confirms**: Never use `window.alert()`, `window.confirm()`, or `window.prompt()`. Always use app-style custom modals (e.g., `<ConfirmModal>`) to ensure design consistency.
 2. **No Native Select Dropdowns**: Never use the native HTML `<select>` element. Always use app-style custom dropdown components (e.g., `<Dropdown>`) to match the dark theme and custom UI.
 3. **Design Aesthetics**: Keep the UI clean, dark-themed, and minimal. Utilize `lucide-react` for consistent icons.
+
+## Project graph (read this before opening files)
+If `graphify-out/` exists (local, gitignored), start at `graphify-out/wiki/index.md` if present, else `graphify-out/GRAPH_REPORT.md`, or run `graphify query "<question>"`. The hub for all projects is `~/codespace/graphify-out/index.md`. A git hook refreshes the code graph after each commit; if `graphify-out/.needs_update` exists, docs changed and need `/graphify . --update`.
