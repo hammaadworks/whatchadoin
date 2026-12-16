@@ -19,7 +19,8 @@ const withCounterGoLinks = (md: string) => mapCounterGoLinks(md, raw => `[${raw}
 function CounterGoChip({raw}: {raw: string}) {
     const link = parseCounterGoLinks(raw)[0];
     const hit = link && resolveCounterLink(link, currentCounters());
-    if (!hit) return <span className="desc-counter-chip" data-unknown="true" title={`No counter named "${link?.counter.replace(/-/g, ' ')}${link?.item ? ` / ${link.item.replace(/-/g, ' ')}` : ''}": check the spelling`}>{raw} ?</span>;
+    // a bare "@word" that names no counter is plain text ("call mum @home"), not a broken chip
+    if (!hit) return <span>{raw}</span>;
     return (
         <button type="button" className="desc-counter-chip desc-counter-go" title={`Open ${hit.counterName} in Counters`}
                 onClick={e => { e.preventDefault(); e.stopPropagation(); dispatchAppEvent('open-counter', hit.counterId); }}>

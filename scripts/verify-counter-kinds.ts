@@ -326,7 +326,25 @@ ok('week start: Sunday default identical; set_week_start stores it; counters, in
     r = run('edit_counter', r.state, { name: 'Steps', startDate: '2026-12-22' }, '2026-12-15');
     assert.deepEqual([r.state.counters[0].startDate, r.result.changed], ['2026-12-22', ['startDate']]);
     r = run('edit_counter', r.state, { name: 'Steps', startDate: '' }, '2026-12-15');
-    assert.equal(r.state.counters[0].startDate, undefined, 'empty clears it: every day counts');
+    assert.equal(r.state.counters[0].startDate, '', "empty clears it to '' (kept, so a sync merge cannot restore the old date): every day counts");
+    assert.equal(counterPeriodActive(r.state.counters[0], [], '2026-12-01'), true);
+    // a never-reset counter has no start day: none stored, none announced
+    const tot = run('add_counter', withCounters(), { name: 'Ever', cadence: 'total', startDate: '2027-01-01' }, '2026-12-15');
+    assert.deepEqual([tot.state.counters[0].startDate, /starts/.test(tot.result.message), run('read_counters', tot.state, {}, '2026-12-15').result.counters[0].startsOn], [undefined, false, undefined]);
+    assert.equal(counterStartsLater({ cadence: 'total', startDate: '2027-01-01' } as any, '2026-12-15'), null);
+    // edit on a never-reset counter: no start day stored; switching to never-reset drops one
+    let ev = run('edit_counter', tot.state, { name: 'Ever', startDate: '2027-01-01' }, '2026-12-15');
+    assert.deepEqual([ev.state, ev.result.counter.startDate, /Nothing to change/.test(ev.result.message)], [undefined, undefined, true], 'nothing stored on a never-reset counter');
+    ev = run('edit_counter', withCounters(base({ startDate: '2026-12-20' })), { name: 'C', cadence: 'total' }, '2026-12-15');
+    assert.equal(ev.state.counters[0].startDate, undefined);
+    // merge: '' (cleared = every day) wins over a date; real dates give the earliest
+    let mg = run('merge_counters', withCounters(base({ id: 'a', name: 'A', startDate: '' }), base({ id: 'b', name: 'B', startDate: '2026-12-20' })), { name: 'AB', counters: ['A', 'B'] }, '2026-12-15');
+    assert.equal(mg.state.counters.find((c: any) => c.name === 'AB').startDate, '');
+    mg = run('merge_counters', withCounters(base({ id: 'a', name: 'A', startDate: '2026-12-22' }), base({ id: 'b', name: 'B', startDate: '2026-12-20' })), { name: 'AB', counters: ['A', 'B'] }, '2026-12-15');
+    assert.equal(mg.state.counters.find((c: any) => c.name === 'AB').startDate, '2026-12-20');
+    // life counter periods: on from the start, off before, the start week scanned (yearly: no 365-day scan needed)
+    const yr = base({ cadence: 'yearly', startDate: '2026-03-10' });
+    assert.deepEqual([counterPeriodActive(yr, [], '2027-05-01'), counterPeriodActive(yr, [], '2025-05-01'), counterPeriodActive(yr, [], '2026-01-05')], [true, false, true]);
     assert.throws(() => run('edit_counter', r.state, { name: 'Steps', startDate: '20 Dec' }, '2026-12-15'), /YYYY-MM-DD/);
 }
 ok('starts on: no target or carry-over before the start day (life and weekly); add/edit/read_counters take and show it');
@@ -372,6 +390,14 @@ ok('starts on: no target or carry-over before the start day (life and weekly); a
     assert.deepEqual([pv.steps[0].bar, pv.steps[0].record], [0, 30], 'after the start: weeks are recorded, a missed one as 0');
     pv = run('read_counters', pre, {}, '2026-12-28').result.counters[0];
     assert.deepEqual([pv.steps[0].bar, pv.steps[0].record], [30, 30]);
+    // a late tick for a day before the start (a habit step ticked for 18 Dec on 22 Dec) sets no bar
+    const { recordPastDelta: late } = await import('../src/tools/counters.ts');
+    const started: any = rolloverScoped(base({ cadence: 'weekly', beatLast: true, targetCount: 0, startDate: '2026-12-20', lastActiveDate: '2026-12-22' }), '2026-12-22', []);
+    assert.equal(late(started, 20, 'habit', '2026-12-18', ctxOn('2026-12-22')).periodHistory, undefined, 'pre-start week not recorded');
+    assert.equal(late({ ...started, startDate: undefined }, 20, 'habit', '2026-12-18', ctxOn('2026-12-22')).periodHistory?.length, 1, 'without a start day it is');
+    // switching how entries count clears the closed periods: a best set is not a week's total
+    const sw = withMeasure(base({ cadence: 'weekly', beatLast: true, measure: 'best', periodHistory: [{ start: '2026-12-06', value: 20 }], steps: [{ name: 'P', target: 1, history: [{ start: '2026-12-06', value: 20 }] }], stepOrder: 'any' }), 'total');
+    assert.deepEqual([sw.periodHistory, sw.steps[0].history], [undefined, undefined], 'fresh bar and PR after a measure switch');
     // a counter without items: the line shows the PR
     let one = base({ cadence: 'weekly', beatLast: true, targetCount: 0, unit: 'reps', todayCount: 30, periodHistory: [{ start: '2026-12-06', value: 50 }, { start: '2026-12-13', value: 25 }], lastActiveDate: '2026-12-21' });
     assert.equal(beatLine(one), 'This week: 30 reps · Last week: 25 reps · +20% · PR 50 reps');
@@ -416,6 +442,14 @@ ok('PR: weekly totals add up, the bar is last week, the PR is the best week ever
     assert.equal(withLogged([e(20, 0)], e(20, 1000), false).length, 2, 'two sets of 20 stay two lines');
     assert.equal(withLogged([e(0, 0, 'note')], e(0, 1000, 'note')).length, 2, 'note lines stay apart');
     assert.equal(withLogged([e(1, 0, 'morning')], e(1, 1000, 'evening'), true).length, 2, 'different reasons stay apart');
+    // a minus below 0 moves nothing and logs nothing, so a +5 after it is a clean +5 line (lines always add up to the count)
+    let z: any = withCounters(base({ name: 'Z', todayCount: 0, lastActiveDate: '2026-12-21' }));
+    z = (sharedTools as any).update_counter(z, { name: 'Z', delta: -5 }, at('08:00:00')).state;
+    assert.deepEqual([z.counters[0].todayCount, z.counters[0].todayEvents.length], [0, 0]);
+    z = (sharedTools as any).update_counter(z, { name: 'Z', delta: 5 }, at('08:00:20')).state;
+    assert.deepEqual([z.counters[0].todayCount, z.counters[0].todayEvents.map((x: any) => x.amount)], [5, [5]]);
+    z = (sharedTools as any).update_counter(z, { name: 'Z', delta: -8 }, at('08:00:30')).state;
+    assert.deepEqual([z.counters[0].todayCount, z.counters[0].todayEvents.length], [0, 0], 'only -5 really moved: the +5 line nets 0 and goes');
 }
 ok('logs: taps on one item within a minute join one line (+13, not 13 lines), undo cancels, new item or a rest starts a new line; sets and notes never join');
 

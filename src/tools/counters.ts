@@ -100,8 +100,8 @@ export function counterEvent(amount: number, why: string | undefined, ctx: ToolC
     };
 }
 
-/** Roll over first, then add `delta` (clamped at 0) with an audit event; items move by `itemIndex` when given. */
 const BURST_MS = 60_000;
+const cadenceTotal = (c: CounterItem) => (c.cadence || 'daily') === 'total';
 
 /**
  * Adds a log line, newest first. Taps that add up (his ask 2026-12-16: "a line for 1 rep is ridiculous") join the last
@@ -119,6 +119,7 @@ export function withLogged(events: CounterEvent[] | undefined, ev: CounterEvent,
     return amount === 0 ? list.slice(1) : [{ ...last, amount, timestamp: ev.timestamp, timeStr: ev.timeStr }, ...list.slice(1)];
 }
 
+/** Roll over first, then add `delta` (clamped at 0) with an audit event; items move by `itemIndex` when given. */
 export function recordCounterDelta(c: CounterItem, delta: number, why: string | undefined, itemIndex: number | undefined, ctx: ToolCtx = {}): CounterItem {
     const rolled = rolloverCounterIfNeeded(c, dayOf(ctx));
     if (measureOf(rolled) !== 'total') {
@@ -133,7 +134,10 @@ export function recordCounterDelta(c: CounterItem, delta: number, why: string | 
     if (stepped.steps && stepped.delta === 0) return { ...rolled, steps: stepped.steps };
     const reason = !why && stepped.itemName && rolled.stepOrder === 'any' ? stepped.itemName : why;
     const todayCount = Math.max(0, Math.round(((rolled.todayCount || 0) + stepped.delta) * 10000) / 10000);
-    return { ...rolled, ...(stepped.steps ? { steps: stepped.steps } : {}), todayCount, todayEvents: withLogged(rolled.todayEvents, counterEvent(stepped.delta, reason, ctx), true) };
+    // log what really moved (a minus below 0 is clamped), so the joined lines always add up to the count
+    const applied = Math.round((todayCount - (rolled.todayCount || 0)) * 10000) / 10000;
+    const moved = { ...rolled, ...(stepped.steps ? { steps: stepped.steps } : {}), todayCount };
+    return applied === 0 ? moved : { ...moved, todayEvents: withLogged(rolled.todayEvents, counterEvent(applied, reason, ctx), true) };
 }
 
 /**
@@ -290,7 +294,7 @@ export const counterTools = {
         if (rule === 'beat' && cadence === 'total') throw new Error(NEEDS_PERIOD);
         // best/latest items each keep their own entries, so they are counted one by one
         const anyOrder = isAnyOrderInput(i.stepOrder) || (steps.length > 0 && measure !== 'total');
-        const startDate = startInput(i.startDate) || dayOf(ctx);
+        const startDate = cadence === 'total' ? undefined : startInput(i.startDate) || dayOf(ctx);
         const counter: CounterItem = withScope({
             id: newCounterId(i, ctx),
             name,
@@ -312,11 +316,11 @@ export const counterTools = {
             pastDaysCount: 0,
             pastTotalDid: 0,
             todayEvents: [],
-            startDate,
+            ...(startDate ? { startDate } : {}),
             isPublic: startsPublic('counter', i.isPublic)
         }, scope);
         const aim = rule === 'beat' ? `beat last ${PERIOD_WORD[cadence]}` : `${rule === 'under' ? 'limit' : 'target'} ${counter.targetCount}`;
-        const starts = startDate > dayOf(ctx) ? `, starts ${startDate}` : '';
+        const starts = startDate && startDate > dayOf(ctx) ? `, starts ${startDate}` : '';
         return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' (${aim}${measure !== 'total' ? `, keeps the ${measure} entry` : ''}${starts}).` } };
     },
 
@@ -329,13 +333,14 @@ export const counterTools = {
         const rule = goalInput(i.goal) ?? (typeof i.isNegative === 'boolean' ? (i.isNegative ? 'under' : 'reach') : winRule(c));
         if ((CADENCES.includes(i.cadence) ? i.cadence : c.cadence) === 'total' && rule === 'beat') throw new Error(NEEDS_PERIOD);
         if (CADENCES.includes(i.cadence) && i.cadence !== c.cadence) { c.cadence = i.cadence; changed.push('cadence'); }
+        if (c.cadence === 'total' && c.startDate !== undefined) delete c.startDate; // a never-reset counter has no start day
         if (rule !== winRule(c)) { c = withWinRule(c, rule); changed.push('goal'); }
         if (typeof i.unit === 'string' && i.unit.trim()) { c.unit = i.unit.trim(); changed.push('unit'); }
         if (typeof i.color === 'string' && i.color.trim()) { c.color = i.color.trim(); changed.push('color'); }
         if (typeof i.notes === 'string') { c.notes = i.notes.trim() || undefined; changed.push('notes'); }
         if (typeof i.isPublic === 'boolean' && i.isPublic !== !!c.isPublic) { c.isPublic = i.isPublic; changed.push('isPublic'); }
         const start = startInput(i.startDate);
-        if (start !== undefined && start !== (c.startDate ?? null)) { if (start) c.startDate = start; else delete c.startDate; changed.push('startDate'); }
+        if (start !== undefined && c.cadence !== 'total' && start !== (c.startDate || null)) { c.startDate = start ?? ''; changed.push('startDate'); } // '' = cleared, kept so a sync merge cannot restore the old date
         if (i.routines !== undefined || i.templates !== undefined) { c = withScope(c, scopeFields(s, i, c)); changed.push(i.routines !== undefined ? 'routines' : 'templates'); }
         const orderGiven = i.stepOrder !== undefined && i.stepOrder !== '';
         if (i.steps !== undefined || orderGiven) {
@@ -403,7 +408,8 @@ export const counterTools = {
             ...(notes ? { notes } : {}),
             steps,
             ...(anyOrder ? { stepOrder: 'any' as const } : {}),
-            startDate: sources.map((x) => x.startDate || today).sort()[0],
+            // the earliest start; '' (cleared = every day) on any source wins; a counter from before start days began today
+            ...(cadenceTotal(sources[0]!) ? {} : { startDate: sources.some((x) => x.startDate === '') ? '' : sources.map((x) => x.startDate || today).sort()[0] }),
             createdAt: (ctx.now ?? new Date()).getTime(),
             todayCount: sum((x) => x.todayCount || 0),
             backlog: keepBacklog ? sum((x) => x.backlog || 0) : 0,

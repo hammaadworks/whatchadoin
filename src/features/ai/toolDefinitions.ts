@@ -794,7 +794,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." },
                     routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
                     templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
-                    startDate: { type: "string", description: "Starts on (YYYY-MM-DD): days before it add no target and carry nothing over. Empty string = counts every day." },
+                    startDate: { type: "string", description: "Starts on (YYYY-MM-DD): days before it add no target and carry nothing over; what is already carried over stays (reset_counter clearBacklog clears it). Empty string = counts every day. Not for never-reset (total) counters." },
                     isPublic: { type: "boolean", description: "Shown in Public Mode (default false: private, like every item)" }
                 }
             }

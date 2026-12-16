@@ -90,7 +90,8 @@ export const recordOf = (history: PeriodValue[] | undefined): PeriodValue | null
 
 /**
  * Adds (or replaces) one closed period, oldest first, keeping the last 104 and always the record period (his ask
- * 2026-12-15: the best ever must never be trimmed away), so the PR stays exact however old it is.
+ * 2026-12-15: the best ever must never be trimmed away), so the PR stays exact however old it is. Limit: once periods
+ * are trimmed, a later untick that lowers the kept record week can only fall back to the best week still kept.
  */
 export function pushHistory(history: PeriodValue[] | undefined, entry: PeriodValue): PeriodValue[] {
     const all = [...(history || []).filter(h => h.start !== entry.start), entry].sort((a, b) => a.start.localeCompare(b.start));
@@ -146,10 +147,21 @@ export function beatStatus(c: CounterItem): BeatStatus {
     return { value, bar, growth: growthPercent(value, bar), met: withBar.length > 0 && withBar.every(x => x.beaten), first: withBar.length === 0, ...record, items };
 }
 
-/** The counter with entries counted another way. Switching keeps the period: a count becomes one entry, an entry list its value. */
+/**
+ * The counter with entries counted another way. Switching keeps the period: a count becomes one entry, an entry list
+ * its value. Closed periods were measured the old way (a best set is not a week's total), so the history goes and the
+ * next closed period sets a fresh bar and PR.
+ */
 export function withMeasure(c: CounterItem, measure: CounterMeasure): CounterItem {
+    if (measureOf(c) === measure) return c;
+    const out = switchMeasure(c, measure);
+    delete out.periodHistory;
+    if (out.steps) out.steps = out.steps.map(({ history: _h, ...s }) => s);
+    return out;
+}
+
+function switchMeasure(c: CounterItem, measure: CounterMeasure): CounterItem {
     const was = measureOf(c);
-    if (was === measure) return c;
     const out: CounterItem = { ...c };
     if (measure === 'total') {
         delete out.measure;
@@ -219,6 +231,8 @@ export function applyEntry(c: CounterItem, v: number, itemIndex?: number): { pat
 export function withPastEntry(c: CounterItem, v: number, date: string, itemIndex?: number): CounterItem {
     const start = periodStart(c.cadence, date);
     if (c.cadence === 'total' || !c.lastActiveDate || start >= periodStart(c.cadence, c.lastActiveDate)) return c;
+    // a period that ended before the start day (D115) is never recorded, so a late tick there sets no bar and no PR
+    if (typeof c.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.startDate) && periodEnd(c.cadence, date) < c.startDate) return c;
     const m = measureOf(c);
     const adjust = (history: PeriodValue[] | undefined): PeriodValue[] | undefined => {
         const old = history?.find(h => h.start <= date && date < nextPeriodStart(c.cadence, h.start));
@@ -373,7 +387,7 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string, isActive: (
     if (keepsHistory(counter)) {
         const recordsEmpty = winRule(counter) === 'beat' && measureOf(counter) === 'total';
         // a period that ended before the counter's start day ("Starts on", D115) is not recorded: it sets no bar and no PR
-        const started = !(typeof counter.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(counter.startDate)) || periodEnd(cadence, lastStart) >= counter.startDate;
+        const started = !(typeof counter.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(counter.startDate)) || periodEnd(cadence, lastStart) >= counter.startDate!;
         const history = closeHistory(counter.periodHistory, started ? did : 0, recordsEmpty, lastStart, closedActive, skipped, started ? counter.entries : undefined);
         if (history) out.periodHistory = history;
         const list = parseCounterSteps(counter.steps);

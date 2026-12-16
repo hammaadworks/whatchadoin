@@ -9,16 +9,18 @@
  */
 import type { CounterItem } from '../types/counter';
 import type { Routine } from '../types/routine';
-import { periodIsActive, periodStart, rolloverCounterIfNeeded } from './counterModel.ts';
+import { periodEnd, periodIsActive, periodStart, rolloverCounterIfNeeded } from './counterModel.ts';
 import { templateFor } from './templateDay.ts';
 
 type Scoped = Pick<CounterItem, 'routineIds' | 'templateIds' | 'startDate'>;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const hasStart = (c: Pick<CounterItem, 'startDate'>) => typeof c.startDate === 'string' && YMD.test(c.startDate);
 
 /** "Starts on" (his ask 2026-12-15): days before the counter's startDate add no target, life or routine. */
-export const counterStartsBy = (c: Scoped, date: string) => !(typeof c.startDate === 'string' && YMD.test(c.startDate)) || date >= c.startDate;
-/** The start day when it is still ahead of `today`, else null. */
-export const counterStartsLater = (c: Scoped, today: string): string | null => (counterStartsBy(c, today) ? null : c.startDate!);
+export const counterStartsBy = (c: Pick<CounterItem, 'startDate'>, date: string) => !hasStart(c) || date >= c.startDate!;
+/** The start day when it is still ahead of `today`, else null (a never-reset counter has no start day). */
+export const counterStartsLater = (c: Pick<CounterItem, 'startDate' | 'cadence'>, today: string): string | null =>
+    c.cadence === 'total' || counterStartsBy(c, today) ? null : c.startDate!;
 
 export const counterRoutineIds = (c: Scoped): string[] => (Array.isArray(c.routineIds) ? c.routineIds.filter(Boolean) : []);
 export const isLifeCounter = (c: Scoped) => counterRoutineIds(c).length === 0;
@@ -56,11 +58,16 @@ export function counterActiveOn(c: Scoped, routines: Routine[], date: string): b
 
 /** The day test for the rollover; undefined for a life counter without a start day (every day counts). */
 export const counterActiveDays = (c: CounterItem, routines: Routine[]): ((date: string) => boolean) | undefined =>
-    isLifeCounter(c) && !c.startDate ? undefined : (date: string) => counterActiveOn(c, routines, date);
+    isLifeCounter(c) && !hasStart(c) ? undefined : (date: string) => counterActiveOn(c, routines, date);
 
 /** Does the period holding `date` carry a target? Daily: that day. Week, month, year: any active day in it. Total: always. */
 export function counterPeriodActive(c: CounterItem, routines: Routine[], date: string): boolean {
-    if (c.cadence === 'total' || (isLifeCounter(c) && !c.startDate)) return true;
+    if (c.cadence === 'total') return true;
+    if (isLifeCounter(c)) {
+        // a life counter: the whole period is on once it starts, off before; only a period holding the start day is scanned
+        if (!hasStart(c) || periodStart(c.cadence, date) >= c.startDate!) return true;
+        if (periodEnd(c.cadence, date) < c.startDate!) return false;
+    }
     return periodIsActive(c.cadence, periodStart(c.cadence, date), d => counterActiveOn(c, routines, d));
 }
 

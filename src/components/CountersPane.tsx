@@ -404,7 +404,9 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         const out: CounterItem = {...c, isPublic: counterForm.isPublic, routineIds: counterForm.routineIds, templateIds, startDate: counterForm.startDate};
         if (!out.routineIds!.length) delete out.routineIds;
         if (!out.templateIds!.length) delete out.templateIds;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(out.startDate || '')) delete out.startDate;
+        // never-reset counters have no start day; '' = cleared, kept (not deleted) so a sync merge cannot bring an old date back
+        if (out.cadence === 'total') delete out.startDate;
+        else if (!/^\d{4}-\d{2}-\d{2}$/.test(out.startDate || '')) { if (c.startDate !== undefined) out.startDate = ''; else delete out.startDate; }
         return out;
     };
 
@@ -1410,7 +1412,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                        onChange={e => setCounterForm(prev => ({...prev, startDate: e.target.value}))}
                                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}/>
                                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.3 }}>
-                                    Days before it add no target and carry nothing over. Empty = every day.
+                                    Days before it add no target and carry nothing over. What is already carried over stays (Reset to 0 clears it). Empty = every day.
                                 </div>
                             </div>
                         )}
