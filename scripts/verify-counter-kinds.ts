@@ -10,7 +10,11 @@ import {
     rolloverCounterIfNeeded, winRule, withEntry, withMeasure
 } from '../src/utils/counterModel.ts';
 import { calculateCounterStats } from '../src/utils/counterStore.ts';
+import { beatLine } from '../src/utils/counterCopy.ts';
+import { recordOf } from '../src/utils/counterModel.ts';
+import { counterPeriodActive, counterStartsLater, rolloverScoped } from '../src/utils/counterScope.ts';
 
+const periodStartPlus = (w: number) => { const d = new Date(Date.UTC(2020, 0, 5 + 7 * w)); return d.toISOString().slice(0, 10); };
 const base = (o: any = {}): any => ({ id: 'c', name: 'C', cadence: 'daily', targetCount: 10, backlog: 0, todayCount: 0, lastActiveDate: '2026-12-13', pastDaysCount: 0, pastTotalDid: 0, todayEvents: [], createdAt: 0, ...o });
 let n = 0;
 const ctxOn = (today: string) => ({ newId: () => `id${++n}`, now: new Date(`${today}T10:00:00`), today });
@@ -294,6 +298,126 @@ ok('unit per item: "[sec]" syntax round-trips; kept on edit; shown in messages, 
     setWeekStart(0);
 }
 ok('week start: Sunday default identical; set_week_start stores it; counters, inCurrentPeriod, weekly habits follow; a switch keeps the week');
+
+// ---------- Starts on (his ask 2026-12-15): days before startDate add no target ----------
+{
+    // a life counter starting Sun 20 Dec, last opened Tue 15 Dec: 16..19 add nothing, 20 Dec adds one target
+    const walk = base({ targetCount: 8000, lastActiveDate: '2026-12-15', startDate: '2026-12-20' });
+    let c = rolloverScoped(walk, '2026-12-19', []);
+    assert.deepEqual([c.backlog, c.pastDaysCount], [0, 0], 'before the start: nothing carried, no past day');
+    assert.equal(counterPeriodActive(c, [], '2026-12-19'), false, 'no target on 19 Dec');
+    assert.equal(counterStartsLater(c, '2026-12-19'), '2026-12-20');
+    c = rolloverScoped(c, '2026-12-21', []);
+    assert.deepEqual([c.backlog, c.pastDaysCount], [8000, 1], 'from the start day: missed 20 Dec carries one target');
+    assert.equal(counterStartsLater(c, '2026-12-21'), null);
+    // a count before the start is an extra (pays forward, like a routine counter off its days)
+    const early = rolloverScoped(base({ lastActiveDate: '2026-12-18', todayCount: 3, startDate: '2026-12-20' }), '2026-12-19', []);
+    assert.equal(early.backlog, -3);
+    // a weekly counter: the week holding the start day is active
+    assert.equal(counterPeriodActive(base({ cadence: 'weekly', startDate: '2026-12-20' }), [], '2026-12-15'), false);
+    assert.equal(counterPeriodActive(base({ cadence: 'weekly', startDate: '2026-12-17' }), [], '2026-12-15'), true, 'Thu 17 is in the week from Sun 13');
+    // tools: add_counter takes it (default today), edit_counter sets and clears it, read shows startsOn while ahead
+    let r = run('add_counter', withCounters(), { name: 'Steps', targetCount: 8000, startDate: '2026-12-20' }, '2026-12-15');
+    assert.equal(r.state.counters[0].startDate, '2026-12-20');
+    assert.match(r.result.message, /starts 2026-12-20/);
+    assert.equal(run('read_counters', r.state, {}, '2026-12-15').result.counters[0].startsOn, '2026-12-20');
+    assert.equal(run('read_counters', r.state, {}, '2026-12-20').result.counters[0].startsOn, undefined, 'on the day: no hint');
+    assert.equal(run('add_counter', withCounters(), { name: 'Now' }, '2026-12-15').state.counters[0].startDate, '2026-12-15', 'default: today');
+    r = run('edit_counter', r.state, { name: 'Steps', startDate: '2026-12-22' }, '2026-12-15');
+    assert.deepEqual([r.state.counters[0].startDate, r.result.changed], ['2026-12-22', ['startDate']]);
+    r = run('edit_counter', r.state, { name: 'Steps', startDate: '' }, '2026-12-15');
+    assert.equal(r.state.counters[0].startDate, undefined, 'empty clears it: every day counts');
+    assert.throws(() => run('edit_counter', r.state, { name: 'Steps', startDate: '20 Dec' }, '2026-12-15'), /YYYY-MM-DD/);
+}
+ok('starts on: no target or carry-over before the start day (life and weekly); add/edit/read_counters take and show it');
+
+// ---------- PR (his ask 2026-12-15): beat last week, and keep the best week ever ----------
+{
+    // his Calisthenics: weekly, reps add up through the week, each exercise beats its own last week
+    let s: any = withCounters();
+    s = run('add_counter', s, { name: 'Cal', cadence: 'weekly', goal: 'beat last', measure: 'total', steps: ['Push-ups', 'Pull-ups'], stepOrder: 'any' }, '2026-12-20').state;
+    const log = (item: string, delta: number, day: string) => { s = run('update_counter', s, { name: 'Cal', item, delta }, day).state; };
+    const view = (day: string) => run('read_counters', s, {}, day).result.counters[0];
+    const item = (day: string, name: string) => view(day).steps.find((x: any) => x.name === name);
+    // week 1 (Sun 20 Dec): 20 + 20 push-ups add up to 40
+    log('Push-ups', 20, '2026-12-20'); log('Push-ups', 20, '2026-12-22'); log('Pull-ups', 5, '2026-12-22');
+    assert.equal(item('2026-12-22', 'Push-ups').done, 40, 'two sets of 20 add up to 40');
+    assert.equal(view('2026-12-22').firstPeriod, true, 'first week: setting the bar, no PR yet');
+    assert.equal(item('2026-12-22', 'Push-ups').record, null);
+    // week 2: push-ups 30 (bar 40, PR 40: not beaten); pull-ups 8 (bar 5: beaten and a new PR)
+    log('Push-ups', 30, '2026-12-27'); log('Pull-ups', 8, '2026-12-29');
+    let pu = item('2026-12-29', 'Push-ups'), pl = item('2026-12-29', 'Pull-ups');
+    assert.deepEqual([pu.done, pu.bar, pu.record, pu.beaten, pu.newRecord], [30, 40, 40, false, undefined]);
+    assert.deepEqual([pl.done, pl.bar, pl.record, pl.beaten, pl.newRecord], [8, 5, 5, true, true]);
+    // week 3: the bar is last week (30), the PR stays the best week (40)
+    log('Push-ups', 35, '2027-01-03');
+    pu = item('2027-01-03', 'Push-ups');
+    assert.deepEqual([pu.bar, pu.record, pu.beaten, pu.newRecord], [30, 40, true, undefined], 'beat last week, still under the PR');
+    log('Push-ups', 10, '2027-01-05');
+    pu = item('2027-01-05', 'Push-ups');
+    assert.deepEqual([pu.done, pu.beaten, pu.newRecord], [45, true, true], '45 beats the PR of 40: new PR');
+    const cal = rolloverScoped(s.counters[0], '2027-01-05', []);
+    assert.equal(beatLine(cal), 'This week: 1 of 2 beaten · 1 new PR');
+    // a skipped week: its bar is 0 (nothing done is a real 0), the PR remembers 45
+    pu = item('2027-01-18', 'Push-ups');
+    assert.deepEqual([pu.bar, pu.record], [0, 45], 'after a missed week the bar drops, the PR stays');
+    // reps logged before the start day (20 Dec) are extras: that week sets no bar and no PR
+    let pre: any = withCounters();
+    pre = run('add_counter', pre, { name: 'Pre', cadence: 'weekly', goal: 'beat last', measure: 'total', steps: ['Push-ups'], stepOrder: 'any', startDate: '2026-12-20' }, '2026-12-16').state;
+    pre = run('update_counter', pre, { name: 'Pre', item: 'Push-ups', delta: 50 }, '2026-12-16').state;
+    let pv = run('read_counters', pre, {}, '2026-12-21').result.counters[0];
+    assert.deepEqual([pv.firstPeriod, pv.steps[0].bar, pv.steps[0].record], [true, null, null], 'the week of 13 Dec (before the start) is not the bar');
+    pre = run('update_counter', pre, { name: 'Pre', item: 'Push-ups', delta: 30 }, '2026-12-21').state;
+    pv = run('read_counters', pre, {}, '2027-01-11').result.counters[0]; // week of 20 Dec = 30, week of 27 Dec missed = 0, now week of 10 Jan
+    assert.deepEqual([pv.steps[0].bar, pv.steps[0].record], [0, 30], 'after the start: weeks are recorded, a missed one as 0');
+    pv = run('read_counters', pre, {}, '2026-12-28').result.counters[0];
+    assert.deepEqual([pv.steps[0].bar, pv.steps[0].record], [30, 30]);
+    // a counter without items: the line shows the PR
+    let one = base({ cadence: 'weekly', beatLast: true, targetCount: 0, unit: 'reps', todayCount: 30, periodHistory: [{ start: '2026-12-06', value: 50 }, { start: '2026-12-13', value: 25 }], lastActiveDate: '2026-12-21' });
+    assert.equal(beatLine(one), 'This week: 30 reps · Last week: 25 reps · +20% · PR 50 reps');
+    assert.equal(beatLine({ ...one, todayCount: 51 }), 'This week: 51 reps · Last week: 25 reps · +104% · new PR');
+    assert.deepEqual([run('read_counters', withCounters(one), {}, '2026-12-21').result.counters[0].record], [50]);
+    // the record survives the 104-period trim; a tie keeps the first week that reached it
+    let h: any[] = [];
+    for (let w = 0; w < 120; w++) h = pushHistory(h, { start: periodStartPlus(w), value: w === 2 ? 99 : w === 50 ? 99 : 10 });
+    assert.equal(h.length, 104, 'still 104 periods');
+    assert.deepEqual(recordOf(h), { start: periodStartPlus(2), value: 99 }, 'the PR from week 3 is kept although older than 104 weeks; tie: the first one');
+    assert.equal(h[h.length - 1]!.start, periodStartPlus(119), 'the bar is still the latest week');
+    // an untick in the PR week lowers it, and the PR follows what is really logged
+    one = base({ cadence: 'weekly', beatLast: true, targetCount: 0, periodHistory: [{ start: '2026-12-06', value: 50 }, { start: '2026-12-13', value: 25 }], lastActiveDate: '2026-12-21' });
+    const { recordPastDelta } = await import('../src/tools/counters.ts');
+    const after = recordPastDelta(one, -30, 'untick', '2026-12-08', ctxOn('2026-12-21'));
+    assert.equal(recordOf(after.periodHistory)?.value, 25, 'PR week lowered to 20: the PR is now 25');
+}
+ok('PR: weekly totals add up, the bar is last week, the PR is the best week ever (kept past the trim, ties to the first), shown in read_counters and the beat line');
+
+// ---------- logs (his ask 2026-12-16): a burst of taps is one line, not a line per rep ----------
+{
+    const { withLogged } = await import('../src/tools/counters.ts');
+    const at = (time: string) => ({ newId: () => `ev${++n}`, now: new Date(`2026-12-21T${time}`), today: '2026-12-21' });
+    let s: any = withCounters();
+    s = run('add_counter', s, { name: 'Cal', cadence: 'weekly', goal: 'beat last', steps: ['Push-ups', 'Band pull-aparts'], stepOrder: 'any' }, '2026-12-21').state;
+    const tap = (item: string, delta: number, time: string) => { s = { ...s, counters: s.counters.map((c: any) => (sharedTools as any).update_counter({ ...s, counters: [c] }, { name: 'Cal', item, delta }, at(time)).state.counters[0]) }; };
+    const lines = () => s.counters[0].todayEvents.map((e: any) => `${e.timeStr} ${e.amount > 0 ? '+' : ''}${e.amount} ${e.why}`);
+    for (let i = 0; i < 13; i++) tap('Band pull-aparts', 1, `07:04:${String(10 + i * 2).padStart(2, '0')}`); // 13 taps, 2 s apart
+    assert.deepEqual(lines(), ['07:04 +13 Band pull-aparts'], '13 taps of +1 = one line');
+    tap('Band pull-aparts', -1, '07:04:50');
+    assert.deepEqual(lines(), ['07:04 +12 Band pull-aparts'], 'a minus right after joins the line');
+    tap('Push-ups', 5, '07:05:00');
+    tap('Band pull-aparts', 1, '07:05:10');
+    assert.deepEqual(lines(), ['07:05 +1 Band pull-aparts', '07:05 +5 Push-ups', '07:04 +12 Band pull-aparts'], 'another item in between starts a new line');
+    tap('Band pull-aparts', -1, '07:05:20');
+    assert.deepEqual(lines(), ['07:05 +5 Push-ups', '07:04 +12 Band pull-aparts'], 'a tap and its undo cancel out');
+    tap('Push-ups', 20, '07:30:00');
+    assert.deepEqual(lines()[0], '07:30 +20 Push-ups', 'after a rest of over a minute: a new line (a new set)');
+    assert.equal(s.counters[0].todayCount, 37, 'counts are exact: 12 + 5 + 20');
+    // best/latest entries (sets, weigh-ins) and note lines never join
+    const e = (amount: number, t: number, why = 'X') => ({ id: `e${t}`, timestamp: t, timeStr: '07:00', amount, why });
+    assert.equal(withLogged([e(20, 0)], e(20, 1000), false).length, 2, 'two sets of 20 stay two lines');
+    assert.equal(withLogged([e(0, 0, 'note')], e(0, 1000, 'note')).length, 2, 'note lines stay apart');
+    assert.equal(withLogged([e(1, 0, 'morning')], e(1, 1000, 'evening'), true).length, 2, 'different reasons stay apart');
+}
+ok('logs: taps on one item within a minute join one line (+13, not 13 lines), undo cancels, new item or a rest starts a new line; sets and notes never join');
 
 console.log(`\nverify-counter-kinds: ${passedCount()} checks passed`);
 process.exit(0);

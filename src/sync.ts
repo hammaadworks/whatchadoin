@@ -359,12 +359,14 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             return;
         }
 
-        // Union events
-        const locEvents = (locC.todayEvents || []);
-        const remEvents = (remC.todayEvents || []);
-        const eventSignatures = new Set(locEvents.map((e: any) => `${e.timestamp}_${e.amount}`));
-        const newEvents = remEvents.filter((e: any) => !eventSignatures.has(`${e.timestamp}_${e.amount}`));
-        const allEvents = [...locEvents, ...newEvents].sort((a: any, b: any) => (a.timestamp || 0) - (b.timestamp || 0));
+        // Union events by id; a line that grew on one side (taps joined into it, D117) keeps its latest version
+        const byKey = new Map<string, any>();
+        for (const e of [...(locC.todayEvents || []), ...(remC.todayEvents || [])] as any[]) {
+            const key = e.id || `${e.timestamp}_${e.amount}`;
+            const had = byKey.get(key);
+            if (!had || (e.timestamp || 0) > (had.timestamp || 0)) byKey.set(key, e);
+        }
+        const allEvents = [...byKey.values()].sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)); // newest first, as every write adds them
 
         // Max todayCount or recomputed from today events
         const mergedTodayCount = Math.max(locC.todayCount || 0, remC.todayCount || 0);

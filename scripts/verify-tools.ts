@@ -344,7 +344,7 @@ ok('journal: add (appends + ticks the journal habit), read, gist shows today; da
     // a count on an off day is an extra: it lowers what is owed, adds no target
     assert.equal(rolloverScoped({ ...at(kahf), todayCount: 1 }, '2026-12-11', s.routines).backlog, -1);
     // weekly: a week counts when any of its days is active; weeks outside the routine add nothing
-    const weekly = { ...kahf, cadence: 'weekly', templateIds: undefined, targetCount: 50, lastActiveDate: '2026-11-22', backlog: 0, todayCount: 0 };
+    const weekly = { ...kahf, cadence: 'weekly', templateIds: undefined, startDate: undefined, targetCount: 50, lastActiveDate: '2026-11-22', backlog: 0, todayCount: 0 };
     assert.equal(rolloverScoped(weekly, '2026-12-06', s.routines).backlog, 50, 'week of Nov 29 (holds Dec 1) counts, Nov 22 does not');
     assert.equal(counterPeriodActive(weekly, s.routines, '2027-01-08'), false);
 
@@ -371,7 +371,7 @@ ok('D107 life + routine counters: scope by name, active days, rollover, weekly, 
     let s: any = createDefaultState();
     Object.assign(s.routines[0], { id: 'r1', name: 'Old', start: '2026-12-01', end: '2026-12-05', templates: [{ id: 't1', name: 'T', blocks: [] }] });
     s.routines.push({ id: 'r2', name: 'New', templates: [], habits: [] });
-    s = run('add_counter', s, { name: 'Daily', routines: ['Old'], templates: ['T'] }).state;
+    s = run('add_counter', s, { name: 'Daily', routines: ['Old'], templates: ['T'], startDate: '2026-12-01' }).state;
     assert.deepEqual(gistCounterIds(s.routines[0], s.counters, '2026-12-07'), [], 'past the routine end: no target, not in the Gist');
     assert.equal(gistCounterIds(s.routines[0], s.counters, '2026-12-03').length, 1);
     s = run('archive_routine', s, { routineId: 'r1' }).state;

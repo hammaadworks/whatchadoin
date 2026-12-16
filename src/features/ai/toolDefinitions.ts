@@ -701,7 +701,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_counters",
-            description: "Reads all counters: period (cadence), how entries add up (measure), aim (goal), this period's value, target and carried over; for 'beat last' counters thisPeriod, lastPeriod (the bar), growthPercent and per item its best/bar/beaten instead of a target.",
+            description: "Reads all counters: period (cadence), how entries add up (measure), aim (goal), this period's value, target and carried over; for 'beat last' counters thisPeriod, lastPeriod (the bar), growthPercent, record (the PR: best closed period ever; newRecord when this period is above it) and per item its value/bar/beaten/record instead of a target; startsOn while a counter's start day is ahead.",
             parameters: {
                 type: "object",
                 properties: {}
@@ -763,6 +763,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     stepOrder: { type: "string", enum: ["in order", "any"], description: "With steps: 'in order' (default; finish one item, then the next, e.g. dhikr) or 'any' (each item counted on its own, e.g. a workout)." },
                     routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
                     templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
+                    startDate: { type: "string", description: "Starts on (YYYY-MM-DD): days before it add no target and carry nothing over, e.g. a fresh start next Sunday. Default today." },
                     isPublic: { type: "boolean", description: "Shown in Public Mode (default false: private, like every item)" }
                 },
                 required: ["name"]
@@ -773,7 +774,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "edit_counter",
-            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, how entries count (measure), aim (goal), named steps, routines/templates (life vs routine counter) or Public. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
+            description: "Edits a counter's settings by ID or name: rename, unit, notes, color, step, cadence, how entries count (measure), aim (goal), named steps, routines/templates (life vs routine counter), start day or Public. Only the fields given change. To change the daily/weekly target with history, prefer the app's Change target.",
             parameters: {
                 type: "object",
                 properties: {
@@ -793,6 +794,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     stepOrder: { type: "string", enum: ["in order", "any"], description: "How items are counted: 'in order' or 'any'. Today's progress is kept when switching." },
                     routines: { type: "array", items: { type: "string" }, description: "Routine names or ids this counter belongs to (a routine counter: shown, and adding its target, only while one of them is active and inside its dates). Empty or ['life'] = a life counter, every day in every routine (default)." },
                     templates: { type: "array", items: { type: "string" }, description: "Template names or ids (of those routines) the counter is limited to, e.g. ['Jumuah']: on other days it sits in the Other templates fold and adds no target. Empty or ['all'] = every day of the routine." },
+                    startDate: { type: "string", description: "Starts on (YYYY-MM-DD): days before it add no target and carry nothing over. Empty string = counts every day." },
                     isPublic: { type: "boolean", description: "Shown in Public Mode (default false: private, like every item)" }
                 }
             }

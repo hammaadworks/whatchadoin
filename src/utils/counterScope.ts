@@ -12,8 +12,13 @@ import type { Routine } from '../types/routine';
 import { periodIsActive, periodStart, rolloverCounterIfNeeded } from './counterModel.ts';
 import { templateFor } from './templateDay.ts';
 
-type Scoped = Pick<CounterItem, 'routineIds' | 'templateIds'>;
+type Scoped = Pick<CounterItem, 'routineIds' | 'templateIds' | 'startDate'>;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+/** "Starts on" (his ask 2026-12-15): days before the counter's startDate add no target, life or routine. */
+export const counterStartsBy = (c: Scoped, date: string) => !(typeof c.startDate === 'string' && YMD.test(c.startDate)) || date >= c.startDate;
+/** The start day when it is still ahead of `today`, else null. */
+export const counterStartsLater = (c: Scoped, today: string): string | null => (counterStartsBy(c, today) ? null : c.startDate!);
 
 export const counterRoutineIds = (c: Scoped): string[] => (Array.isArray(c.routineIds) ? c.routineIds.filter(Boolean) : []);
 export const isLifeCounter = (c: Scoped) => counterRoutineIds(c).length === 0;
@@ -41,20 +46,21 @@ const inDates = (r: Routine, date: string) =>
     (!(typeof r.start === 'string' && YMD.test(r.start)) || date >= r.start) && (!(typeof r.end === 'string' && YMD.test(r.end)) || date <= r.end)
     && (!(typeof r.archivedAt === 'string' && YMD.test(r.archivedAt)) || date < r.archivedAt);
 
-/** Does the counter add its target on this day? Life: always. Routine: inside a routine's dates, on its chosen templates. */
+/** Does the counter add its target on this day? From its start day on: life always; routine inside a routine's dates, on its chosen templates. */
 export function counterActiveOn(c: Scoped, routines: Routine[], date: string): boolean {
+    if (!counterStartsBy(c, date)) return false;
     if (isLifeCounter(c)) return true;
     const ids = counterRoutineIds(c);
     return routines.some(r => ids.includes(r.id) && inDates(r, date) && counterOnTemplate(c, r, templateFor(r, date)?.id));
 }
 
-/** The day test for the rollover; undefined for a life counter (every day counts). */
+/** The day test for the rollover; undefined for a life counter without a start day (every day counts). */
 export const counterActiveDays = (c: CounterItem, routines: Routine[]): ((date: string) => boolean) | undefined =>
-    isLifeCounter(c) ? undefined : (date: string) => counterActiveOn(c, routines, date);
+    isLifeCounter(c) && !c.startDate ? undefined : (date: string) => counterActiveOn(c, routines, date);
 
 /** Does the period holding `date` carry a target? Daily: that day. Week, month, year: any active day in it. Total: always. */
 export function counterPeriodActive(c: CounterItem, routines: Routine[], date: string): boolean {
-    if (isLifeCounter(c) || c.cadence === 'total') return true;
+    if (c.cadence === 'total' || (isLifeCounter(c) && !c.startDate)) return true;
     return periodIsActive(c.cadence, periodStart(c.cadence, date), d => counterActiveOn(c, routines, d));
 }
 

@@ -28,14 +28,14 @@ import {
 } from 'lucide-react';
 import type { CounterItem, CounterCadence, CounterMeasure } from '../types/counter';
 import {CounterLogForm} from './CounterLog';
-import {beatExplainer, beatLine, logLabel} from '../utils/counterCopy';
+import {beatExplainer, beatLine, itemBarText, logLabel} from '../utils/counterCopy';
 import ClipText from './ClipText';
 import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, stepUnit, payStepsOwed } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import TemplatePicker from './TemplatePicker';
 import {PublicSwitch} from './PublicSwitch';
 import {startsPublicIn, visibleIn} from '../utils/publicItems';
-import {counterInRoutine, counterOnTemplate, counterPeriodActive, counterRoutineIds, isLifeCounter} from '../utils/counterScope';
+import {counterInRoutine, counterOnTemplate, counterPeriodActive, counterRoutineIds, counterStartsLater, isLifeCounter} from '../utils/counterScope';
 import {templateFor} from '../utils/templateDay';
 import {placementLabel} from '../utils/dailyGist';
 import SearchSortBar from './SearchSortBar';
@@ -145,6 +145,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         routineIds: string[];
         /** the active routine's chosen templates; [] = every day */
         templateIds: string[];
+        /** "Starts on" (YYYY-MM-DD): days before it add no target; '' = every day */
+        startDate: string;
     }>({
         name: '',
         cadence: 'daily',
@@ -162,7 +164,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         backlog: 0,
         isPublic: false,
         routineIds: [],
-        templateIds: []
+        templateIds: [],
+        startDate: ''
     });
 
     // Modal state for changing Target with scope prompt
@@ -354,7 +357,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             backlog: 0,
             isPublic: startsPublicIn('counter', isPublicView),
             routineIds: scope === 'routine' && activeRoutine ? [activeRoutine.id] : [],
-            templateIds: []
+            templateIds: [],
+            startDate: todayYmd()
         });
         setShowCounterModal(true);
     };
@@ -381,7 +385,8 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
             backlog: counter.backlog || 0,
             isPublic: !!counter.isPublic,
             routineIds: counterRoutineIds(counter),
-            templateIds: (counter.templateIds || []).filter(id => (activeRoutine?.templates || []).some(t => t.id === id))
+            templateIds: (counter.templateIds || []).filter(id => (activeRoutine?.templates || []).some(t => t.id === id)),
+            startDate: counter.startDate || ''
         });
         setShowCounterModal(true);
     };
@@ -396,9 +401,10 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         const kept = (c.templateIds || []).filter(id => !own.has(id));
         const chosen = counterForm.routineIds.includes(activeRoutine?.id ?? '') ? counterForm.templateIds.filter(id => id !== 'all') : [];
         const templateIds = [...new Set([...kept, ...chosen])].filter(id => mine.has(id));
-        const out: CounterItem = {...c, isPublic: counterForm.isPublic, routineIds: counterForm.routineIds, templateIds};
+        const out: CounterItem = {...c, isPublic: counterForm.isPublic, routineIds: counterForm.routineIds, templateIds, startDate: counterForm.startDate};
         if (!out.routineIds!.length) delete out.routineIds;
         if (!out.templateIds!.length) delete out.templateIds;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(out.startDate || '')) delete out.startDate;
         return out;
     };
 
@@ -652,6 +658,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
     const renderCounterRow = (counter: CounterItem, idx: number, list: CounterItem[], placement?: string) => {
                             const stats = calculateCounterStats(counter, selectedDate, periodActive(counter, selectedDate));
                             const hexColor = counter.color || '#00F5D4';
+                            const startsOn = counterStartsLater(counter, selectedDate);
                             const isOpen = openCounterId === counter.id;
                             const isHistoryOpen = isOpen && historyOpenId === counter.id;
                             const unit = counter.unit || 'reps';
@@ -718,6 +725,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                     </span>
                                                 )}
                                                 {placement && <span className="placement-chip" title={`Planned on ${placement}; a count here is an extra`}>{placement}</span>}
+                                                {startsOn && <span className="placement-chip" title="No target before its start day; a count before it is an extra">Starts {formatDay(startsOn, selectedDate)}</span>}
                                                 <span className="habit-facts">
                                                     {[
                                                         {on: !isLifeCounter(counter), Icon: CalendarRange, yes: `Routine counter: only in ${routines.filter(r => counterRoutineIds(counter).includes(r.id)).map(r => r.name).join(', ')}`, no: 'Life counter: every day, in every routine'},
@@ -875,7 +883,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                                 {values
                                                                     ? <span className="counter-step-count">
                                                                         {logs ? `${measure} ${own}` : own}{!bi && s.target > 1 ? ` / ${s.target}` : ''}{ownUnit}
-                                                                        {bi && (bi.bar === null ? ' · no bar yet' : ` · bar ${bi.bar}`)}
+                                                                        {bi && itemBarText(bi.bar, bi.record, bi.newRecord)}
                                                                     </span>
                                                                     : s.target > 1 && <span className="counter-step-count">{did} / {s.target}{ownUnit}{carried > 0 && <> · {carried} carried over</>}</span>}
                                                                 {isDone && <span className="sr-only">{bi ? ' (beat its bar)' : ' (done)'}</span>}
@@ -1391,6 +1399,18 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                 />
                                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.3 }}>
                                     What past days left undone (today's target is not in it). Adjust it for counts you did but forgot to log.
+                                </div>
+                            </div>
+                        )}
+
+                        {counterForm.cadence !== 'total' && (
+                            <div>
+                                <label className="form-label form-label--tight form-label--bold" htmlFor="counter-start">Starts on</label>
+                                <input id="counter-start" type="date" value={counterForm.startDate}
+                                       onChange={e => setCounterForm(prev => ({...prev, startDate: e.target.value}))}
+                                       style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', fontSize: '14px' }}/>
+                                <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.3 }}>
+                                    Days before it add no target and carry nothing over. Empty = every day.
                                 </div>
                             </div>
                         )}

@@ -208,5 +208,17 @@ ok('shared tool runner: one applyTool (services/sharedTools); runTool only adds 
     ok('sync merge: item carried over follows the winning total; today per item = larger side');
 }
 
+{
+    // D117: a log line that grew on one side (taps joined) keeps its latest version, once; newest first
+    const c = { id: 'w', name: 'W', cadence: 'daily', targetCount: 10, createdAt: 0, lastActiveDate: '2026-12-10', backlog: 0, todayCount: 13 };
+    const side = (events: any[]) => ({ ...structuredClone(full), counters: [{ ...c, todayEvents: events }] });
+    const old = { id: 'e1', timestamp: 1000, timeStr: '07:04', amount: 5, why: 'A' };
+    const grown = { ...old, timestamp: 9000, amount: 13 };
+    const other = { id: 'e2', timestamp: 5000, timeStr: '07:04', amount: 2, why: 'B' };
+    const m: any = granularUnionMerge(side([grown]), side([other, old])).counters[0];
+    assert.deepEqual(m.todayEvents.map((e: any) => [e.id, e.amount]), [['e1', 13], ['e2', 2]], 'one line per id, the grown one, newest first');
+    ok('sync merge: joined log lines dedupe by id (latest wins), newest first');
+}
+
 console.log(`\nverify-sync-and-schema: ${passedCount()} checks passed`);
 process.exit(0);

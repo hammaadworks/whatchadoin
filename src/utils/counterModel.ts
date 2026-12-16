@@ -84,9 +84,20 @@ export function withEntry(entries: number[] | undefined, v: number): { entries: 
     return { entries: list, changed: true };
 }
 
-/** Adds (or replaces) one closed period, oldest first, keeping the last 104. */
+/** The record (PR): the closed period with the highest value; on a tie the first one to reach it. Null before any closes. */
+export const recordOf = (history: PeriodValue[] | undefined): PeriodValue | null =>
+    history?.length ? history.reduce((best, h) => (h.value > best.value ? h : best)) : null;
+
+/**
+ * Adds (or replaces) one closed period, oldest first, keeping the last 104 and always the record period (his ask
+ * 2026-12-15: the best ever must never be trimmed away), so the PR stays exact however old it is.
+ */
 export function pushHistory(history: PeriodValue[] | undefined, entry: PeriodValue): PeriodValue[] {
-    return [...(history || []).filter(h => h.start !== entry.start), entry].sort((a, b) => a.start.localeCompare(b.start)).slice(-HISTORY_MAX);
+    const all = [...(history || []).filter(h => h.start !== entry.start), entry].sort((a, b) => a.start.localeCompare(b.start));
+    if (all.length <= HISTORY_MAX) return all;
+    const record = recordOf(all)!;
+    const recent = all.slice(-HISTORY_MAX);
+    return recent.includes(record) ? recent : [record, ...all.slice(-(HISTORY_MAX - 1))];
 }
 
 /** The bar to beat: the most recent closed period's value, or null before the first one closes. */
@@ -103,13 +114,15 @@ export function itemValues(c: Pick<CounterItem, 'steps' | 'stepOrder' | 'todayCo
     return parseCounterSteps(c.steps).map(s => measureValue(m, s.entries));
 }
 
-export interface BeatItem { name: string; value: number; bar: number | null; beaten: boolean }
+export interface BeatItem { name: string; value: number; bar: number | null; beaten: boolean; record: number | null; newRecord: boolean }
 export interface BeatStatus {
     value: number;          // this period
     bar: number | null;     // the last closed period (null: first period, setting the bar)
     growth: number | null;  // percent over the bar
     met: boolean;           // strictly beat it (with items: every item that has a bar beat its own)
     first: boolean;         // no bar anywhere yet: no nag
+    record: number | null;  // the PR: best closed period ever (null: none closed yet)
+    newRecord: boolean;     // this period is above the PR (a new PR once it closes)
     items?: BeatItem[];
 }
 
@@ -117,17 +130,20 @@ export interface BeatStatus {
 export function beatStatus(c: CounterItem): BeatStatus {
     const value = c.todayCount || 0;
     const bar = barOf(c.periodHistory);
+    const pr = recordOf(c.periodHistory)?.value ?? null;
+    const record = { record: pr, newRecord: pr !== null && value > pr };
     const list = parseCounterSteps(c.steps);
-    if (!list.length) return { value, bar, growth: growthPercent(value, bar), met: bar !== null && value > bar, first: bar === null };
+    if (!list.length) return { value, bar, growth: growthPercent(value, bar), met: bar !== null && value > bar, first: bar === null, ...record };
     const values = itemValues(c);
     const items = list.map((s, i) => {
         const itemBar = barOf(s.history);
+        const itemPr = recordOf(s.history)?.value ?? null;
         const v = values[i] || 0;
-        return { name: s.name, value: v, bar: itemBar, beaten: itemBar !== null && v > itemBar };
+        return { name: s.name, value: v, bar: itemBar, beaten: itemBar !== null && v > itemBar, record: itemPr, newRecord: itemPr !== null && v > itemPr };
     });
     const withBar = items.filter(x => x.bar !== null);
     // items with no bar yet do not block; with no bars at all it is the first period
-    return { value, bar, growth: growthPercent(value, bar), met: withBar.length > 0 && withBar.every(x => x.beaten), first: withBar.length === 0, items };
+    return { value, bar, growth: growthPercent(value, bar), met: withBar.length > 0 && withBar.every(x => x.beaten), first: withBar.length === 0, ...record, items };
 }
 
 /** The counter with entries counted another way. Switching keeps the period: a count becomes one entry, an entry list its value. */
@@ -356,13 +372,15 @@ function rolloverCounterBase(counter: CounterItem, todayStr: string, isActive: (
     };
     if (keepsHistory(counter)) {
         const recordsEmpty = winRule(counter) === 'beat' && measureOf(counter) === 'total';
-        const history = closeHistory(counter.periodHistory, did, recordsEmpty, lastStart, closedActive, skipped, counter.entries);
+        // a period that ended before the counter's start day ("Starts on", D115) is not recorded: it sets no bar and no PR
+        const started = !(typeof counter.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(counter.startDate)) || periodEnd(cadence, lastStart) >= counter.startDate;
+        const history = closeHistory(counter.periodHistory, started ? did : 0, recordsEmpty, lastStart, closedActive, skipped, started ? counter.entries : undefined);
         if (history) out.periodHistory = history;
         const list = parseCounterSteps(counter.steps);
         if (list.length) {
-            const values = itemValues(counter);
+            const values = started ? itemValues(counter) : [];
             out.steps = list.map(({ entries: _e, done: _d, ...s }, i) => {
-                const h = closeHistory(s.history, values[i] || 0, recordsEmpty, lastStart, closedActive, skipped, list[i]!.entries);
+                const h = closeHistory(s.history, values[i] || 0, recordsEmpty, lastStart, closedActive, skipped, started ? list[i]!.entries : undefined);
                 return h ? { ...s, history: h } : s;
             });
         }

@@ -4,9 +4,9 @@
  */
 import type { CounterItem, WhatchadoinState } from '../types/schema.ts';
 import type { Routine } from '../types/routine.ts';
-import type { CounterMeasure } from '../types/counter.ts';
+import type { CounterEvent, CounterMeasure } from '../types/counter.ts';
 import { applyEntry, beatStatus, carriesOver, COUNTER_CADENCES, counterMetOn, getTargetForDate, itemValues, measureOf, measureValue, periodStart, rolloverCounterIfNeeded, winRule, withMeasure, withPastEntry, withWinRule, type WinRule } from '../utils/counterModel.ts';
-import { counterActiveOn, counterRoutineIds, rolloverScoped } from '../utils/counterScope.ts';
+import { counterActiveOn, counterRoutineIds, counterStartsLater, rolloverScoped } from '../utils/counterScope.ts';
 import { startsPublic } from '../utils/publicItems.ts';
 import { applyStepDelta, clearStepsIfReset, stepUnit, payStepsOwed, counterStepProgress, counterStepsTotal, findStepIndex, nextCounterStep, parseCounterSteps, rebaseSteps } from '../utils/counterSteps.ts';
 import { todayYmd } from '../utils/localDate.ts';
@@ -39,6 +39,15 @@ function counterRef(s: WhatchadoinState, i: Inputs, ctx: ToolCtx = {}): CounterI
     const c = findByNameOrId(s.counters, i.counterId, i.name);
     if (!c) throw new Error(`Counter '${i.counterId || i.name}' not found.`);
     return rolloverScoped(c, dayOf(ctx), s.routines);
+}
+
+/** "Starts on" input: 'YYYY-MM-DD', '' = no start day (null), absent = undefined. */
+function startInput(v: unknown): string | null | undefined {
+    if (v === undefined) return undefined;
+    const d = String(v ?? '').trim();
+    if (!d) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('startDate must be YYYY-MM-DD (or empty to count every day).');
+    return d;
 }
 
 const toList = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
@@ -92,6 +101,24 @@ export function counterEvent(amount: number, why: string | undefined, ctx: ToolC
 }
 
 /** Roll over first, then add `delta` (clamped at 0) with an audit event; items move by `itemIndex` when given. */
+const BURST_MS = 60_000;
+
+/**
+ * Adds a log line, newest first. Taps that add up (his ask 2026-12-16: "a line for 1 rep is ridiculous") join the last
+ * line when it is the same item (or the same reason) and its last tap was under a minute ago: 13 taps of +1 = one
+ * line of +13, stamped with the latest tap; a tap and its undo cancel out (a line that nets 0 is dropped). A best or
+ * latest entry (a set, a weigh-in) and a note line (amount 0) always keep their own line.
+ */
+export function withLogged(events: CounterEvent[] | undefined, ev: CounterEvent, joinTaps: boolean): CounterEvent[] {
+    const list = events || [];
+    const last = list[0];
+    const joins = joinTaps && !!last && last.amount !== 0 && ev.amount !== 0 && last.why === ev.why
+        && ev.timestamp >= last.timestamp && ev.timestamp - last.timestamp <= BURST_MS;
+    if (!joins) return [ev, ...list];
+    const amount = Math.round((last.amount + ev.amount) * 10000) / 10000;
+    return amount === 0 ? list.slice(1) : [{ ...last, amount, timestamp: ev.timestamp, timeStr: ev.timeStr }, ...list.slice(1)];
+}
+
 export function recordCounterDelta(c: CounterItem, delta: number, why: string | undefined, itemIndex: number | undefined, ctx: ToolCtx = {}): CounterItem {
     const rolled = rolloverCounterIfNeeded(c, dayOf(ctx));
     if (measureOf(rolled) !== 'total') {
@@ -106,7 +133,7 @@ export function recordCounterDelta(c: CounterItem, delta: number, why: string | 
     if (stepped.steps && stepped.delta === 0) return { ...rolled, steps: stepped.steps };
     const reason = !why && stepped.itemName && rolled.stepOrder === 'any' ? stepped.itemName : why;
     const todayCount = Math.max(0, Math.round(((rolled.todayCount || 0) + stepped.delta) * 10000) / 10000);
-    return { ...rolled, ...(stepped.steps ? { steps: stepped.steps } : {}), todayCount, todayEvents: [counterEvent(stepped.delta, reason, ctx), ...(rolled.todayEvents || [])] };
+    return { ...rolled, ...(stepped.steps ? { steps: stepped.steps } : {}), todayCount, todayEvents: withLogged(rolled.todayEvents, counterEvent(stepped.delta, reason, ctx), true) };
 }
 
 /**
@@ -163,7 +190,8 @@ function counterView(c: CounterItem, today: string, routines: Routine[]) {
     if (rule === 'beat') {
         // no fixed target, no backlog: this period against the last closed one
         const b = beatStatus(c);
-        Object.assign(out, { thisPeriod: b.value, lastPeriod: b.bar, growthPercent: b.growth });
+        Object.assign(out, { thisPeriod: b.value, lastPeriod: b.bar, growthPercent: b.growth, record: b.record });
+        if (b.newRecord) out.newRecord = true;
         if (b.first) out.firstPeriod = true;
     } else {
         out.targetCount = target;
@@ -185,7 +213,7 @@ function counterView(c: CounterItem, today: string, routines: Routine[]) {
             [key]: values[i] || 0,
             unit: stepUnit(st, c.unit),
             ...(measure !== 'total' ? { entries: st.entries || [] } : {}),
-            ...(bars ? { bar: bars[i]!.bar, beaten: bars[i]!.beaten } : { target: st.target })
+            ...(bars ? { bar: bars[i]!.bar, beaten: bars[i]!.beaten, record: bars[i]!.record, ...(bars[i]!.newRecord ? { newRecord: true } : {}) } : { target: st.target })
         }));
     } else if (c.steps?.length) {
         const pr = counterStepProgress(c, todayCount);
@@ -193,6 +221,8 @@ function counterView(c: CounterItem, today: string, routines: Routine[]) {
         out.steps = parseCounterSteps(c.steps).map((st, i) => ({ ...st, done: pr?.perStep[i] ?? 0, unit: stepUnit(st, c.unit) }));
         out.nextStep = nextCounterStep(c, todayCount);
     }
+    const startsOn = counterStartsLater(c, today);
+    if (startsOn) out.startsOn = startsOn;
     if (c.notes) out.notes = c.notes;
     return out;
 }
@@ -260,6 +290,7 @@ export const counterTools = {
         if (rule === 'beat' && cadence === 'total') throw new Error(NEEDS_PERIOD);
         // best/latest items each keep their own entries, so they are counted one by one
         const anyOrder = isAnyOrderInput(i.stepOrder) || (steps.length > 0 && measure !== 'total');
+        const startDate = startInput(i.startDate) || dayOf(ctx);
         const counter: CounterItem = withScope({
             id: newCounterId(i, ctx),
             name,
@@ -281,10 +312,12 @@ export const counterTools = {
             pastDaysCount: 0,
             pastTotalDid: 0,
             todayEvents: [],
+            startDate,
             isPublic: startsPublic('counter', i.isPublic)
         }, scope);
         const aim = rule === 'beat' ? `beat last ${PERIOD_WORD[cadence]}` : `${rule === 'under' ? 'limit' : 'target'} ${counter.targetCount}`;
-        return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' (${aim}${measure !== 'total' ? `, keeps the ${measure} entry` : ''}).` } };
+        const starts = startDate > dayOf(ctx) ? `, starts ${startDate}` : '';
+        return { state: withCounters(s, [...s.counters, counter]), result: { success: true, counter, message: `Added counter '${name}' (${aim}${measure !== 'total' ? `, keeps the ${measure} entry` : ''}${starts}).` } };
     },
 
     edit_counter: (s, i, ctx = {}) => {
@@ -301,6 +334,8 @@ export const counterTools = {
         if (typeof i.color === 'string' && i.color.trim()) { c.color = i.color.trim(); changed.push('color'); }
         if (typeof i.notes === 'string') { c.notes = i.notes.trim() || undefined; changed.push('notes'); }
         if (typeof i.isPublic === 'boolean' && i.isPublic !== !!c.isPublic) { c.isPublic = i.isPublic; changed.push('isPublic'); }
+        const start = startInput(i.startDate);
+        if (start !== undefined && start !== (c.startDate ?? null)) { if (start) c.startDate = start; else delete c.startDate; changed.push('startDate'); }
         if (i.routines !== undefined || i.templates !== undefined) { c = withScope(c, scopeFields(s, i, c)); changed.push(i.routines !== undefined ? 'routines' : 'templates'); }
         const orderGiven = i.stepOrder !== undefined && i.stepOrder !== '';
         if (i.steps !== undefined || orderGiven) {

@@ -266,7 +266,7 @@ await assert.rejects(() => call('update_counter', { name: 'Workout', item: 'Squa
 rc = (await call('read_counters', {})).counters.find((c: any) => c.id === 'wo');
 assert.deepEqual([rc.stepOrder, rc.steps.map((x: any) => x.done)], ['any', [0, 4]]);
 // next day: items restart at 0 with the total
-const st = disk(); const w = st.counters.find((c: any) => c.id === 'wo'); w.lastActiveDate = daysAgo(1); fs.writeFileSync(statePath, JSON.stringify(st));
+const st = disk(); const w = st.counters.find((c: any) => c.id === 'wo'); w.lastActiveDate = daysAgo(1); w.startDate = daysAgo(1); fs.writeFileSync(statePath, JSON.stringify(st));
 await call('update_counter', { name: 'Workout', item: 'Pullups', delta: 1 });
 wo = disk().counters.find((c: any) => c.id === 'wo');
 assert.deepEqual([wo.steps[0].done, wo.steps[1].done, wo.todayCount, wo.backlog], [1, undefined, 1, 65], 'rollover clears items; backlog = 69 - 4');
