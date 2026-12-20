@@ -6,7 +6,7 @@ import HabitDesc from './HabitDesc';
 import LinkedMilestonesSection from './LinkedMilestonesSection';
 import {getGoalColor} from '../../utils';
 import {parseTags} from '../../utils/habitTags';
-import {todayYmd} from '../../utils/localDate';
+import {byWeekOrder, todayYmd} from '../../utils/localDate';
 import {carriesOver} from '../../utils/dailyGist';
 import {runTool} from '../../services/sharedTools';
 import type {Routine, RoutineGoal} from '../../types/routine';
@@ -27,7 +27,8 @@ interface HabitInfoModalProps {
     milestones: Record<string, string>;
     activeRoutine?: Routine | null;
     onClose: () => void;
-    onEdit: () => void;
+    /** absent in Public Mode: the info is read-only there */
+    onEdit?: () => void;
     /** a tag chip: show all habits with that tag */
     onTagClick: (tag: string) => void;
 }
@@ -43,7 +44,7 @@ export default function HabitInfoModal({
     const cadenceStr = (habit.type ?? habit.cadence) === 'weekly' ? 'Weekly' : 'Daily';
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const targetDaysStr = Array.isArray(habit.targetDays) && habit.targetDays.length > 0
-        ? habit.targetDays.map((d: number) => dayNames[d] || d).join(', ')
+        ? [...habit.targetDays].sort(byWeekOrder).map((d: number) => dayNames[d] || d).join(', ')
         : '';
 
     const rIds: string[] = habit.routineGoalIds || (habit.routineGoalId ? [habit.routineGoalId] : []);
@@ -229,7 +230,7 @@ export default function HabitInfoModal({
                 />
 
                 <div style={{display: 'flex', gap: '8px', marginTop: '8px'}}>
-                    <button
+                    {onEdit && <button
                         type="button"
                         className="primary"
                         onClick={onEdit}
@@ -245,7 +246,7 @@ export default function HabitInfoModal({
                         }}
                     >
                         <Pencil size={14} /> Edit Habit
-                    </button>
+                    </button>}
                     {/* Safe action on the right, where habit taps land (his rule 2026-12-10); Edit on the left. */}
                     <button
                         type="button"

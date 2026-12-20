@@ -7,13 +7,32 @@ import type { CounterItem, CounterStep } from '../types/counter';
 
 type StepsHolder = Pick<CounterItem, 'steps' | 'stepOrder' | 'todayCount'>;
 
+const LINK_SUFFIX = /\s*<?(https?:\/\/[^\s<>]+)>?\s*$/i;           // "Pull-ups x10 https://..." -> its demo link
 const UNIT_SUFFIX = /\s*\[([^\]]*)\]\s*$/;                         // "Dead hang x30 +5 [sec]" -> its own unit 'sec'
 const STEP_SUFFIX = /\s+\+\s*(\d+(?:\.\d+)?)\s*$/;                  // "Pushups x52 +4" -> tap step 4
 const COUNT_SUFFIX = /\s*(?:[x×*|]\s*|:\s*)(\d+)\s*$/i;            // "Alhamdulillah x100", "| 100", ": 100"
 
 const posInt = (v: unknown, d: number) => { const n = Math.floor(Number(v)); return n > 0 ? n : d; };
 
-/** One item from "Name x100 +4 [unit]", "Name | 100", "Name: 100", a plain name (target 1) or an object. */
+/** A demo link kept only when it is a real http(s) address: no javascript:, no vault paths. */
+export function safeStepLink(v: unknown): string | undefined {
+    if (typeof v !== 'string') return undefined;
+    const t = v.trim();
+    if (!/^https?:\/\//i.test(t)) return undefined;
+    try { return new URL(t).href; } catch { return undefined; }
+}
+
+/** A name for a line that is only a link (never dropped): the file name without its extension, else the site. */
+function linkName(href: string): string {
+    const u = new URL(href);
+    const seg = u.pathname.split('/').filter(Boolean).pop() || '';
+    let raw = seg;
+    try { raw = decodeURIComponent(seg); } catch { /* a bad % escape: keep the segment as typed */ }
+    const file = raw.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim();
+    return file || u.hostname.replace(/^www\./, '');
+}
+
+/** One item from "Name x100 +4 [unit] https://demo", "Name | 100", "Name: 100", a plain name (target 1) or an object. */
 function toStep(raw: unknown): CounterStep | null {
     if (raw && typeof raw === 'object') {
         const o = raw as Partial<CounterStep>;
@@ -22,6 +41,8 @@ function toStep(raw: unknown): CounterStep | null {
         const s: CounterStep = { name, target: posInt(o.target, 1) };
         if (Number(o.step) > 0) s.step = Number(o.step);
         if (typeof o.unit === 'string' && o.unit.trim()) s.unit = o.unit.trim();
+        const link = safeStepLink(o.link);
+        if (link) s.link = link;
         if (Number(o.done) > 0) s.done = Number(o.done);
         if (Number(o.owed)) s.owed = Number(o.owed);
         // best/latest counters keep each item's entries and closed periods (the bar to beat)
@@ -33,6 +54,13 @@ function toStep(raw: unknown): CounterStep | null {
     }
     let text = String(raw ?? '').trim();
     if (!text) return null;
+    let link: string | undefined;
+    const lm = text.match(LINK_SUFFIX);
+    // only a safe link leaves the text; anything else stays as the item's words, never lost silently
+    if (lm && (link = safeStepLink(lm[1]))) {
+        text = text.slice(0, lm.index).trim();
+        if (!text) return { name: linkName(link), target: 1, link }; // a file name is a name, never a count ("squat-x20.gif")
+    }
     let unit: string | undefined;
     const um = text.match(UNIT_SUFFIX);
     if (um) { unit = um[1]!.trim() || undefined; text = text.slice(0, um.index).trim(); }
@@ -45,6 +73,7 @@ function toStep(raw: unknown): CounterStep | null {
     const s: CounterStep = { name, target: m ? posInt(m[1], 1) : 1 };
     if (step && step > 0) s.step = step;
     if (unit) s.unit = unit;
+    if (link) s.link = link;
     return s;
 }
 
@@ -54,10 +83,10 @@ export function parseCounterSteps(input: unknown): CounterStep[] {
     return raw.map(toStep).filter((s): s is CounterStep => s !== null);
 }
 
-/** Items as editable text, one per line ("Pushups x52 +4", "Dead hang x30 [sec]"; a target of 1 and a step of 1 are left off). */
+/** Items as editable text, one per line ("Pushups x52 +4", "Dead hang x30 [sec] https://demo"; a target of 1 and a step of 1 are left off). */
 export function formatCounterSteps(steps: unknown): string {
     return parseCounterSteps(steps)
-        .map(s => `${s.name}${s.target > 1 ? ` x${s.target}` : ''}${s.step && s.step !== 1 ? ` +${s.step}` : ''}${s.unit ? ` [${s.unit}]` : ''}`)
+        .map(s => `${s.name}${s.target > 1 ? ` x${s.target}` : ''}${s.step && s.step !== 1 ? ` +${s.step}` : ''}${s.unit ? ` [${s.unit}]` : ''}${s.link ? ` ${s.link}` : ''}`)
         .join('\n');
 }
 
@@ -170,12 +199,13 @@ export function rebaseSteps(prev: StepsHolder, nextSteps: unknown, nextOrder: 'a
     const prior = (name: string, i: number) => old.find(o => o.name.toLowerCase() === name.toLowerCase())
         ?? (old.length === next.length && !names.has(old[i]!.name.toLowerCase()) ? old[i] : undefined);
     // what an item owes, logged this period (best/latest entries) and its past periods (the bar) follow it the same way;
-    // so does its own unit when the new text names none (an agent's plain names), unless the caller's text is the
+    // so does its own unit (and demo link) when the new text names none (an agent's plain names), unless the caller's text is the
     // whole truth (`carryUnits` false: the counter form shows every unit, so a deleted "[sec]" is meant)
     const list = next.map(({ done: _d, owed: _o, entries: _e, history: _h, ...s }, i) => {
         const p = prior(s.name, i);
         const unit = s.unit || (carryUnits ? p?.unit : undefined);
-        return { ...s, ...(unit ? { unit } : {}), ...(p?.owed ? { owed: p.owed } : {}), ...(p?.entries ? { entries: p.entries } : {}), ...(p?.history ? { history: p.history } : {}) } as CounterStep;
+        const link = s.link || (carryUnits ? p?.link : undefined);
+        return { ...s, ...(unit ? { unit } : {}), ...(link ? { link } : {}), ...(p?.owed ? { owed: p.owed } : {}), ...(p?.entries ? { entries: p.entries } : {}), ...(p?.history ? { history: p.history } : {}) } as CounterStep;
     });
     const count = prev.todayCount || 0;
     if (nextOrder !== 'any') return { steps: list, todayCount: count };

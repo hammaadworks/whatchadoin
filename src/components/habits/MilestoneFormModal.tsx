@@ -7,6 +7,7 @@ import Dropdown from '../Dropdown';
 import MentionTextarea, {type MentionOption} from '../MentionTextarea';
 import {PublicSwitch} from '../PublicSwitch';
 import type {MilestoneEditor} from '../../hooks/useMilestoneEditor';
+import {byWeekOrder} from '../../utils/localDate';
 
 /** Anything that can be @-mentioned or picked as a tag: a goal, habit or task with its kind ("Habit", "Life Goal", ...). */
 export type MentionGoal = Record<string, unknown> & { name: string; type: string; color?: string };
@@ -484,7 +485,7 @@ export default function MilestoneFormModal({editor, allGoals, routineEnd}: Miles
                                                         { day: 4, label: 'Thu' },
                                                         { day: 5, label: 'Fri' },
                                                         { day: 6, label: 'Sat' }
-                                                    ].map(({day, label}) => {
+                                                    ].sort((a, b) => byWeekOrder(a.day, b.day)).map(({day, label}) => {
                                                         const isSelected = (form.repeatDay ?? 4) === day;
                                                         return (
                                                             <button

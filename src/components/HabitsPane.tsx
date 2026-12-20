@@ -1,7 +1,7 @@
 import TabBar from './TabBar';
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
-import {isMilestonePublic, isPublicItem, visibleIn} from '../utils/publicItems';
+import {isMilestonePublic, isPublicItem, publicMilestones, visibleIn} from '../utils/publicItems';
 import {useMilestonesPublic} from '../hooks/useMilestonesPublic';
 import {useTimeLogs} from '../hooks/useTimeLogs';
 import {summarizeTime} from '../utils/timeLog';
@@ -865,16 +865,17 @@ export default function HabitsPane({
         {infoHabit && (
             <HabitInfoModal
                 habit={infoHabit}
-                routineGoals={routineGoals}
-                lifeGoals={lifeGoals}
-                moneyGoals={moneyGoals}
+                // Public Mode: private goals and milestones stay out of the info and Edit is hidden (steps still tick, like the Gist)
+                routineGoals={isPublicView ? routineGoals.filter(isPublicItem) : routineGoals}
+                lifeGoals={isPublicView ? lifeGoals.filter(isPublicItem) : lifeGoals}
+                moneyGoals={isPublicView ? (moneyGoals || []).filter(isPublicItem) : moneyGoals}
                 templates={templates || []}
                 currentTemplate={currentTemplate}
                 count={goalCounts[infoHabit.id] || 0}
-                milestones={currentMilestones}
+                milestones={isPublicView ? publicMilestones(currentMilestones, milestonesPublic) : currentMilestones}
                 activeRoutine={activeRoutine}
                 onClose={() => setInfoHabitId(null)}
-                onEdit={() => {
+                onEdit={isPublicView ? undefined : () => {
                     setInfoHabitId(null);
                     openEditHabit(infoHabit);
                 }}

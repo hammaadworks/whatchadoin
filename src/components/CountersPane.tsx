@@ -1,8 +1,6 @@
 import {askConfirm} from './askConfirm';
 import {randomPresetColor} from '../utils/colors';
 import ColorSwatchPicker from './ColorSwatchPicker';
-import {createPortal} from 'react-dom';
-import {getAppRoot} from '../hooks/useContainerWidth';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAppState } from '../hooks/useAppState';
 import {
@@ -13,23 +11,22 @@ import {
     Clock,
     Pencil,
     Trash2,
-    X,
     Maximize2,
     RotateCcw,
     MessageSquare,
     Hash,
     Copy,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
     MoreHorizontal,
     CalendarRange,
-    Globe
+    Globe,
+    PlayCircle
 } from 'lucide-react';
 import type { CounterItem, CounterCadence, CounterMeasure } from '../types/counter';
 import {CounterLogForm} from './CounterLog';
 import {beatExplainer, beatLine, itemBarText, logLabel} from '../utils/counterCopy';
 import ClipText from './ClipText';
+import FocusClicker from './counters/FocusClicker';
 import { parseCounterSteps, formatCounterSteps, counterStepsTotal, counterStepProgress, rebaseSteps, stepCarried, stepUnit, payStepsOwed } from '../utils/counterSteps';
 import BaseModal from './BaseModal';
 import TemplatePicker from './TemplatePicker';
@@ -191,25 +188,19 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
     } | null>(null);
 
     // Focus Fullscreen Clicker state
-    const [focusClickerCounter, setFocusClickerCounter] = useState<CounterItem | null>(null);
+    const [focusClickerId, setFocusClickerId] = useState<string | null>(null);
     // Any-order umbrellas: the item the clicker counts on
     const [focusItem, setFocusItem] = useState(0);
     /** Opens the clicker; any-order umbrellas land on `itemIndex`, else the first item not done. */
     const openFocusClicker = (counter: CounterItem, itemIndex?: number) => {
         const prog = counter.stepOrder === 'any' ? counterStepProgress(counter, counter.todayCount || 0) : null;
         setFocusItem(itemIndex ?? (prog && !prog.allDone ? prog.index : 0));
-        setFocusClickerCounter(counter);
+        setFocusClickerId(counter.id);
     };
+    const clickerCounter = focusClickerId ? counters.find(c => c.id === focusClickerId) ?? null : null;
     // Any-order item whose extra tools (+N, own amount, full screen) are open: `${counterId}:${index}`
     const [itemTools, setItemTools] = useState<string | null>(null);
     const [itemAmount, setItemAmount] = useState('');
-    // Escape closes the clicker wherever focus is (the overlay may not hold focus on open).
-    useEffect(() => {
-        if (!focusClickerCounter) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFocusClickerCounter(null); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [focusClickerCounter]);
 
     // One row open at a time (its occasional controls), and that row's log history
     const [openCounterId, setOpenCounterId] = useState<string | null>(null);
@@ -271,11 +262,6 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
         triggerHaptic();
         const updated = recordCounterDelta(counters, counter.id, amount, undefined, itemIndex);
         setCounters(updated);
-        // If focus clicker is open for this counter, update it
-        if (focusClickerCounter && focusClickerCounter.id === counter.id) {
-            const updatedActive = updated.find(c => c.id === counter.id);
-            if (updatedActive) setFocusClickerCounter(updatedActive);
-        }
     };
 
     // Open Reason Modal
@@ -881,7 +867,16 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                                                 <span className="counter-step-mark" aria-hidden="true">
                                                                     {isDone ? <CheckCircle2 size={14} /> : i + 1}
                                                                 </span>
-                                                                <span className="counter-step-label"><ClipText text={s.name}/></span>
+                                                                <span className="counter-step-label">
+                                                                    <ClipText text={s.name}/>
+                                                                    {/* the demo sits right after the name, so it reads as "watch this one" (my ask 2026-12-18) */}
+                                                                    {s.link && (
+                                                                        <a className="counter-step-demo" href={s.link} target="_blank" rel="noopener noreferrer"
+                                                                           aria-label={`Demo of ${s.name}`} title={`Demo of ${s.name}`}>
+                                                                            <PlayCircle size={16} aria-hidden="true"/>
+                                                                        </a>
+                                                                    )}
+                                                                </span>
                                                                 {values
                                                                     ? <span className="counter-step-count">
                                                                         {logs ? `${measure} ${own}` : own}{!bi && s.target > 1 ? ` / ${s.target}` : ''}{ownUnit}
@@ -1301,7 +1296,7 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                                     {ownItems
                                         ? <>{parseCounterSteps(counterForm.steps).length} items, each with its own {counterForm.measure === 'latest' ? 'latest entry' : counterForm.measure === 'best' ? 'best' : 'count'}{counterForm.aim === 'beat' ? ' and its own bar to beat' : ''}.</>
                                         : <>{parseCounterSteps(counterForm.steps).length} items, {counterStepsTotal(counterForm.steps)} in total. Add +N for an item's tap size (Pushups x52 +4).</>}
-                                    {' '}End a line with [unit] for an item's own unit (Dead hang x30 [sec]).
+                                    {' '}End a line with [unit] for an item's own unit (Dead hang x30 [sec]), and with a link for its demo (Pull-ups x10 https://…).
                                 </span>
                             )}
                             {parseCounterSteps(counterForm.steps).length > 0 && counterForm.measure === 'total' && (
@@ -1828,200 +1823,12 @@ export default function CountersPane({ isPublicView, focusCounter }: CountersPan
                 )}
             </BaseModal>
 
-            {/* Modal 4: Fullscreen Focus Clicker */}
-            {focusClickerCounter && (() => {
-                const stats = calculateCounterStats(focusClickerCounter, selectedDate, periodActive(focusClickerCounter, selectedDate));
-                const hexColor = focusClickerCounter.color || '#00F5D4';
-                const focusSteps = parseCounterSteps(focusClickerCounter.steps);
-                const focusProg = focusSteps.length ? counterStepProgress(focusClickerCounter, stats.todayCount) : null;
-                const showStep = !!focusProg && !focusProg.allDone;
-                // Any-order umbrellas count on one chosen item (switch with prev/next); in-order ones follow the current step
-                const anyFocus = focusClickerCounter.stepOrder === 'any' && focusSteps.length > 0;
-                const fi = Math.min(Math.max(0, focusItem), focusSteps.length - 1);
-                const item = anyFocus ? focusSteps[fi]! : null;
-                const itemDid = item ? focusProg!.perStep[fi] ?? 0 : 0;
-                const tapSize = item ? item.step || 1 : focusClickerCounter.step || 1;
-                const tap = (n: number) => (item ? handleDelta(focusClickerCounter, n, fi) : handleDelta(focusClickerCounter, n));
-                const switchItem = (by: number) => setFocusItem((fi + by + focusSteps.length) % focusSteps.length);
-                const focusBeat = winRule(focusClickerCounter) === 'beat';
-
-                // Portalled to the app root (like BaseModal) so its scrim covers the header, tab bar and + button.
-                return createPortal(
-                    <div
-                        className="modal-overlay"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label={`${focusClickerCounter.name} clicker`}
-                        onClick={() => setFocusClickerCounter(null)}
-                        style={{
-                            zIndex: 1200,
-                            background: 'color-mix(in srgb, var(--ink) 34%, transparent)',
-                            backdropFilter: 'blur(8px)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            padding: '16px'
-                        }}
-                    >
-                        <div
-                            onClick={e => e.stopPropagation()}
-                            style={{
-                                width: '100%',
-                                maxWidth: '420px',
-                                background: 'var(--panel-bg)',
-                                borderRadius: '24px',
-                                border: '1px solid var(--panel-border)',
-                                padding: '24px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: '20px',
-                                textAlign: 'center',
-                                boxShadow: '0 20px 40px rgba(0,0,0,0.5)'
-                            }}
-                        >
-                            <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{
-                                    fontSize: '12px',
-                                    fontWeight: '700',
-                                    color: hexColor,
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.5px'
-                                }}>
-                                    {focusClickerCounter.cadence === 'total' ? 'Plain Counter' : `${focusClickerCounter.cadence} Clicker`}
-                                </span>
-                                <button type="button" className="icon-btn" aria-label="Close clicker" autoFocus onClick={() => setFocusClickerCounter(null)}>
-                                    <X size={20} />
-                                </button>
-                            </div>
-
-                            <div className="focus-item-head">
-                                {item && focusSteps.length > 1 && (
-                                    <button type="button" className="icon-btn" aria-label="Previous item" onClick={() => switchItem(-1)}>
-                                        <ChevronLeft size={22} aria-hidden="true" />
-                                    </button>
-                                )}
-                                <div className="focus-item-title">
-                                    <h2 style={{ margin: '0 0 4px', fontSize: '22px', fontWeight: '800', color: 'var(--text-strong)' }} aria-live="polite">
-                                        <ClipText text={item ? item.name : showStep ? focusProg!.name! : focusClickerCounter.name} max={item || showStep ? 20 : 60}/>
-                                    </h2>
-                                    <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                                        {item
-                                            ? `${focusClickerCounter.name} · item ${fi + 1} of ${focusSteps.length}`
-                                            : showStep
-                                            ? `${focusClickerCounter.name} · step ${focusProg!.index + 1} of ${focusSteps.length}`
-                                            : focusBeat ? beatLine(focusClickerCounter) : `Target: ${stats.todayTarget} ${focusClickerCounter.unit || 'reps'}`}
-                                    </span>
-                                </div>
-                                {item && focusSteps.length > 1 && (
-                                    <button type="button" className="icon-btn" aria-label="Next item" onClick={() => switchItem(1)}>
-                                        <ChevronRight size={22} aria-hidden="true" />
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* Huge Tap Surface */}
-                            <button
-                                onClick={() => tap(tapSize)}
-                                aria-label={item ? `Add ${tapSize} ${item.name}` : `Add ${tapSize}`}
-                                style={{
-                                    width: '200px',
-                                    height: '200px',
-                                    borderRadius: '50%',
-                                    background: (item ? itemDid >= item.target : stats.isMet)
-                                        ? 'radial-gradient(circle, var(--accent) 0%, #059669 100%)'
-                                        : `radial-gradient(circle, ${hexColor} 0%, rgba(0,0,0,0.6) 100%)`,
-                                    border: '4px solid color-mix(in srgb, var(--ink) 20%, transparent)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: 'var(--on-accent)',
-                                    cursor: 'pointer',
-                                    boxShadow: `0 0 30px ${stats.isMet ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : hexColor + '55'}`,
-                                    transition: 'transform 0.1s ease',
-                                    userSelect: 'none',
-                                    WebkitUserSelect: 'none',
-                                    touchAction: 'manipulation'
-                                }}
-                                onMouseDown={e => (e.currentTarget.style.transform = 'scale(0.96)')}
-                                onMouseUp={e => (e.currentTarget.style.transform = 'scale(1)')}
-                                onTouchStart={e => (e.currentTarget.style.transform = 'scale(0.96)')}
-                                onTouchEnd={e => (e.currentTarget.style.transform = 'scale(1)')}
-                                onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
-                                onTouchCancel={e => (e.currentTarget.style.transform = 'scale(1)')}
-                            >
-                                <span style={{ fontSize: '48px', fontWeight: '900', lineHeight: 1 }} aria-live="polite">
-                                    {item ? itemDid : showStep ? focusProg!.done : stats.todayCount}
-                                </span>
-                                {(item ? item.target > 1 : showStep && focusProg!.target > 1) && (
-                                    <span style={{ fontSize: '15px', fontWeight: '700', marginTop: '2px', opacity: 0.85 }}>/ {item ? item.target : focusProg!.target}</span>
-                                )}
-                                <span style={{ fontSize: '13px', fontWeight: '700', marginTop: '6px' }}>
-                                    TAP (+{tapSize})
-                                </span>
-                            </button>
-
-                            {/* Sub Status */}
-                            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                                {item ? (
-                                    <span>
-                                        {itemDid >= item.target
-                                            ? <strong style={{ color: 'var(--accent)' }}><ClipText text={item.name}/> done</strong>
-                                            : <>{Math.round((item.target - itemDid) * 10000) / 10000} {stepUnit(item, focusClickerCounter.unit || 'reps')} to go</>}
-                                        {' · '}{stats.todayCount} / {stats.todayTarget} in total
-                                    </span>
-                                ) : focusBeat ? (
-                                    <span style={stats.isMet ? { color: 'var(--accent)', fontWeight: '700' } : undefined}>
-                                        {stats.isMet ? 'Beat your last one!' : beatExplainer(focusClickerCounter.cadence)}
-                                    </span>
-                                ) : stats.isMet ? (
-                                    <span style={{ color: 'var(--accent)', fontWeight: '700' }}>
-                                        🎉 Target Met! ({stats.todayCount} / {stats.todayTarget})
-                                    </span>
-                                ) : showStep ? (
-                                    <span>
-                                        {focusSteps[focusProg!.index + 1] ? <>Then: <strong>{focusSteps[focusProg!.index + 1]!.name}</strong> · </> : null}
-                                        {stats.todayCount} / {stats.todayTarget} in total
-                                    </span>
-                                ) : (
-                                    <span>
-                                        {stats.remainingToday} {focusClickerCounter.unit || 'reps'} remaining{focusClickerCounter.cadence === 'total' ? '' : ' today'}
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Quick Step Buttons */}
-                            <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
-                                <button
-                                    className="secondary"
-                                    onClick={() => tap(-tapSize)}
-                                    disabled={item ? itemDid <= 0 : stats.todayCount <= 0}
-                                    style={{ flex: 1, padding: '10px', borderRadius: '10px' }}
-                                >
-                                    -{tapSize}
-                                </button>
-                                {(focusClickerCounter.quickSteps || [1, 5, 10]).map(step => (
-                                    <button
-                                        key={step}
-                                        className="primary"
-                                        onClick={() => tap(step)}
-                                        style={{
-                                            flex: 1,
-                                            padding: '10px',
-                                            borderRadius: '10px',
-                                            fontWeight: '700'
-                                        }}
-                                    >
-                                        +{step}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>,
-                    getAppRoot() ?? document.body
-                );
-            })()}
+            {/* Full-screen clicker: follows the live counter, so changes from the MCP or the assistant show at once */}
+            {clickerCounter && (
+                <FocusClicker counter={clickerCounter} date={selectedDate} periodActive={periodActive(clickerCounter, selectedDate)}
+                              itemIndex={focusItem} onItemChange={setFocusItem}
+                              onDelta={(n, i) => handleDelta(clickerCounter, n, i)} onClose={() => setFocusClickerId(null)}/>
+            )}
         </div>
     );
 }

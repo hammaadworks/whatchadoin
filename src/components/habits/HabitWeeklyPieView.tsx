@@ -1,6 +1,7 @@
 import SearchSortBar from '../SearchSortBar';
 import {isPublicItem} from '../../utils/publicItems';
 import { useMemo, useState, useRef, useEffect } from 'react';
+import {useAppState} from '../../hooks/useAppState';
 import {
     PieChart,
     Pie,
@@ -21,6 +22,7 @@ import {
     CalendarClock
 } from 'lucide-react';
 import { getGoalColor, formatDuration, getEffectiveHabitBlocks } from '../../utils';
+import { byWeekOrder, weekStartFrom } from '../../utils/localDate';
 
 const COLOR_PALETTE = [
     '#FF595E', '#FF9F1C', '#FFCA3A', '#8AC926', '#00F5D4',
@@ -111,6 +113,7 @@ export default function HabitWeeklyPieView({
     onBackToList,
     onCardClick
 }: HabitWeeklyPieViewProps) {
+    const weekStart = weekStartFrom(useAppState(st => st.settings.weekStart));
     const containerRef = useRef<HTMLDivElement>(null);
     const [containerWidth, setContainerWidth] = useState<number>(0);
 
@@ -142,7 +145,7 @@ export default function HabitWeeklyPieView({
             Boolean(val && safeTemplates.some(t => t.id === val))
         );
 
-        return DAYS_OF_WEEK.map(({ name, short, index }) => {
+        return [...DAYS_OF_WEEK].sort((a, b) => byWeekOrder(a.index, b.index)).map(({ name, short, index }) => {
             let tId = dayMapping?.[name]
                 || dayMapping?.[name.toLowerCase()]
                 || dayMapping?.[short]
@@ -166,7 +169,8 @@ export default function HabitWeeklyPieView({
                 totalTemplateMins
             };
         });
-    }, [templates, dayMapping, activeTemplateId]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- byWeekOrder reads "Week starts on"; weekStart says when it changed
+    }, [templates, dayMapping, activeTemplateId, weekStart]);
 
     // Unique active templates in the week
     const uniqueTemplates = useMemo(() => {

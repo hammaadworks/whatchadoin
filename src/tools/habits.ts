@@ -221,7 +221,9 @@ export const habitTools = {
         // only when its state changes, so ticking one block never clears the day's steps.
         const instances = i.instances && typeof i.instances === 'object' ? Object.entries(i.instances as Record<string, unknown>) : null;
         const wasDone = logs?.[date]?.[h.id] === true;
-        let state = instances && completed === wasDone ? s : tickHabits(s, date, [h.id], completed, { late }, ctx);
+        // `at`: an Undo puts back the original "done late" time
+        const at = late && typeof i.at === 'string' ? i.at : undefined;
+        let state = instances && completed === wasDone ? s : tickHabits(s, date, [h.id], completed, { late, ...(at ? { at } : {}) }, ctx);
         if (instances) state = withActiveRoutine(state, (r) => {
             const day = { ...((r.dailyLogs as Record<string, Record<string, boolean>> | undefined)?.[date] || {}) };
             for (const [key, on] of instances) if (on) day[key] = true; else delete day[key];

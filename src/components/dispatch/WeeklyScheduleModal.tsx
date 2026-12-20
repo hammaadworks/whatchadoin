@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Calendar } from 'lucide-react';
 import BaseModal from '../BaseModal';
 import type { PlatformConfig, BaseSlotTemplate } from '../../types/dispatch';
+import { byWeekOrder } from '../../utils/localDate';
 
 interface WeeklyScheduleModalProps {
     isOpen: boolean;
@@ -109,7 +110,7 @@ export default function WeeklyScheduleModal({
 
                 {/* Day of Week Selector */}
                 <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
-                    {DAYS_OF_WEEK.map(({ day, short }) => {
+                    {[...DAYS_OF_WEEK].sort((a, b) => byWeekOrder(a.day, b.day)).map(({ day, short }) => {
                         const count = (scheduleState[day] || []).length;
                         const isSelected = selectedDay === day;
                         return (

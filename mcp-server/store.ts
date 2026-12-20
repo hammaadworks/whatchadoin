@@ -248,6 +248,8 @@ class Store {
             });
         } catch (e) {
             console.error('[Store] Failed to save state file:', e);
+            // the change was not saved: drop it from memory too, so later reads and saves never carry it
+            try { this.load(); } catch (reloadErr) { console.error('[Store] Reload after a failed save:', reloadErr); }
             throw new Error(`Failed to persist whatchadoin state: ${(e as Error).message}`);
         }
     }

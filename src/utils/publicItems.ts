@@ -57,3 +57,13 @@ export function setMilestonePublic(map: PublicMilestones | undefined, from: Read
     for (const d of Object.keys(next)) if (!next[d]!.length) delete next[d];
     return next;
 }
+
+/** Milestone text (date -> blocks split by a blank line) with only its public blocks; days left empty are dropped. */
+export function publicMilestones(milestones: Record<string, string>, map: PublicMilestones | undefined): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [date, text] of Object.entries(milestones)) {
+        const kept = String(text || '').split('\n\n').filter(b => b.trim() && isMilestonePublic(map, date, b.trim()));
+        if (kept.length) out[date] = kept.join('\n\n');
+    }
+    return out;
+}

@@ -1,0 +1,181 @@
+/* Full-screen clicker (my ask 2026-12-20, after Vivid Counter): the whole screen is the button, colour turns per count. */
+@property --fc-h {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 170;
+}
+
+.fc {
+    --fc-ink: #fff;
+    --fc-ink-2: rgb(255 255 255 / 0.82);
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: var(--fc-ink);
+    background:
+        radial-gradient(120% 90% at 15% 0%, oklch(0.7 0.16 calc(var(--fc-h) - 30)) 0%, transparent 60%),
+        linear-gradient(155deg, oklch(0.6 0.17 var(--fc-h)) 0%, oklch(0.44 0.16 calc(var(--fc-h) + 50)) 100%);
+    transition: --fc-h 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fc.is-cheer .fc-count { animation: fc-cheer 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
+
+.fc ::selection { background: rgb(255 255 255 / 0.3); }
+
+/* the tap surface fills the screen behind the bars */
+.fc-surface {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s-2);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    touch-action: none;
+}
+/* the app's global button colours (hover, active, focus) must never paint over the screen */
+.fc .fc-surface:is(:hover, :active, :focus, :focus-visible) { background: transparent; box-shadow: none; transform: none; }
+.fc-surface:focus-visible { outline: 3px solid rgb(255 255 255 / 0.6); outline-offset: -10px; }
+.fc-surface:active .fc-count { transform: scale(0.97); }
+.fc-surface > * { pointer-events: none; }
+
+.fc-count {
+    position: relative;
+    display: grid;
+    place-items: center;
+    transition: transform 0.12s ease-out;
+}
+.fc-num {
+    grid-area: 1 / 1;
+    font-family: -apple-system, 'SF Pro Display', system-ui, var(--font-ui);
+    font-size: clamp(6rem, 34vmin, 15rem);
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 24px rgb(0 0 0 / 0.12);
+}
+.fc-in-up { animation: fc-in-up 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+.fc-out-up { animation: fc-out-up 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.fc-in-down { animation: fc-in-down 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+.fc-out-down { animation: fc-out-down 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes fc-in-up { from { transform: translateY(0.35em); opacity: 0; filter: blur(6px); } }
+@keyframes fc-out-up { to { transform: translateY(-0.45em); opacity: 0; filter: blur(6px); } }
+@keyframes fc-in-down { from { transform: translateY(-0.35em); opacity: 0; filter: blur(6px); } }
+@keyframes fc-out-down { to { transform: translateY(0.45em); opacity: 0; filter: blur(6px); } }
+@keyframes fc-cheer {
+    30% { transform: scale(1.08); text-shadow: 0 0 40px rgb(255 255 255 / 0.55); }
+}
+
+.fc-target {
+    font-size: var(--fs-md, 1rem);
+    font-weight: 500;
+    color: var(--fc-ink-2);
+    letter-spacing: 0.01em;
+}
+
+/* top and bottom bars sit over the surface; only their buttons take taps */
+.fc-bar {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+    padding: max(var(--s-3), env(safe-area-inset-top)) var(--s-3) var(--s-3);
+}
+.fc-bar button { pointer-events: auto; }
+.fc-top {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-2);
+    background: linear-gradient(to bottom, rgb(0 0 0 / 0.14), transparent);
+}
+.fc-bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-3);
+    padding-top: var(--s-5, 2rem);
+    padding-bottom: max(var(--s-4), env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgb(0 0 0 / 0.16), transparent);
+}
+
+.fc-title { flex: 1; min-width: 0; text-align: center; padding-top: 6px; }
+.fc-title h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 650;
+    color: var(--fc-ink);
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.fc-title p { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--fc-ink-2); }
+
+.fc-icon, .fc-icon-space { flex-shrink: 0; width: 44px; height: 44px; }
+.fc-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+    color: var(--fc-ink);
+    backdrop-filter: blur(6px);
+}
+.fc .fc-icon:is(:hover, :active) { background: rgb(255 255 255 / 0.26); color: var(--fc-ink); transform: none; }
+.fc-items { display: inline-flex; gap: var(--s-1); flex-shrink: 0; }
+
+.fc-status {
+    margin: 0;
+    max-width: 36ch;
+    text-align: center;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--fc-ink);
+}
+.fc-status strong { font-weight: 700; }
+
+.fc-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+.fc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 64px;
+    min-height: 44px;
+    padding: 0 var(--s-4, 1rem);
+    border: 1px solid rgb(255 255 255 / 0.32);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.14);
+    color: var(--fc-ink);
+    font-size: var(--fs-md, 1rem);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    justify-content: center;
+    backdrop-filter: blur(6px);
+}
+.fc .fc-pill:is(:hover, :active):not(:disabled) { background: rgb(255 255 255 / 0.24); color: var(--fc-ink); transform: none; }
+.fc .fc-pill:disabled { background: rgb(255 255 255 / 0.14); color: var(--fc-ink); }
+.fc-pill:disabled { opacity: 0.4; }
+.fc-icon:focus-visible, .fc-pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.fc-hint { margin: 0; font-size: var(--fs-xs); color: var(--fc-ink-2); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+    .fc { transition: none; }
+    .fc-num, .fc-count, .fc.is-cheer .fc-count { animation: none !important; transition: none; }
+    .fc-out-up, .fc-out-down { display: none; }
+}

@@ -43,6 +43,10 @@ let weekStartDay = 0;
 export const weekStartFrom = (d: unknown): number => { const n = Number(d); return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0; };
 export const setWeekStart = (d: unknown) => { weekStartDay = weekStartFrom(d); };
 export const getWeekStart = () => weekStartDay;
+/** Where a weekday (0 = Sunday) sits in the user's week: 0 for the start day ... 6 (lists of days follow the setting, my ask 2026-12-19). */
+export const weekPos = (day: number) => (((day - weekStartDay) % 7) + 7) % 7;
+/** Sort helper: weekdays in the user's week order. */
+export const byWeekOrder = (a: number, b: number) => weekPos(a) - weekPos(b);
 /** First day of the week holding `s`, by the "Week starts on" setting (Sunday by default, then identical to sundayOf). */
 export const weekStartOf = (s: string) => addDays(s, -((weekdayOf(s) - weekStartDay + 7) % 7));
 

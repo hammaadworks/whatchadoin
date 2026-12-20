@@ -93,16 +93,44 @@
 .gist-check {
     display: flex;
     align-items: center;
-    gap: var(--s-3);
+    gap: var(--s-2);
     flex: 1 1 12rem;
     min-width: 0;
+    min-height: var(--tap);
+}
+
+/* the Choose-counters list is a settings checklist: its whole label toggles */
+label.gist-check { cursor: pointer; }
+
+/* only the checkbox ticks (my ask 2026-12-20); its label is a full tap target around the small box */
+.gist-tick {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
     min-height: var(--tap);
     cursor: pointer;
 }
 
-.gist-check .checkbox-square {
-    flex-shrink: 0;
+/* a name with a description opens it: reads as text, answers like a link */
+button.gist-name-btn {
+    flex: 0 1 auto;
+    min-height: 32px;
+    padding: 0 var(--s-1);
+    margin-inline-start: calc(var(--s-1) * -1);
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    background: transparent;
+    font: inherit;
+    font-size: var(--fs-sm);
+    text-align: start;
+    cursor: pointer;
+    text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
 }
+button.gist-name-btn:hover { background: var(--accent-soft); color: var(--accent); }
+button.gist-name-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .gist-name {
     min-width: 0;
@@ -237,7 +265,8 @@ button.gist-step:disabled {
     border-bottom: 1px solid var(--hairline);
 }
 
-.gist-carry > .gist-name {
+.gist-carry > .gist-name,
+.gist-carry-head {
     flex: 1 1 10rem;
 }
 
@@ -449,13 +478,6 @@ button.gist-action:disabled {
 /* ▶/■ in a gist row: a full tap target around the small round button */
 .gist-row > button.timer-btn { width: 32px; height: 32px; }
 
-/* ⓘ in a gist row: opens the habit's info (its steps can be ticked there); full tap target, quiet until hovered */
-.gist-row > button.gist-info-btn {
-    flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
-    width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px;
-    background: transparent; color: var(--text-2);
-}
-.gist-row > button.gist-info-btn:hover { background: var(--accent-soft); color: var(--accent); }
 
 /* a best/latest counter: its Log box sits on the right like the +N buttons */
 .gist-row > .counter-log { margin-left: auto; }

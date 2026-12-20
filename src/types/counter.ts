@@ -27,6 +27,7 @@ export interface CounterStep {
     target: number;           // count for this item in a period, e.g. 100
     step?: number;            // tap size for this item (any-order umbrellas), e.g. 4
     unit?: string;            // this item's own unit, e.g. 'sec' for Dead hang in a 'reps' counter; absent = the counter's
+    link?: string;            // a demo for this item (http/https only), e.g. an exercise animation (my ask 2026-12-18)
     done?: number;            // count this period (any-order umbrellas only; in-order steps derive it from todayCount)
     owed?: number;            // carried over from past periods for this item (his ask 2026-12-10); shown apart from today's target
     entries?: number[];       // best/latest counters: this period's entries for this item (e.g. sets of 8, 10)

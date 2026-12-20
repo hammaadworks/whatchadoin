@@ -26,6 +26,8 @@ export interface GistHabit {
     done: boolean;
     /** Weekly habits: the date this week it was ticked (may be another day). */
     doneOn: string | null;
+    /** Every day it is ticked in its period (weekly: this week; daily: today or nothing); unticking clears them all. */
+    doneDays: string[];
     /** Weekdays it is planned on (0 = Sunday); empty = every day. */
     days: number[];
 }
@@ -296,9 +298,10 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
         .filter(h => dueOn(h, routine, date))
         .map(h => {
             const weekly = isWeeklyHabit(h);
-            const doneOn = weekly ? (week.find(d => isDone(logs, d, h.id)) ?? null) : (isDone(logs, date, h.id) ? date : null);
+            const doneDays = (weekly ? week : [date]).filter(d => isDone(logs, d, h.id));
+            const doneOn = doneDays[0] ?? null;
             const b = firstBlock(h);
-            return { id: h.id, name: h.name, weekly, startTime: b ? b.startTime : null, endTime: b ? b.startTime + (Number(b.duration) || 0) : null, done: !!doneOn, doneOn, days: habitDays(h, routine) };
+            return { id: h.id, name: h.name, weekly, startTime: b ? b.startTime : null, endTime: b ? b.startTime + (Number(b.duration) || 0) : null, done: !!doneOn, doneOn, doneDays, days: habitDays(h, routine) };
         })
         .map((h, i) => ({ h, i }))
         .sort((a, b) => (a.h.startTime ?? -1) - (b.h.startTime ?? -1) || a.i - b.i)
@@ -389,9 +392,11 @@ export function setHabitsDone(routine: Routine, date: string, habitIds: string[]
 export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string; keepSteps?: boolean } = {}) =>
     setHabitsDone(routine, date, [habitId], done, opts);
 
-/** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears the day it was done this week. */
+/** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears every day it was ticked this week. */
 export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'> {
-    return habit.done ? setHabitDone(routine, habit.doneOn || date, habit.id, false) : setHabitDone(routine, date, habit.id, true);
+    if (!habit.done) return setHabitDone(routine, date, habit.id, true);
+    return (habit.doneDays.length ? habit.doneDays : [date]).reduce<Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'>>(
+        (r, d) => ({...r, ...setHabitDone({...routine, ...r}, d, habit.id, false)}), {dailyLogs: routine.dailyLogs, lateDone: routine.lateDone, habitProgress: routine.habitProgress});
 }
 
 // ---------- journal (section 38): entries append to one note per month; see utils/journal.ts ----------

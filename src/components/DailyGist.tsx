@@ -1,15 +1,16 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {ChevronDown, ExternalLink, Info, Minus} from 'lucide-react';
+import {ChevronDown, ExternalLink, Minus} from 'lucide-react';
 import BaseModal from './BaseModal';
 import {storageManager} from '../services/storageManager';
 import {carriesOver, counterMetOn, currentCounters, getTargetForDate, measureOf, recordCounterDelta, winRule} from '../utils/counterStore';
 import {beatLine, logLabel} from '../utils/counterCopy';
 import {CounterLogForm} from './CounterLog';
 import {counterInRoutine} from '../utils/counterScope';
-import {todayYmd} from '../utils/localDate';
+import {byWeekOrder} from '../utils/localDate';
 import {toggleSlotCompletion} from '../utils/dispatchStore';
 import {dispatchDataOf, getResolvedPlatformSlots} from '../utils/dispatchModel';
 import {useAppState} from '../hooks/useAppState';
+import {useToday} from '../hooks/useToday';
 import {buildDailyGist, clock, habitsOf, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
 import {runTool} from '../services/sharedTools';
 import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
@@ -69,7 +70,7 @@ function dayLabel(date: string, opts: Intl.DateTimeFormatOptions = {weekday: 'sh
 function habitMeta(h: GistHabit): string {
     if (h.weekly) {
         if (h.doneOn) return `weekly · done ${dayLabel(h.doneOn, {weekday: 'short'})}`;
-        return h.days.length ? `weekly · ${h.days.map(d => SHORT_DAYS[d]).join(', ')}` : 'weekly';
+        return h.days.length ? `weekly · ${[...h.days].sort(byWeekOrder).map(d => SHORT_DAYS[d]).join(', ')}` : 'weekly';
     }
     return h.startTime === null ? '' : clock(h.startTime);
 }
@@ -88,9 +89,29 @@ function Fold({id, title, meta, open, children}: { id: string; title: React.Reac
     );
 }
 
+/**
+ * One Gist row's tick and name (my ask 2026-12-20): only the checkbox ticks; the name opens the item's description
+ * when it has one (habit info, the counter), else it is plain text. Saves the old ⓘ button and stops mis-ticks.
+ */
+function TickName({checked, onToggle, name, onOpen, openLabel, children}: {
+    checked: boolean; onToggle: () => void; name: string; onOpen?: () => void; openLabel?: string; children?: React.ReactNode;
+}) {
+    return (
+        <span className="gist-check">
+            <label className="gist-tick">
+                <input type="checkbox" className="checkbox-square" checked={checked} onChange={onToggle} aria-label={`${checked ? 'Untick' : 'Tick'} ${name}`}/>
+            </label>
+            {onOpen
+                ? <button type="button" className="gist-name gist-name-btn" onClick={onOpen} title={openLabel}>{name}</button>
+                : <span className="gist-name">{name}</span>}
+            {children}
+        </span>
+    );
+}
+
 /** D48: one screen for the end of the day. Every tick writes the same data the other panes use. */
 export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos, isPublicView}: DailyGistProps) {
-    const today = todayYmd();
+    const today = useToday();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
     // follow the store: the assistant, the MCP (file) and the other panes all change counters and dispatch
     const storedCounters = useAppState(st => st.counters);
@@ -174,15 +195,24 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
 
     // one shared tick rule (tools/habits): steps and their counter links follow the habit
     const tickHabit = (h: GistHabit) => {
-        const date = h.done ? (h.doneOn || today) : today; // a weekly habit unticks the day it was done
-        runTool('toggle_habit_log', {habitId: h.id, date, completed: !h.done});
-        announceTick({habitId: h.id, name: h.name, date: today, done: !h.done,
-            undo: () => runTool('toggle_habit_log', {habitId: h.id, date, completed: h.done})});
+        // unticking clears every day it was ticked (a weekly habit may be ticked on two days); ticking marks today
+        const dates = h.done ? (h.doneDays.length ? h.doneDays : [today]) : [today];
+        // Undo of an untick puts back a "done late" mark too (the untick clears it)
+        const lateDone = routine.lateDone as Record<string, Record<string, unknown>> | undefined;
+        const lateAt = new Map(h.done ? dates.filter(d => lateDone?.[d]?.[h.id]).map(d => [d, String(lateDone![d]![h.id])]) : []);
+        const set = (completed: boolean) => dates.forEach(date => runTool('toggle_habit_log', {
+            habitId: h.id, date, completed, ...(completed && lateAt.has(date) ? {late: true, at: lateAt.get(date)} : {})
+        }));
+        set(!h.done);
+        announceTick({habitId: h.id, name: h.name, date: today, done: !h.done, undo: () => set(h.done)});
     };
     const tickLate = (habitId: string, name: string, date: string, done: boolean) => {
         runTool('toggle_habit_log', {habitId, date, completed: done, late: true});
         announceTick({name, date, done, undo: () => runTool('toggle_habit_log', {habitId, date, completed: !done, late: true})});
     };
+    // the name opens the description: habit info sits over the Gist; a counter lives in Counters, so the Gist steps aside
+    const openHabit = (id: string) => dispatchAppEvent('open-habit-info', String(id));
+    const openCounter = (id: string) => { onClose(); dispatchAppEvent('open-counter', id); };
     const addToCounter = (id: string, delta: number) => { recordCounterDelta(counters, id, delta); }; // saves; the screen follows the store
     const togglePin = (id: string) => {
         const next = pinned.has(id) ? [...pinned].filter(x => x !== id) : [...pinned, id];
@@ -241,22 +271,16 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 <ul className="gist-list gist-habits">
                                     {list.map(h => (
                                         <li key={h.id} className={`gist-row ${h.done ? 'is-done' : ''}${pick?.habit.id === h.id ? ` is-pick is-${pick.kind}` : ''}`}>
-                                            <label className="gist-check">
-                                                <input type="checkbox" className="checkbox-square" checked={h.done} onChange={() => tickHabit(h)}/>
-                                                <span className="gist-name">{h.name}</span>
+                                            <TickName checked={h.done} onToggle={() => tickHabit(h)} name={h.name}
+                                                      onOpen={() => openHabit(h.id)} openLabel="Info and steps">
                                                 {pick?.habit.id === h.id && (
                                                     <span className="gist-pick">{PICK_LABEL[pick.kind]}{pick.kind === 'next' ? ` · in ${countdown(pick.inMinutes)}` : ''}</span>
                                                 )}
-                                            </label>
+                                            </TickName>
                                             <DayMinutes habitId={h.id} date={today}/>
                                             {habitMeta(h) && <span className="gist-meta">{habitMeta(h)}</span>}
                                             {!h.done && <TimerButton habitId={h.id} name={h.name}/>}
                                             <PlannedVsActual habitId={h.id}/>
-                                            {/* the habit's info (steps to tick, notes) without ticking the whole habit; safe, so on the right */}
-                                            <button type="button" className="gist-info-btn" aria-label={`${h.name}: info and steps`} title="Info and steps"
-                                                    onClick={() => dispatchAppEvent('open-habit-info', String(h.id))}>
-                                                <Info size={16}/>
-                                            </button>
                                         </li>
                                     ))}
                                 </ul>
@@ -298,7 +322,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 return (
                                     <li key={c.id} className={`gist-row gist-counter ${counterMetOn(c, today) ? 'is-done' : ''}`}>
                                         <div className="gist-counter-text">
-                                            <span className="gist-name">{c.name}</span>
+                                            <button type="button" className="gist-name gist-name-btn" title="Open in Counters" onClick={() => openCounter(c.id)}>{c.name}</button>
                                             <span className="gist-meta">
                                                 {winRule(c) === 'beat' ? beatLine(c) : <>
                                                     {c.cadence === 'total' ? 'total' : GIST_PERIOD[c.cadence] ?? 'today'} {c.todayCount || 0} / {target}{c.unit ? ` ${c.unit}` : ''}
@@ -331,10 +355,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                         <ul className="gist-list">
                             {gist.tasks.map(t => (
                                 <li key={t.id} className="gist-row">
-                                    <label className="gist-check">
-                                        <input type="checkbox" className="checkbox-square" checked={false} onChange={() => completeTask(t.id)}/>
-                                        <span className="gist-name">{t.name}</span>
-                                    </label>
+                                    <TickName checked={false} onToggle={() => completeTask(t.id)} name={t.name}/>
                                 </li>
                             ))}
                         </ul>
@@ -351,10 +372,9 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                         <ul className="gist-list">
                             {milestonesDue.map(m => (
                                 <li key={m.key} className="gist-row">
-                                    <label className="gist-check">
-                                        <input type="checkbox" className="checkbox-square" checked={false} onChange={() => toggleMilestone(m.key)}/>
-                                        <span className="gist-name">{m.title}{m.tag && <span className="gist-tag"> @{m.tag}</span>}</span>
-                                    </label>
+                                    <TickName checked={false} onToggle={() => toggleMilestone(m.key)} name={m.title}>
+                                        {m.tag && <span className="gist-tag">@{m.tag}</span>}
+                                    </TickName>
                                     <span className={`gist-meta ${m.date < today ? 'is-late' : ''}`}>{m.date === today ? 'today' : dayLabel(m.date)}</span>
                                 </li>
                             ))}
@@ -373,11 +393,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                         <ul className="gist-list">
                             {slots.map(s => (
                                 <li key={s.id} className={`gist-row ${s.completed ? 'is-done' : ''}`}>
-                                    <label className="gist-check">
-                                        <input type="checkbox" className="checkbox-square" checked={s.completed}
-                                               onChange={() => toggleSlotCompletion(dispatch, today, s.id)}/>
-                                        <span className="gist-name">{s.title}</span>
-                                    </label>
+                                    <TickName checked={s.completed} onToggle={() => toggleSlotCompletion(dispatch, today, s.id)} name={s.title}/>
                                     <span className="gist-meta">{s.platform}</span>
                                 </li>
                             ))}
@@ -394,7 +410,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 const shown = open ? c.dates : c.dates.slice(0, CHIP_LIMIT);
                                 return (
                                     <li key={c.habitId} className="gist-carry">
-                                        <span className="gist-name">{c.name} <span className="gist-meta">{c.dates.length ? `${c.dates.length} ${c.dates.length === 1 ? 'day' : 'days'}` : 'all done'}</span></span>
+                                        <span className="gist-carry-head"><button type="button" className="gist-name gist-name-btn" title="Info and steps" onClick={() => openHabit(c.habitId)}>{c.name}</button> <span className="gist-meta">{c.dates.length ? `${c.dates.length} ${c.dates.length === 1 ? 'day' : 'days'}` : 'all done'}</span></span>
                                         <div className="gist-chips">
                                             {c.lateToday.map(d => (
                                                 <button key={d} type="button" className="gist-chip is-done" aria-pressed="true"

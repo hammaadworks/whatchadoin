@@ -79,6 +79,12 @@ assert.equal(undone.lateDone['2026-12-03'], undefined, 'undo clears the late mar
 const onTime = { ...routine, ...toggleGistHabit(routine, DATE, buildDailyGist({ routine }, DATE).habits.find(h => h.id === 'money')!) };
 assert.equal(onTime.dailyLogs[DATE].money, true);
 assert.equal(onTime.lateDone[DATE], undefined, 'an on-time tick is not late');
+// a weekly habit ticked on two days (an agent, another device): one untick clears both, so the box really empties
+const twice = { ...routine, dailyLogs: { ...routine.dailyLogs, '2026-12-04': { money: true }, [DATE]: { ...routine.dailyLogs[DATE], money: true } } };
+const twiceHabit = buildDailyGist({ routine: twice }, DATE).habits.find(h => h.id === 'money')!;
+assert.deepEqual(twiceHabit.doneDays, ['2026-12-04', DATE]);
+const cleared = { ...twice, ...toggleGistHabit(twice, DATE, twiceHabit) };
+assert.equal(buildDailyGist({ routine: cleared }, DATE).habits.find(h => h.id === 'money')!.done, false, 'untick clears every day this week');
 ok('4 done late: lateDone[date][habit] + dailyLogs true; undo clears both');
 
 // ---- 5. journal (section 38): entries append to one note per month, tick the journal habit; close day; milestones ----
@@ -170,6 +176,7 @@ const timer = { habitId: 'h1', start: '2026-12-07T09:00:00.000Z' };
 assert.deepEqual((granularUnionMerge({ ...state, timer } as any, remote) as any).timer, timer, 'local running timer survives a merge');
 assert.equal((granularUnionMerge(state as any, { ...remote, timer } as any) as any).timer, undefined, 'a timer stopped here is not revived by the remote copy');
 ok('7 timer: local wins in the Gist merge');
+
 
 // Life Areas: union by id, local wins per id (an import on a new device never drops the backup's areas)
 {
@@ -339,6 +346,9 @@ ok('11b counter shortcuts: bare @Counter opens, never adds, leaves +N links alon
     s = habitTools.toggle_habit_log(s, { habitId: 'isha', date: Y, completed: false }, ctx).state;
     assert.equal(owed(s), owedAtStart, 'unticking that day puts every step back on what is owed');
     assert.equal(sub(s), 0, "and never eats today's count");
+    // Undo of a Gist untick passes the original late time back (D119)
+    s = habitTools.toggle_habit_log(s, { habitId: 'isha', date: Y, completed: true, late: true, at: '2026-12-18T23:10:00.000Z' }, ctx).state;
+    assert.equal(s.routines[0].lateDone?.[Y]?.isha, '2026-12-18T23:10:00.000Z', 'late mark keeps the time it was given');
 }
 ok('12 steps decide: all steps tick the habit, a habit tick ticks its steps, links move once, open steps carry over');
 

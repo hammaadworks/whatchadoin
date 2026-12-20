@@ -214,6 +214,7 @@ function counterView(c: CounterItem, today: string, routines: Routine[]) {
         const key = measure === 'total' ? 'done' : measure;
         out.steps = parseCounterSteps(c.steps).map((st, i) => ({
             name: st.name,
+            ...(st.link ? { link: st.link } : {}),
             [key]: values[i] || 0,
             unit: stepUnit(st, c.unit),
             ...(measure !== 'total' ? { entries: st.entries || [] } : {}),

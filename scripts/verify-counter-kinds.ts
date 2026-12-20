@@ -453,5 +453,30 @@ ok('PR: weekly totals add up, the bar is last week, the PR is the best week ever
 }
 ok('logs: taps on one item within a minute join one line (+13, not 13 lines), undo cancels, new item or a rest starts a new line; sets and notes never join');
 
+// ---------- demo links on items (my ask 2026-12-18) ----------
+{
+    const { parseCounterSteps, formatCounterSteps, rebaseSteps } = await import('../src/utils/counterSteps.ts');
+    const g = 'https://example.com/pull-up.gif';
+    assert.deepEqual(parseCounterSteps([`Dead hang x30 +5 [sec] ${g}`])[0], { name: 'Dead hang', target: 30, step: 5, unit: 'sec', link: g }, 'text: link last, after the unit');
+    assert.deepEqual(parseCounterSteps([`Pull-ups <${g}>`])[0], { name: 'Pull-ups', target: 1, link: g }, 'angle brackets allowed');
+    assert.equal(parseCounterSteps(['Bad javascript:alert(1)'])[0]!.link, undefined, 'only http(s) is a link');
+    assert.deepEqual(parseCounterSteps(['https://example.com/media/pull-up_negative.gif'])[0], { name: 'pull up negative', target: 1, link: 'https://example.com/media/pull-up_negative.gif' }, 'a line that is only a link keeps it, named from the file');
+    assert.equal(parseCounterSteps(['https://www.example.com/'])[0]!.name, 'example.com', 'no file: named from the site');
+    assert.equal(parseCounterSteps(['https://example.com/50%'])[0]!.name, '50%', 'a bad % escape never throws');
+    assert.deepEqual(parseCounterSteps(['https://cdn.example.com/squat-x20.gif'])[0], { name: 'squat x20', target: 1, link: 'https://cdn.example.com/squat-x20.gif' }, 'a file name is never read as a count');
+    assert.equal(parseCounterSteps([{ name: 'X', target: 1, link: 'javascript:alert(1)' }])[0]!.link, undefined, 'stored non-http links are dropped');
+    assert.equal(parseCounterSteps([{ name: 'X', target: 1, link: g }])[0]!.link, g, 'stored link survives a reload');
+    assert.equal(formatCounterSteps(parseCounterSteps([`Dead hang x30 [sec] ${g}`])), `Dead hang x30 [sec] ${g}`, 'round trip through the form text');
+    const prev = { steps: parseCounterSteps([`Pull-ups ${g}`]), stepOrder: 'any' as const, todayCount: 0 };
+    assert.equal(rebaseSteps(prev, ['Pull-ups x10'], 'any').steps[0]!.link, g, 'an agent naming the item again keeps its link');
+    assert.equal(rebaseSteps(prev, ['Pull-ups x10'], 'any', false).steps[0]!.link, undefined, 'the form is the whole truth: a deleted link goes');
+    let s: any = withCounters();
+    s = run('add_counter', s, { name: 'Workout', cadence: 'weekly', goal: 'beat last', stepOrder: 'any', steps: [`Pull-ups ${g}`, 'Push-ups'] }).state;
+    s = run('edit_counter', s, { name: 'Workout', steps: ['Pull-ups', 'Push-ups', `Squats ${g}`] }).state;
+    assert.deepEqual(s.counters[0].steps.map((x: any) => x.link), [g, undefined, g], 'edit_counter keeps and adds links');
+    assert.equal(run('read_counters', s, {}).result.counters[0].steps[0].link, g, 'read_counters shows a beat counter\'s item link');
+}
+ok('demo links: an item may end with an http(s) link; it survives reloads, the form round trip and agent edits; other schemes are dropped');
+
 console.log(`\nverify-counter-kinds: ${passedCount()} checks passed`);
 process.exit(0);

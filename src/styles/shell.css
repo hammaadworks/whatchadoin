@@ -2608,6 +2608,20 @@ button > svg {
 .counter-step-label {
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+.counter-step-label > .clip-text { min-width: 0; }
+
+.counter-step-demo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 32px;
+    min-height: 32px;
+    color: var(--accent);
 }
 
 .counter-step-count {
@@ -2681,17 +2695,6 @@ button > svg {
 .counter-step.has-log { flex-wrap: wrap; }
 .counter-step.has-log .counter-log { flex-basis: 100%; padding: 2px 0 4px 28px; }
 .counter-beat-line { font-variant-numeric: tabular-nums; }
-
-/* Full-screen clicker: item name between prev / next (any-order umbrellas) */
-.focus-item-head {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s-2);
-}
-.focus-item-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.focus-item-head .icon-btn { flex-shrink: 0; min-width: 44px; min-height: 44px; }
 
 /* Rows in a scrolling list never shrink. Scroll areas are column flexboxes; with the default flex-shrink: 1,
    a list taller than the screen squeezed every row down to its min-height (52px), so a 2-line title pushed
