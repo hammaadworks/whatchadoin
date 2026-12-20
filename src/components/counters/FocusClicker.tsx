@@ -1,12 +1,13 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronLeft, ChevronRight, Minus, X} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Minus, Volume2, VolumeX, X} from 'lucide-react';
 import ClipText from '../ClipText';
 import {getAppRoot} from '../../hooks/useContainerWidth';
 import {calculateCounterStats, winRule} from '../../utils/counterStore';
 import {beatExplainer, beatLine} from '../../utils/counterCopy';
 import {counterStepProgress, parseCounterSteps, stepUnit} from '../../utils/counterSteps';
 import type {CounterItem} from '../../types/counter';
+import {playTapSound, setTapSoundOn, tapSoundOn} from '../../utils/tapSound';
 
 interface FocusClickerProps {
     /** The live counter (the parent passes it from the store, so MCP and assistant changes show at once). */
@@ -92,7 +93,14 @@ export default function FocusClicker({counter, date, periodActive, itemIndex, on
     // take back what was counted: an item its own count, else today's (an in-order step shows 0 right after the last one ended)
     const canTakeBack = item ? itemDid > 0 : stats.todayCount > 0;
 
-    const add = (n: number) => onDelta(n, item ? fi : undefined);
+    const tappedAt = useRef(0); // the met chime answers a tap here, never an MCP or sync change
+    const add = (n: number) => {
+        onDelta(n, item ? fi : undefined); // the count first: a sound problem never costs a tap
+        tappedAt.current = Date.now();
+        playTapSound(n > 0 ? 'add' : 'back');
+    };
+    const [sound, setSound] = useState(tapSoundOn);
+    const toggleSound = () => { setTapSoundOn(!sound); setSound(!sound); };
     const switchItem = (by: number) => {
         if (item && steps.length > 1) onItemChange((fi + by + steps.length) % steps.length);
     };
@@ -118,6 +126,7 @@ export default function FocusClicker({counter, date, periodActive, itemIndex, on
         wasMet.current = {met, fi};
         if (met && !was.met && fi === was.fi) { // switching to a finished item is no win
             setCheer(true);
+            if (Date.now() - tappedAt.current < 1500) playTapSound('met');
             const t = window.setTimeout(() => setCheer(false), 900);
             return () => { window.clearTimeout(t); setCheer(false); }; // never stuck on, so the next win glows again
         }
@@ -213,12 +222,16 @@ export default function FocusClicker({counter, date, periodActive, itemIndex, on
                     <h2><ClipText text={title} max={item || showStep ? 24 : 48}/></h2>
                     {subtitle && <p>{subtitle}</p>}
                 </div>
-                {item && steps.length > 1 ? (
-                    <span className="fc-items">
+                <span className="fc-items">
+                    {item && steps.length > 1 && <>
                         <button type="button" className="fc-icon" aria-label="Previous item" onClick={() => switchItem(-1)}><ChevronLeft size={22}/></button>
                         <button type="button" className="fc-icon" aria-label="Next item" onClick={() => switchItem(1)}><ChevronRight size={22}/></button>
-                    </span>
-                ) : <span className="fc-icon-space" aria-hidden="true"/>}
+                    </>}
+                    <button type="button" className="fc-icon" aria-pressed={sound} aria-label={sound ? 'Tap sound on' : 'Tap sound off'}
+                            title={sound ? 'Tap sound on (this device)' : 'Tap sound off (this device)'} onClick={toggleSound}>
+                        {sound ? <Volume2 size={20}/> : <VolumeX size={20}/>}
+                    </button>
+                </span>
             </header>
 
             <footer className="fc-bar fc-bottom">

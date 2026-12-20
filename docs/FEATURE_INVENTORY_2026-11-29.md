@@ -72,7 +72,7 @@ Storage: `R.templates[]`, `R.activeTemplateId`, `R.dayMapping`, `R.dailyLogs`, `
 | Weekly pie / allocation view of where template time goes | `HabitWeeklyPieView` (1754 lines, recharts) | derived from templates |
 | List/pie toggle, goal-category filter, search, sort by name, "@" mention menu to reference goals while typing | `HabitsPane` | UI only |
 | Timelog tab: Log time (what; from–to; Billing folded), list, edit, delete, CSV (2026-12-07) | `TimelogView` | `S.timeLogs[]` (see Data) |
-| Life Areas (D83): Settings → Life Areas (name, any colour, add, remove); area chips in habit + goal forms (Auto · areas · Own colour) (2026-12-07) | `LifeAreasSetting`, `AreaPicker` | `S.settings.lifeAreas[]`, `areaId` on habits/goals |
+| Life Areas (D83): Settings → Life Areas (name, any colour, add, remove); area chips in habit + goal forms (Auto · Custom colour · areas; Custom colour moved first with a palette icon 2026-12-21) (2026-12-07) | `LifeAreasSetting`, `AreaPicker` | `S.settings.lifeAreas[]`, `areaId` on habits/goals |
 | Milestones list with search and repeating generator | `MilestonesView` | see 1.6 |
 
 ### 1.8 Counters (`CountersPane.tsx` 1807, `utils/counterStore.ts` 527)

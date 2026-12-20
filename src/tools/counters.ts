@@ -126,7 +126,9 @@ export function recordCounterDelta(c: CounterItem, delta: number, why: string | 
         // best/latest: +v logs an entry of v, -v takes one entry of v off (a habit step's untick undoes its tick)
         const r = applyEntry(rolled, delta, itemIndex);
         if (!r.changed) return rolled;
-        const out: CounterItem = { ...rolled, ...r.patch, todayEvents: [counterEvent(delta, why || r.itemName, ctx), ...(rolled.todayEvents || [])] };
+        const ev = counterEvent(delta, why || r.itemName, ctx);
+        // entryAt: when this period's value last changed, so a merge keeps the later weigh-in (D120)
+        const out: CounterItem = { ...rolled, ...r.patch, entryAt: ev.timestamp, todayEvents: [ev, ...(rolled.todayEvents || [])] };
         if (!out.entries) delete out.entries;
         return out;
     }
