@@ -177,30 +177,6 @@ assert.deepEqual((granularUnionMerge({ ...state, timer } as any, remote) as any)
 assert.equal((granularUnionMerge(state as any, { ...remote, timer } as any) as any).timer, undefined, 'a timer stopped here is not revived by the remote copy');
 ok('7 timer: local wins in the Gist merge');
 
-// D120: a best/latest counter keeps the later entry (weigh-in) when both copies are in the same period; else as before
-{
-    const base = { id: 'w', name: 'Weight', cadence: 'weekly', targetCount: 80, createdAt: 1, measure: 'latest', lastActiveDate: '2026-12-20' };
-    const mac = { ...base, todayCount: 82, entries: [82], entryAt: 1000 };
-    const phone = { ...base, todayCount: 80, entries: [80], entryAt: 2000 };
-    const m1: any = granularUnionMerge({ ...state, counters: [mac] } as any, { ...remote, counters: [phone] } as any);
-    assert.deepEqual([m1.counters[0].todayCount, m1.counters[0].entries], [80, [80]], 'the later weigh-in (phone) wins on the Mac');
-    const m2: any = granularUnionMerge({ ...state, counters: [phone] } as any, { ...remote, counters: [mac] } as any);
-    assert.deepEqual([m2.counters[0].todayCount, m2.counters[0].entries], [80, [80]], 'and stays when the phone merges the older Mac copy');
-    const lastWeek: any = granularUnionMerge({ ...state, counters: [mac] } as any, { ...remote, counters: [{ ...phone, lastActiveDate: '2026-12-13' }] } as any);
-    assert.equal(lastWeek.counters[0].todayCount, 82, 'a copy from another period never wins');
-    const sameWeek: any = granularUnionMerge({ ...state, counters: [mac] } as any, { ...remote, counters: [{ ...phone, lastActiveDate: '2026-12-21' }] } as any);
-    assert.equal(sameWeek.counters[0].todayCount, 80, 'another day of the same week is the same period');
-    const item = (v: number, at: number) => ({ ...base, measure: 'best', todayCount: v, entryAt: at, steps: [{ name: 'Pull-ups', target: 10, entries: [v] }] });
-    const mi: any = granularUnionMerge({ ...state, counters: [item(8, 1)] } as any, { ...remote, counters: [item(9, 2)] } as any);
-    assert.deepEqual(mi.counters[0].steps[0].entries, [9], 'item entries follow the later entry');
-    const tally = (n: number, at: number) => ({ id: 't', name: 'Zikr', cadence: 'daily', targetCount: 100, createdAt: 1, todayCount: n, entryAt: at, lastActiveDate: '2026-12-20' });
-    const tm: any = granularUnionMerge({ ...state, counters: [tally(40, 2)] } as any, { ...remote, counters: [tally(70, 1)] } as any);
-    assert.equal(tm.counters[0].todayCount, 70, 'a tally keeps the larger count (taps on both devices)');
-    const { recordCounterDelta: rec } = await import('../src/tools/counters.ts');
-    const logged: any = rec({ ...base, todayCount: 0 } as any, 79, undefined, undefined, { today: '2026-12-20', now: new Date(2026, 11, 20, 9) });
-    assert.equal(logged.entryAt, new Date(2026, 11, 20, 9).getTime(), 'logging a weigh-in stamps entryAt');
-}
-ok('7b D120 best/latest counters keep the later entry within one period; tallies and other periods merge as before');
 
 
 // Life Areas: union by id, local wins per id (an import on a new device never drops the backup's areas)

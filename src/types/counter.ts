@@ -60,7 +60,6 @@ export interface CounterItem {
 
     // Lightweight cumulative tracking (no unbounded daily logs needed)
     backlog: number;          // Running cumulative backlog accumulated prior to current active period
-    entryAt?: number;         // best/latest: epoch ms of the last entry logged this period; a sync merge keeps the later weigh-in (D120)
     todayCount: number;       // Count completed in current active period (best/latest: the period's value)
     lastActiveDate: string;   // 'YYYY-MM-DD' representing active period (day for daily, Sunday for weekly)
     pastDaysCount?: number;   // Number of closed days/periods

@@ -21,8 +21,9 @@ function audio(): AudioContext | null {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     try {
-        ctx ??= new Ctor();
-        if (ctx.state === 'suspended') ctx.resume().catch(() => undefined); // iOS unlocks audio inside the tap that asks for it
+        if (!ctx || ctx.state === 'closed') ctx = new Ctor();
+        // iOS unlocks audio inside the tap that asks for it; a call or Siri leaves it 'interrupted', not 'suspended'
+        if (ctx.state !== 'running') ctx.resume().catch(() => undefined);
         return ctx;
     } catch {
         return null; // a view that refuses audio stays silent

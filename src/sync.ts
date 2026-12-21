@@ -1,5 +1,4 @@
 import { habitsOf } from './utils/dailyGist';
-import { measureOf, periodStart } from './utils/counterModel';
 import { storedState } from './utils/templateBlocks';
 import { storageManager } from './services/storageManager';
 import {
@@ -369,14 +368,8 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         }
         const allEvents = [...byKey.values()].sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)); // newest first, as every write adds them
 
-        // D120: a best/latest counter (a weigh-in, a best set) has no per-entry time; when both copies are in the same
-        // period, the one whose entry was logged last wins its value and entries. Everything else merges as before.
-        const laterEntry = measureOf(locC) !== 'total' && measureOf(remC) === measureOf(locC)
-            && remC.cadence === locC.cadence && !!remC.lastActiveDate && !!locC.lastActiveDate
-            && periodStart(remC.cadence, remC.lastActiveDate) === periodStart(locC.cadence, locC.lastActiveDate) ? ((remC.entryAt || 0) > (locC.entryAt || 0) ? remC : locC) : null;
-
-        // Max todayCount or recomputed from today events (a best/latest counter: the later entry, above)
-        const mergedTodayCount = laterEntry ? laterEntry.todayCount || 0 : Math.max(locC.todayCount || 0, remC.todayCount || 0);
+        // Max todayCount or recomputed from today events
+        const mergedTodayCount = Math.max(locC.todayCount || 0, remC.todayCount || 0);
 
         // Items: today's count per item = the larger side (like todayCount); what each item carries over comes from
         // the side whose total carried over wins, so the umbrella stays the sum of its items (D109).
@@ -384,10 +377,9 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         const steps = locC.steps?.map(st => {
             const r = remC.steps?.find(x => x.name === st.name);
             const done = Math.max(st.done || 0, r?.done || 0);
-            const { done: _d, owed: _o, entries: _e, ...rest } = st;
+            const { done: _d, owed: _o, ...rest } = st;
             const owed = owedSide.steps?.find(x => x.name === st.name)?.owed;
-            const entries = laterEntry ? laterEntry.steps?.find(x => x.name === st.name)?.entries : st.entries;
-            return { ...rest, ...(entries?.length ? { entries } : {}), ...(done ? { done } : {}), ...(owed ? { owed } : {}) };
+            return { ...rest, ...(done ? { done } : {}), ...(owed ? { owed } : {}) };
         });
 
         mergedCounters.push({
@@ -395,7 +387,6 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             ...locC,
             ...(steps ? { steps } : {}),
             todayCount: mergedTodayCount,
-            ...(laterEntry ? { entries: laterEntry.entries, entryAt: laterEntry.entryAt } : {}),
             backlog: Math.max(locC.backlog || 0, remC.backlog || 0),
             todayEvents: allEvents
         });
