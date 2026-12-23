@@ -1,6 +1,4 @@
 import {useCallback} from 'react';
-import {useWebMCP} from 'use-webmcp-tool';
-import {toolAnnotations, toolDescription, toolSchema} from '../features/ai/toolDefinitions';
 import {executeAppTool, isAppTool} from '../services/sharedTools';
 import {resolveToolName} from '../tools';
 
@@ -15,10 +13,10 @@ export interface AppNavigation {
 interface NavigateInputs { centerTab?: string; leftTab?: string }
 
 /**
- * The app's side of the tool contract: registers navigate_app (UI only) and returns `executeTool`, which the in-app
- * assistant uses for every tool. Shared tools are registered with the browser by SharedToolRegistry.
+ * The app's tool runner: `executeTool` runs any tool by name (whatchadoin_ai calls it directly), and `navigate` is the
+ * one UI-only tool (navigate_app), also handed to the browser's WebMCP registry (features/ai/SharedToolRegistry).
  */
-export function useWebMCPIntegration({setActiveCenterTab, setActiveLeftTab, setMobileTab, setIsLeftPaneExpanded}: AppNavigation) {
+export function useAppTools({setActiveCenterTab, setActiveLeftTab, setMobileTab, setIsLeftPaneExpanded}: AppNavigation) {
     const handleNavigate = useCallback(async ({centerTab, leftTab}: NavigateInputs) => {
         if (centerTab) {
             const target = centerTab === 'timeline' ? 'myday' : centerTab;
@@ -33,14 +31,6 @@ export function useWebMCPIntegration({setActiveCenterTab, setActiveLeftTab, setM
         return {success: true, message: `Navigated to ${centerTab || 'current'} / ${leftTab || 'current'}`};
     }, [setActiveCenterTab, setActiveLeftTab, setMobileTab, setIsLeftPaneExpanded]);
 
-    useWebMCP({
-        name: 'navigate_app',
-        description: toolDescription('navigate_app'),
-        inputSchema: toolSchema('navigate_app'),
-        execute: handleNavigate,
-        annotations: toolAnnotations('navigate_app')
-    });
-
     /** Runs any tool by name (aliases the assistant invents resolve first). */
     const executeTool = useCallback(async (tool: string, args: Record<string, unknown> = {}) => {
         const name = resolveToolName(tool);
@@ -49,5 +39,5 @@ export function useWebMCPIntegration({setActiveCenterTab, setActiveLeftTab, setM
         throw new Error(`Unknown tool: ${tool}`);
     }, [handleNavigate]);
 
-    return {executeTool};
+    return {executeTool, navigate: handleNavigate as (inputs: Record<string, unknown>) => Promise<unknown>};
 }

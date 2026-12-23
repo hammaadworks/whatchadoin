@@ -1,5 +1,5 @@
 /**
- * One way to find a thing by id or name, shared by the in-app assistant (useWebMCPIntegration) and the MCP server:
+ * One way to find a thing by id or name, shared by the in-app assistant (useAppTools) and the MCP server:
  * id first, then an exact (normalised) name, then a name that contains the query. So "Read" never hits "Quran reading" when "Read" exists.
  */
 export function normName(v: unknown): string {

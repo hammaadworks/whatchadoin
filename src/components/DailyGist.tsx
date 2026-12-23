@@ -7,8 +7,6 @@ import {beatLine, logLabel} from '../utils/counterCopy';
 import {CounterLogForm} from './CounterLog';
 import {counterInRoutine} from '../utils/counterScope';
 import {byWeekOrder} from '../utils/localDate';
-import {toggleSlotCompletion} from '../utils/dispatchStore';
-import {dispatchDataOf, getResolvedPlatformSlots} from '../utils/dispatchModel';
 import {useAppState} from '../hooks/useAppState';
 import {useToday} from '../hooks/useToday';
 import {buildDailyGist, clock, habitsOf, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
@@ -35,7 +33,7 @@ interface DailyGistProps {
     onClose: () => void;
     /** Web app: the journal is a life memo, so its link opens the Memo tab. */
     onOpenMemos: () => void;
-    /** Public Mode: only public items; the private journal, dispatch and the counter chooser are hidden (D108) */
+    /** Public Mode: only public items; the private journal and the counter chooser are hidden (D108) */
     isPublicView?: boolean;
 }
 
@@ -113,12 +111,10 @@ function TickName({checked, onToggle, name, onOpen, openLabel, children}: {
 export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMemos, isPublicView}: DailyGistProps) {
     const today = useToday();
     const [state, setState] = useState<WhatchadoinState>(() => storageManager.getState());
-    // follow the store: the assistant, the MCP (file) and the other panes all change counters and dispatch
+    // follow the store: the assistant, the MCP (file) and the other panes all change counters
     const storedCounters = useAppState(st => st.counters);
-    const storedDispatch = useAppState(st => st.contentDispatch);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- currentCounters reads the store; storedCounters says when it changed
     const counters = useMemo<CounterItem[]>(() => currentCounters(), [storedCounters]);
-    const dispatch = useMemo(() => dispatchDataOf(storedDispatch), [storedDispatch]);
     const [choosingCounters, setChoosingCounters] = useState(false);
     const [openCarry, setOpenCarry] = useState<Record<string, boolean>>({});
     const [allMilestones, setAllMilestones] = useState(false);
@@ -186,8 +182,6 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         }
     };
 
-    const slots = (dispatch.personas || []).flatMap(p => (p.platforms || []).flatMap(pl =>
-        getResolvedPlatformSlots(dispatch, today, pl).map(s => ({...s, platform: pl.label}))));
     const gistCounters = gist.counterIds.map(id => counters.find(c => c.id === id)!).filter(Boolean);
     const pinned = new Set(Array.isArray(routine.gistCounterIds) ? routine.gistCounterIds : []);
     const pct = gist.score.total ? Math.round((gist.score.done / gist.score.total) * 100) : 0;
@@ -382,19 +376,6 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 <li key={m.key} className="gist-row gist-upcoming">
                                     <span className="gist-name">{m.title}{m.tag && <span className="gist-tag"> @{m.tag}</span>}</span>
                                     <span className="gist-meta">coming {dayLabel(m.date)}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </Fold>
-                )}
-
-                {slots.length > 0 && !isPublicView && (
-                    <Fold id="gist-dispatch" title="Content dispatch" meta={`${slots.filter(x => x.completed).length} / ${slots.length}`}>
-                        <ul className="gist-list">
-                            {slots.map(s => (
-                                <li key={s.id} className={`gist-row ${s.completed ? 'is-done' : ''}`}>
-                                    <TickName checked={s.completed} onToggle={() => toggleSlotCompletion(dispatch, today, s.id)} name={s.title}/>
-                                    <span className="gist-meta">{s.platform}</span>
                                 </li>
                             ))}
                         </ul>

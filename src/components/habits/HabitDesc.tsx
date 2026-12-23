@@ -1,3 +1,4 @@
+import {toast} from '../../utils/toast';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {getVaultMemos} from '../../services/vaultMemos';
@@ -40,12 +41,18 @@ function CounterChip({raw}: {raw: string}) {
     );
 }
 
-async function openVaultNote(link: string) {
+async function openVaultNote(link: string, isPublicView?: boolean) {
     const vault = getVaultMemos();
     // "[[Zikr#Before Relax]]": resolve the note alone (Obsidian finds no file for "Zikr#Before Relax"), open at the heading
     const [note, heading] = link.split('#');
     const path = vault && await vault.resolve(note!.trim(), '');
-    if (vault && path) await vault.open(heading?.trim() ? `${path}#${heading.trim()}` : path);
+    if (!vault || !path) return;
+    if (isPublicView) {
+        // D46 step 5: Public Mode never opens a private memo (a memo without the `public` scope)
+        const memo = (await vault.list()).find(m => m.path === path);
+        if (memo && !memo.scopes.includes('public')) { toast('Private memo: hidden in Public Mode.'); return; }
+    }
+    await vault.open(heading?.trim() ? `${path}#${heading.trim()}` : path);
 }
 
 interface Props {
@@ -54,10 +61,11 @@ interface Props {
     checked: Array<string | number>;
     /** Ticks are saved by the step's text, so editing the description mid-day never moves a tick onto another step. */
     onToggle: (label: string, index: number) => void;
+    isPublicView?: boolean;
 }
 
 /** A habit's description as Markdown; "- [ ]" lines become checkboxes ticked per day (his ask 2026-12-07). */
-export default function HabitDesc({text, checked, onToggle}: Props) {
+export default function HabitDesc({text, checked, onToggle, isPublicView}: Props) {
     const lines = taskLineIndex(text);
     const done = new Set(checked);
     return (
@@ -68,7 +76,7 @@ export default function HabitDesc({text, checked, onToggle}: Props) {
                 ? <CounterGoChip raw={decodeURIComponent(href.slice(12))}/>
                 : href?.startsWith('#note:')
                 // outside Obsidian there is no vault: the name stays as plain text
-                ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6))); }}/> : <span>{p.children}</span>)
+                ? (getVaultMemos() ? <a {...p} href={href} onClick={e => { e.preventDefault(); e.stopPropagation(); void openVaultNote(decodeURIComponent(href.slice(6)), isPublicView); }}/> : <span>{p.children}</span>)
                 : <a {...p} href={href} target="_blank" rel="noopener noreferrer"/>,
             // numbered steps draw their own number (see index.css): Safari puts a list marker on its own line when the
             // item holds a flex row, so "1." floated away from its step on iPhone (his report 2026-12-11)

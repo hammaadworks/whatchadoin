@@ -1,0 +1,309 @@
+/* whatchadoin_ai (components/WhatchadoinAI.tsx, features/talk/TalkView.tsx): docked right or bottom by App.tsx;
+   a full-screen sheet on phones and narrow windows. App tokens only (styles/tokens.css). */
+
+.ai-dock-right { width: 400px; border-left: 1px solid var(--panel-border); flex-shrink: 0; height: 100%; }
+.ai-dock-bottom { height: 400px; border-top: 1px solid var(--panel-border); flex-shrink: 0; width: 100%; }
+.ai-dock-container { container: aidock / inline-size; position: relative; }
+.wai-loading { padding: 20px; color: var(--text-secondary); }
+
+.wai {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--bg);
+    color: var(--text-strong);
+    font-family: var(--font-ui, system-ui);
+}
+
+.wai-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--panel-border);
+}
+.wai-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wai-title h1 { font-size: var(--fs-lg, 17px); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wai-status { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-3, var(--text-secondary)); }
+.wai-status.is-ready { background: var(--accent); }
+.wai-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+.wai-icon {
+    display: inline-grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+.wai-icon:hover { color: var(--text-strong); background: var(--surface-2, var(--panel-bg)); }
+.wai-icon[aria-pressed="false"] { color: var(--danger); }
+
+.wai-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--panel-border);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm, 13px);
+    font-weight: 600;
+    cursor: pointer;
+}
+.wai-chip.is-direct { border-color: var(--due, var(--danger)); color: var(--due, var(--danger)); }
+
+/* model picker: a real <select> under a readable chip, so phones open their native picker */
+.ai-model-picker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 220px;
+    flex: 0 1 auto;
+    margin-left: auto;
+    padding: 6px 10px 6px 12px;
+    min-height: 44px;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text-strong);
+    cursor: pointer;
+}
+.ai-model-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ai-model-picker-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; text-align: left; }
+.ai-model-picker-name, .ai-model-picker-model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-model-picker-name { font-size: 14px; font-weight: 600; }
+.ai-model-picker-model { font-size: 12px; color: var(--text-secondary); }
+.ai-model-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+
+.wai-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.wai-empty { margin: auto; max-width: 320px; text-align: center; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.wai-empty p { margin: 0 0 12px; }
+.wai-bubble {
+    align-self: flex-start;
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--text-strong);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+.wai-bubble.is-user { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.wai-action {
+    align-self: flex-start;
+    max-width: 85%;
+    padding: 4px 10px;
+    border-left: 3px solid var(--accent);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm, 13px);
+    overflow-wrap: anywhere;
+}
+.wai-action.is-error { border-left-color: var(--danger); color: var(--danger); }
+.wai-thinking { align-self: flex-start; color: var(--text-secondary); font-size: 14px; }
+
+.wai-compose {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    border-top: 1px solid var(--panel-border);
+    background: var(--bg);
+}
+.wai-compose textarea {
+    flex: 1;
+    min-width: 0;
+    max-height: 160px;
+    padding: 11px 14px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--panel-bg);
+    color: var(--text-strong);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.4;
+    resize: none;
+    overflow-y: auto;
+}
+.wai-primary, .wai-talk-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 46px;
+    padding: 0 16px;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+    cursor: pointer;
+}
+.wai-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.wai-talk-btn { background: var(--surface-2, var(--panel-bg)); color: var(--text-strong); border: 1px solid var(--panel-border); }
+.wai-empty .wai-primary { margin: 0 auto; }
+
+/* narrow dock: the model picker takes its own full-width row so the model name stays readable */
+@container aidock (max-width: 520px) {
+    .wai-header { flex-wrap: wrap; row-gap: 8px; }
+    .wai-header .ai-model-picker { order: 3; flex: 1 1 100%; max-width: none; margin-left: 0; }
+}
+
+@container app (max-width: 1179px) {
+    /* phone/tablet: a full-screen sheet over the app, closed with its X */
+    .ai-dock-container {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: var(--bg);
+        padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
+    }
+    .ai-dock-container:is(.ai-dock-right, .ai-dock-bottom) { width: auto; height: auto; border: 0; }
+    .ai-dock-container > * { height: 100%; }
+    .wai-dock-pos { display: none; }
+}
+
+/* Settings → AI: whatchadoin_ai behaviour (components/AgentSettingsEditor.tsx) */
+.wai-settings { display: flex; flex-direction: column; gap: 14px; padding-top: 16px; border-top: 1px solid var(--panel-border); }
+.wai-settings h3 { margin: 0; font-size: var(--fs-md, 15px); }
+.wai-field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.wai-field > span, .wai-field legend { font-size: 13px; font-weight: 700; color: var(--text-secondary); padding: 0; }
+.wai-field small { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.wai-field input[type="text"], .wai-field textarea {
+    width: 100%; padding: 10px; border: 1px solid var(--panel-border); border-radius: var(--radius-sm, 8px);
+    background: var(--bg); color: var(--text-strong); font: inherit; resize: vertical;
+}
+.wai-radio { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.4; cursor: pointer; }
+.wai-radio input { margin-top: 3px; flex-shrink: 0; width: 18px; height: 18px; }
+.wai-settings .wai-secondary { align-self: flex-start; }
+
+/* Goals area header: the type tabs + "Rescan notes" (components/GoalsPane.tsx, RescanGoalsButton.tsx) */
+.goals-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--panel-border); min-width: 0; }
+.goals-head > :first-child { flex: 1; min-width: 0; }
+.goals-rescan {
+    display: inline-grid; place-items: center; flex-shrink: 0; min-width: 40px; min-height: 40px; padding: 0; margin-right: 2px;
+    border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.goals-rescan:disabled { opacity: 0.6; cursor: default; }
+
+/* Talk mode (features/talk/TalkView.tsx): a calm full-panel view over the chat, controls at the bottom for one hand */
+.wai-talk {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--bg);
+    color: var(--text-strong);
+}
+.wai-talk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--panel-border); }
+.wai-talk-title { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wai-talk-status { font-size: var(--fs-sm, 13px); color: var(--text-secondary); flex-shrink: 0; }
+.wai-talk-status.is-speaking, .wai-talk-status.is-listening { color: var(--accent); }
+.wai-talk-ring {
+    --level: 0;
+    position: relative;
+    align-self: center;
+    flex-shrink: 0;
+    width: 120px;
+    height: 120px;
+    margin: 20px 0 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: default;
+}
+.wai-talk-ring:not(:disabled) { cursor: pointer; }
+.wai-talk-ring span {
+    position: absolute;
+    inset: 18px;
+    border-radius: 50%;
+    background: var(--accent-soft, var(--panel-bg));
+    border: 3px solid var(--accent);
+    transform: scale(calc(1 + var(--level) * 0.35));
+    transition: transform 90ms linear;
+}
+.wai-talk-ring.is-connecting span, .wai-talk-ring.is-closed span { border-color: var(--panel-border); }
+@media (prefers-reduced-motion: reduce) { .wai-talk-ring span { transition: none; transform: none; } }
+.wai-talk-problem { margin: 0 16px; padding: 12px 14px; border: 1px solid var(--danger); border-radius: var(--radius-sm, 8px); text-align: center; }
+.wai-talk-problem p { margin: 0 0 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.wai-talk-problem-actions { display: flex; justify-content: center; }
+.wai-talk-lines { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.wai-talk-hint { margin: auto; max-width: 300px; text-align: center; color: var(--text-secondary); line-height: 1.5; }
+.wai-talk-line { max-width: 88%; padding: 8px 12px; border-radius: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.wai-talk-line.is-user { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+.wai-talk-line.is-model { align-self: flex-start; background: var(--panel-bg); border: 1px solid var(--panel-border); }
+.wai-talk-line.is-action { align-self: flex-start; padding: 2px 10px; border-radius: 0; border-left: 3px solid var(--accent); color: var(--text-secondary); font-size: var(--fs-sm, 13px); }
+.wai-talk-line.is-action.is-error { border-left-color: var(--danger); color: var(--danger); }
+.wai-talk-bar {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    border-top: 1px solid var(--panel-border);
+}
+.wai-talk-mute, .wai-talk-end {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 56px;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.wai-talk-mute { border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--text-strong); }
+.wai-talk-mute[aria-pressed="true"] { border-color: var(--danger); color: var(--danger); }
+.wai-talk-mute:disabled { opacity: 0.5; cursor: default; }
+.wai-talk-end { border: 0; background: var(--danger); color: var(--on-danger, #fff); }
+
+/* Settings → AI: microphone test (the iPhone spike, D123 step 1) */
+.wai-mic-meter { height: 8px; border-radius: 4px; background: var(--panel-border); overflow: hidden; }
+.wai-mic-meter > span { display: block; height: 100%; background: var(--accent); transition: width 90ms linear; }
+
+/* index.css gives every button:hover the accent background; these keep their own look on hover */
+.wai-chip:hover { background: var(--surface-2, var(--panel-bg)); }
+.wai-talk-btn:hover, .wai-talk-mute:hover:not(:disabled) { background: var(--surface-2, var(--panel-bg)); color: var(--text-strong); }
+.wai-talk-end:hover { background: var(--danger); filter: brightness(1.08); }
+.wai-talk-ring:hover { background: transparent; }
+.goals-rescan:hover { background: var(--accent-soft, transparent); }
+.wai-primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* a narrow panel (phone): Send becomes its arrow, so the question box keeps its width */
+@container aidock (max-width: 440px) {
+    .wai-send { padding: 0 14px; }
+    .wai-send .wai-btn-label { display: none; }
+}
+
+/* Talk: the yes/no for a delete (yesGate), on screen as well as by voice */
+.wai-talk-ask { margin: 0 16px 8px; padding: 12px 14px; border: 1px solid var(--due, var(--danger)); border-radius: var(--radius-sm, 8px); }
+.wai-talk-ask p { margin: 0 0 10px; font-weight: 700; overflow-wrap: anywhere; }
+.wai-talk-ask-actions { display: flex; gap: 10px; }
+.wai-talk-no, .wai-talk-yes { flex: 1; min-height: 48px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.wai-talk-no, .wai-talk-no:hover { border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--text-strong); }
+.wai-talk-yes, .wai-talk-yes:hover { border: 0; background: var(--danger); color: var(--on-danger, #fff); }

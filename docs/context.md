@@ -26,7 +26,7 @@ The **only** supported method for Cloud Sync is the custom **GitHub Gist Sync** 
 ### Naming Conventions
 - **App Name:** whatchadoin
 - **Domain:** whatchado.in
-- **Prefixes:** All `localStorage` keys and cross-tab communication channels MUST use the `whatchadoin_` prefix (e.g., `whatchadoin_routines`, `whatchadoin_ai_channel`).
+- **Prefixes:** All `localStorage` keys and cross-tab communication channels MUST use the `whatchadoin_` prefix (e.g., `whatchadoin_routines`, `whatchadoin_ai_agent_settings`).
 
 ---
 
@@ -68,9 +68,9 @@ The entire application state is lifted to the root `App.jsx` component.
 - Standard popups must use `BaseModal` to ensure consistent ESC-key listeners and background scrolling locks.
 
 ### AI Agent Integration
-whatchadoin features an integrated AI Assistant (`AIAgentApp.jsx`).
-- Uses `BroadcastChannel` (`whatchadoin_ai_channel`) to communicate between the main app window and the AI pop-out window.
-- The AI has access to a set of defined "tools" (e.g., `navigate_app`, `add_routine_goal`) which are transmitted via the broadcast channel, executed in `App.jsx`, and visually reflected instantly in the UI.
+whatchadoin has one in-app AI, **whatchadoin_ai** (`src/components/WhatchadoinAI.tsx`, chat + Talk mode), docked right or bottom (a full sheet on phones). There is no pop-out window and no BroadcastChannel.
+- It runs the same tools as the MCP server (`src/features/ai/toolDefinitions.ts` + `src/tools/*`) by calling `useAppTools().executeTool` directly, through one runner for chat and Talk (`src/features/ai/aiToolRunner.ts`: Public Mode, Safe/Direct note writes, private-memo switch, Undo).
+- Architecture and rules: `docs/ARCHITECTURE.md` (whatchadoin_ai section), Talk facts: `docs/TALK_MODE.md`, decisions D123-D130.
 
 ### Animations & Styling
 - **Anime.js:** Used for staggered, fluid entrance animations when panes and cards mount.

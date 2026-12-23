@@ -1,15 +1,11 @@
 import {dispatchAppEvent} from '../utils/events';
-import {useState, useEffect, useMemo, useRef} from 'react';
-import {useAppState} from '../hooks/useAppState';
+import {useState, useEffect, useRef} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import {ArrowDownUp, CalendarRange, Command, Ellipsis, Globe, Lock, Monitor, Moon, Send, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
+import {ArrowDownUp, CalendarRange, Command, Ellipsis, Globe, Lock, Monitor, Moon, Settings, Sparkles, Sun, Wallet} from 'lucide-react';
 import RoutineSelector from './RoutineSelector';
-import WebMCPVoiceMic from './WebMCPVoiceMic';
 import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
-import {calculateDailyMetrics, dispatchDataOf} from '../utils/dispatchModel';
-import {todayYmd} from '../utils/localDate';
 import NowIsland, {type NowIslandProps} from './NowIsland';
 
 interface Routine {
@@ -25,13 +21,11 @@ interface HeaderProps {
     activeRoutine: Routine | null;
     setRoutineModalView: Dispatch<SetStateAction<string>>;
     setShowRoutineModal: Dispatch<SetStateAction<boolean>>;
-    setAiDockState: Dispatch<SetStateAction<'closed' | 'right'>>;
+    setAiDockState: Dispatch<SetStateAction<'closed' | 'right' | 'bottom'>>;
     walletTotal?: number;
     isPublicView: boolean;
     setIsPublicView: Dispatch<SetStateAction<boolean>>;
     onWalletClick?: () => void;
-    activeCenterTab?: string;
-    onOpenDispatch?: () => void;
     onOpenGist?: () => void;
 }
 
@@ -44,8 +38,6 @@ export default function Header({
     onWalletClick,
     isPublicView,
     setIsPublicView,
-    activeCenterTab,
-    onOpenDispatch,
     onOpenGist
 }: HeaderProps) {
     const {formatCurrency, currencySymbol} = useCurrency();
@@ -82,8 +74,6 @@ export default function Header({
     }, [menuOpen]);
 
     // follows the store: the tab, the assistant and the MCP (file) all change it
-    const rawDispatch = useAppState(st => st.contentDispatch);
-    const dispatchMetrics = useMemo(() => calculateDailyMetrics(dispatchDataOf(rawDispatch), todayYmd()), [rawDispatch]);
 
     const getLogoTooltip = () => {
         if (syncState.status === 'error') {
@@ -134,11 +124,11 @@ export default function Header({
                     setMenuOpen(false);
                     setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'));
                 }}
-                title="Open the AI assistant (add your key in Settings → AI)"
-                aria-label="Assistant"
+                title="Open whatchadoin_ai (add your key in Settings → AI)"
+                aria-label="whatchadoin_ai"
             >
                 <Sparkles size={16}/>
-                <span className="header-btn-text">Assistant</span>
+                <span className="header-btn-text">whatchadoin_ai</span>
             </button>
 
             {walletTotal !== undefined && (
@@ -245,19 +235,6 @@ export default function Header({
                     {primaryActions()}
                 </div>
 
-                <button
-                    type="button"
-                    className={`header-action ${activeCenterTab === 'dispatch' ? 'active' : ''}`}
-                    onClick={() => {
-                        setMenuOpen(false);
-                        onOpenDispatch?.();
-                    }}
-                    title={`Content Dispatch: ${dispatchMetrics.completed}/${dispatchMetrics.total} completed (${dispatchMetrics.remaining} left today)`}
-                >
-                    <Send size={16}/>
-                    <span className="header-btn-text">Dispatch</span>
-                    <span className="header-action-value">{dispatchMetrics.completed}/{dispatchMetrics.total}</span>
-                </button>
 
                 <button
                     type="button"
@@ -270,8 +247,6 @@ export default function Header({
                     <span className="header-btn-text">Reorder lists</span>
                     <span className="header-action-value header-action-hint">{reorder ? 'on' : 'off'}</span>
                 </button>
-
-                <WebMCPVoiceMic className="header-action"/>
 
                 <button
                     type="button"

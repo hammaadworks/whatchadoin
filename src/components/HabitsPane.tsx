@@ -865,6 +865,7 @@ export default function HabitsPane({
         {infoHabit && (
             <HabitInfoModal
                 habit={infoHabit}
+                isPublicView={isPublicView}
                 // Public Mode: private goals and milestones stay out of the info and Edit is hidden (steps still tick, like the Gist)
                 routineGoals={isPublicView ? routineGoals.filter(isPublicItem) : routineGoals}
                 lifeGoals={isPublicView ? lifeGoals.filter(isPublicItem) : lifeGoals}

@@ -1,6 +1,6 @@
 # whatchadoin MCP Server
 
-A local **Model Context Protocol (MCP)** server for **whatchadoin**. It gives any MCP client (Claude Code, Antigravity, Claude Desktop, Cursor, ...) read and write access to your planner: routines, habits, schedule, goals, tasks, counters, timelogs, memos, coins and dispatch.
+A local **Model Context Protocol (MCP)** server for **whatchadoin**. It gives any MCP client (Claude Code, Antigravity, Claude Desktop, Cursor, ...) read and write access to your planner: routines, habits, schedule, goals, tasks, counters, timelogs, memos and coins.
 
 It talks JSON-RPC 2.0 over stdio and reads/writes one file, `routine.json`, the same file the app and the Obsidian plugin use. No browser tab needs to be open.
 
@@ -87,7 +87,7 @@ Point tests at a copy or a scratch file, never at your real planner. `npx tsx sc
 
 ### Idempotency (all `add_*` / `create_*` tools)
 
-Retries and repeated agent runs must not create duplicates. Applies to `create_routine`, `add_life_goal`, `add_routine_goal`, `add_money_goal`, `add_habit`, `create_template`, `schedule_myday_block`, `add_quick_task`, `add_counter`, `set_milestone`, `add_timelog`, `create_memo`, `add_quote`, `add_coins_entry`, `add_dispatch_slot`.
+Retries and repeated agent runs must not create duplicates. Applies to `create_routine`, `add_life_goal`, `add_routine_goal`, `add_money_goal`, `add_habit`, `create_template`, `schedule_myday_block`, `add_quick_task`, `add_counter`, `set_milestone`, `add_timelog`, `create_memo`, `add_quote`, `add_coins_entry`.
 
 1. **`clientId` given**: it becomes the new item's id. A later call with the same `clientId` in the same scope returns that item and writes nothing. This is the safest way to make a retry safe.
 2. **No `clientId`**: if an item in the same scope already has the same normalized key, it is returned instead of creating a new one. The key is the name (trimmed, spaces collapsed, case-insensitive). Goals and quick tasks only match items that are still open, so you can re-add a task you already finished. Other keys:
@@ -95,21 +95,19 @@ Retries and repeated agent runs must not create duplicates. Applies to `create_r
    - coins: year + month + source + amount + notes
    - blocks: name + start + duration on the target template
    - milestones: the same text block on that date
-   - dispatch: platform + title on that date
 3. `allowDuplicate: true` skips rule 2 and always creates a new item.
 
 A deduplicated call returns `{ success: true, deduped: true, <item> }` and does not touch the file.
 
 ### Field names follow the app
 
-The app is the source of truth (`src/types/*`, `src/hooks/useWebMCPIntegration.ts`). The MCP writes:
+The app is the source of truth (`src/types/*`, `src/hooks/useAppTools.ts`). The MCP writes:
 
 - goals and tasks: `name` (old input `text` / `title` still accepted). New goals get `createdAt` (ISO) and `type` (`life` / `routine` / `money`). New quick tasks go first, like in the app.
 - habit goal links: `routineGoalId` plus the `routineGoalIds`, `lifeGoalIds` and `moneyGoalIds` arrays. Input can be the tool schema's `linkedRoutineGoalId` / `linkedLifeGoalId` / `linkedMoneyGoalId` or the arrays. Colour comes from the first linked goal when none is given.
 - counters: `targetCount` (input `target` accepted), with the app's rollover into `backlog` and a `todayEvents` audit trail.
 - coins: `year` + `month` (input `date: "YYYY-MM"` accepted).
 - habit bundles: `items[].habitId`.
-- dispatch: `days[date].completedSlotIds` / `adHocSlots`.
 - **`dayMapping`**: full weekday names (`"Monday"`), because that is what the app reads. Input `day` can be `Monday`, `mon`, or `0`-`6` (0 = Sunday). Numeric keys already in the file are read, then rewritten as names on the next schedule write.
 
 ### Safety
@@ -137,8 +135,9 @@ Tool schemas come from `src/features/ai/toolDefinitions.ts`. `index.ts` adds the
 - **Memos:** `read_memos`, `create_memo`, `edit_memo`, `delete_memo` (`isLife: true` for Life memos)
 - **Quotes:** `read_quotes`, `add_quote`, `delete_quote`
 - **Coins:** `read_coins`, `add_coins_entry`, `delete_coins_entry`, `set_coins_target`
-- **Dispatch:** `read_dispatch`, `toggle_dispatch_slot`, `add_dispatch_slot`
 - **Other:** `set_currency`, `navigate_app` (has no effect here, since the server has no UI)
+
+`read_state` also returns `goalRescan` (`lastRescanAt`, `doNotReAdd`, `added`): whatchadoin_ai's goal rescan bookkeeping (design log D23-D32, D129). The rescan itself, the vault tools (`vault_*`), `capture_note`, `edit_note` and `undo_note_change` belong to whatchadoin_ai inside the app, not to this server (`src/features/ai/agentTools.ts`).
 
 ---
 

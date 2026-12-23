@@ -397,15 +397,6 @@ class Store {
         this.save();
     }
 
-    public getDispatch(): any {
-        return this.getState().contentDispatch;
-    }
-
-    public setDispatch(dispatch: any): void {
-        this.getState().contentDispatch = dispatch;
-        this.save();
-    }
-
     public getCurrency(): string {
         return this.getState().settings.currency;
     }

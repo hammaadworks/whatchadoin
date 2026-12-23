@@ -289,12 +289,6 @@ class StorageManager {
             }
         } catch {}
 
-        // 10. Content Dispatch
-        try {
-            const cd = localStorage.getItem('whatchadoin_content_dispatch');
-            if (cd) state.contentDispatch = JSON.parse(cd);
-        } catch {}
-
         // 11. Memos & Folders (gather routine-specific and life memos)
         try {
             const lp = localStorage.getItem('whatchadoin_life_plans');
@@ -737,17 +731,6 @@ class StorageManager {
                 ...prev.settings,
                 ...safe
             }
-        }));
-    }
-
-    public getContentDispatch(): any {
-        return this.getState().contentDispatch;
-    }
-
-    public updateContentDispatch(dispatch: any): void {
-        this.updateState(prev => ({
-            ...prev,
-            contentDispatch: dispatch
         }));
     }
 }

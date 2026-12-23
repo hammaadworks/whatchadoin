@@ -23,7 +23,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
-                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "memo", "coins", "counters", "dispatch"], description: "Main center view: tasks, myday, calendar, memos, coins, counters, dispatch" },
+                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "memo", "coins", "counters"], description: "Main center view: tasks, myday, calendar, memos, coins, counters, dispatch" },
                     leftTab: { type: "string", enum: ["life", "money", "routine", "habits"], description: "Left sidebar view: life, money, routine, habits" }
                 }
             }
@@ -1077,53 +1077,6 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
     {
         type: "function",
         function: {
-            name: "read_dispatch",
-            description: "Reads Content Dispatch personas, platforms, and scheduled post slots for a date.",
-            parameters: {
-                type: "object",
-                properties: {
-                    date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
-                }
-            }
-        }
-    },
-    {
-        type: "function",
-        function: {
-            name: "toggle_dispatch_slot",
-            description: "Toggles completion status for a platform post slot in Content Dispatch.",
-            parameters: {
-                type: "object",
-                properties: {
-                    slotId: { type: "string", description: "ID of the slot to toggle" },
-                    personaId: { type: "string", description: "Optional persona ID" },
-                    date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
-                },
-                required: ["slotId"]
-            }
-        }
-    },
-    {
-        type: "function",
-        function: {
-            name: "add_dispatch_slot",
-            description: "Adds an ad-hoc post slot to a platform in Content Dispatch.",
-            parameters: {
-                type: "object",
-                properties: {
-                    platformId: { type: "string", description: "ID of the platform" },
-                    title: { type: "string", description: "Post/content title" },
-                    notes: { type: "string", description: "Optional notes" },
-                    personaId: { type: "string", description: "Optional persona ID" },
-                    date: { type: "string", description: "Date string (YYYY-MM-DD, defaults to today)" }
-                },
-                required: ["platformId", "title"]
-            }
-        }
-    },
-    {
-        type: "function",
-        function: {
             name: "set_currency",
             description: "Sets the currency code for the application (e.g. 'USD', 'INR', 'EUR', 'GBP').",
             parameters: {
@@ -1184,7 +1137,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_daily_gist",
-            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, today's content dispatch slots, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title), and tomorrow's first block and special habits.",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title), and tomorrow's first block and special habits.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1251,7 +1204,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
 const IDEMPOTENT_TOOLS = new Set([
     'create_routine', 'add_life_goal', 'add_routine_goal', 'add_money_goal', 'add_habit', 'create_template',
     'schedule_myday_block', 'add_quick_task', 'add_counter', 'set_milestone', 'add_timelog', 'create_memo',
-    'add_quote', 'add_coins_entry', 'add_dispatch_slot'
+    'add_quote', 'add_coins_entry'
 ]);
 const IDEMPOTENCY_NOTE = ' Idempotent: pass a stable `clientId` to make retries safe (it becomes the item id; a second call with the same clientId returns the existing item). Without clientId, an existing item with the same normalized name (trimmed, case-insensitive; open items only for goals and tasks) in the same scope is returned instead of a duplicate. The result has `deduped: true` when nothing was added. Set `allowDuplicate: true` to force a new item.';
 const IDEMPOTENCY_PROPS = {
@@ -1269,12 +1222,11 @@ const EXTRA_PROPS: Record<string, Record<string, unknown>> = {
     toggle_habit_log: { habitName: { type: 'string', description: 'Alias of name.' } },
     edit_template: { newName: { type: 'string', description: 'New name (then `name` may be used to find the template instead of templateId).' } },
     add_coins_entry: { date: { type: 'string', description: 'Alternative to year/month: YYYY-MM or YYYY-MM-DD.' } },
-    toggle_dispatch_slot: { completed: { type: 'boolean', description: 'Explicit status; toggles if omitted.' } },
     map_template_to_day: { templateName: { type: 'string', description: 'Template name, if templateId is not known.' } }
 };
 /** Tools whose required inputs are looser than the base schema says (an alternative input exists). */
 const RELAXED_REQUIRED: Record<string, string[]> = {
-    add_timelog: ['startTime'],               // endTime OR duration
+    add_timelog: ['start'],                   // end OR duration
     add_coins_entry: ['amount'],              // year/month default to now or come from `date`
     edit_template: [],                        // templateId+name, or name+newName
     map_template_to_day: ['day']              // templateId or templateName

@@ -3,7 +3,7 @@
  * calls `loadState`, so a new field is added here once and no reader drops it. Pure, imports with extensions only,
  * so plain-node MCP can load it. Writes are gated separately by stateShape.ts.
  */
-import type { MemosState, Routine, WhatchadoinState } from '../types/schema.ts';
+import type { GoalRescanState, MemosState, Routine, WhatchadoinState } from '../types/schema.ts';
 import { sanitizeRoutine } from '../utils.ts';
 import { setWeekStart, ymdLocal } from './localDate.ts';
 import { milestoneIdentity, type PublicMilestones } from './publicItems.ts';
@@ -40,7 +40,6 @@ export const createDefaultState = (): WhatchadoinState => ({
     coins: { entries: [], targets: {} },
     quotes: [],
     settings: { currency: 'USD', aiConfig: {} },
-    contentDispatch: null,
     timeLogs: []
 });
 
@@ -58,6 +57,7 @@ export function loadState(input: unknown): WhatchadoinState {
     const settings = objOf(raw.settings);
     setWeekStart(settings.weekStart); // the one week rule follows the stored setting (localDate weekStartOf, D114)
     const lifeAreas = Array.isArray(settings.lifeAreas) ? sanitizeAreas(settings.lifeAreas) : undefined;
+    const goalRescan = settings.goalRescan === undefined ? undefined : sanitizeGoalRescan(settings.goalRescan);
     const goals = paintGoals({ life: listOf(raw.goals?.life, raw.lifeGoals), money: listOf(raw.goals?.money, raw.moneyGoals) }, lifeAreas);
     const routines: Routine[] = (listOf(raw.routines).length ? raw.routines.map(sanitizeRoutine) : createDefaultState().routines)
         .map((r: Routine) => fillRoutine(paintRoutine(r, lifeAreas), goals));
@@ -82,8 +82,7 @@ export function loadState(input: unknown): WhatchadoinState {
         coins: { entries: listOf(raw.coins?.entries, raw.coinsEntries), targets: objOf(raw.coins?.targets, raw.coinsTargets) },
         quotes: listOf(raw.quotes),
         // settings keys this loader does not name yet are kept, so a newer build's setting survives an older reader
-        settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig), ...(lifeAreas ? { lifeAreas } : {}) },
-        contentDispatch: raw.contentDispatch !== undefined ? raw.contentDispatch : null,
+        settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig), ...(lifeAreas ? { lifeAreas } : {}), ...(goalRescan ? { goalRescan } : {}) },
         timeLogs: timeLogsFrom(raw, routines),
         ...(isObj(raw.timer) && typeof raw.timer.habitId === 'string' && !Number.isNaN(Date.parse(raw.timer.start)) ? { timer: { habitId: raw.timer.habitId, start: raw.timer.start, ...(typeof raw.timer.routineId === 'string' ? { routineId: raw.timer.routineId } : {}) } } : {})
     };
@@ -161,7 +160,6 @@ function fromLegacyDict(d: Raw): Raw {
         coins: { entries: json('whatchadoin_coins_entries'), targets: json('whatchadoin_coins_targets') },
         quotes: json('whatchadoin_quotes'),
         settings: { currency: d.whatchadoin_currency, aiConfig: json('whatchadoin_ai_config') },
-        contentDispatch: json('whatchadoin_content_dispatch') ?? null,
         plans: {
             byRoutine: byPrefix('whatchadoin_plans_', 'whatchadoin_plans_folders'),
             foldersByRoutine: byPrefix('whatchadoin_plans_folders_'),
@@ -169,4 +167,14 @@ function fromLegacyDict(d: Raw): Raw {
             lifeFolders: json('whatchadoin_life_plans_folders')
         }
     };
+}
+
+/** whatchadoin_ai's goal rescan bookkeeping (D24, D31): when it last ran, names never to re-add, and what it added. */
+export function sanitizeGoalRescan(raw: unknown): GoalRescanState {
+    const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const names = Array.isArray(r.doNotReAdd) ? r.doNotReAdd.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(-500) : [];
+    const added = Array.isArray(r.added) ? (r.added as Array<Record<string, unknown>>).filter(a => a && typeof a.id === 'string' && typeof a.name === 'string').map(a => ({ id: a.id as string, name: a.name as string })).slice(-500) : [];
+    const c = r.cursor as { mtime?: unknown; key?: unknown } | undefined;
+    const cursor = c && Number.isFinite(Number(c.mtime)) && typeof c.key === 'string' ? { cursor: { mtime: Number(c.mtime), key: c.key } } : {};
+    return { ...(typeof r.lastRescanAt === 'string' ? { lastRescanAt: r.lastRescanAt } : {}), doNotReAdd: [...new Set(names)], added, ...cursor };
 }

@@ -1,7 +1,9 @@
-import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
+import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
 import { MEMO_KEY, memoFrontmatter, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
 import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, newJournalNote } from '../src/utils/journal';
 import { stateJsonProblem } from '../src/utils/stateShape';
+import { NoteWriteEngine, cleanVaultPath, foldPath, isInside, type AgentMode, type VaultIO } from './agentVault';
+import { inJournal } from '../src/utils/vaultPath';
 
 /** The whole app (one HTML file), embedded at build time so a release is just main.js + manifest.json + styles.css. */
 declare const __WCD_APP_HTML__: string;
@@ -28,10 +30,27 @@ interface WcdSettings {
     insightsTarget: string;
     /** Tapping a memo opens it in the app's editor or in Obsidian's own. */
     editMemosIn: 'whatchadoin' | 'obsidian';
+    /** whatchadoin_ai's name in the UI and its prompt (R1). */
+    aiName: string;
+    /** D19/D20: Safe (default) writes only in the AI folder; Direct edits notes with a change log + Undo. */
+    aiMode: AgentMode;
+    /** D46: OFF = agents see a private memo's name, never its text. Default ON. */
+    agentsReadPrivateMemos: boolean;
+    /** Extra instructions typed in the app's AI settings. */
+    aiCustomInstructions: string;
+    /** D18/R1: vault paths whose text goes into whatchadoin_ai's prompt. null = auto-detect AGENTS.md, then CLAUDE.md. */
+    instructionFiles: string[] | null;
+    /** Readable, never writable by whatchadoin_ai, in both modes (his vault: raw). */
+    readOnlyFolders: string[];
 }
 const DEFAULT_SETTINGS: WcdSettings = {
     statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: DEFAULT_JOURNAL_FOLDER, insightsTarget: '', editMemosIn: 'whatchadoin',
+    aiName: 'whatchadoin_ai', aiMode: 'safe', agentsReadPrivateMemos: true, aiCustomInstructions: '', instructionFiles: null, readOnlyFolders: [],
 };
+/** Instruction files: at most this many, each cut at this many characters (the prompt says where it was cut). */
+const MAX_INSTRUCTION_FILES = 5;
+const MAX_INSTRUCTION_CHARS = 20_000;
+const AUTO_INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md'];
 
 /** A memo as the app lists it: metadata only, from Obsidian's cache (no file reads). */
 interface MemoMeta { path: string; name: string; scopes: string[]; ctime: number; mtime: number }
@@ -44,13 +63,14 @@ const parentDir = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
 const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 
 /** Runs inside the iframe: exposes the host the app expects and relays calls to the plugin via postMessage. */
-const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[],mcbs=[],ocbs=[],heldOpen=null;
+const SHIM = `<style>:root{--safe-top:0px;--safe-right:0px;--safe-bottom:0px;--safe-left:0px}</style><script>(function(){var p=window.parent,n=0,pend={},cbs=[],mcbs=[],ocbs=[],acbs=[],heldOpen=null;
 function sub(list,cb){list.push(cb);return function(){var i=list.indexOf(cb);if(i>=0)list.splice(i,1);};}
 function call(op,payload){return new Promise(function(res,rej){var id=++n;pend[id]={res:res,rej:rej};p.postMessage({wcd:1,id:id,op:op,payload:payload},'*');});}
 window.addEventListener('message',function(e){if(e.source!==p)return;var d=e.data;if(!d||d.wcd!==1)return;
 if(d.op==='change'){cbs.slice().forEach(function(f){f();});return;}
 if(d.op==='theme'){window.__WHATCHADOIN_HOST__&&(window.__WHATCHADOIN_HOST__.obsidianTheme=d.payload);window.dispatchEvent(new Event('whatchadoin_host_theme'));return;}
 if(d.op==='memosChanged'){mcbs.slice().forEach(function(f){f(d.payload);});return;}
+if(d.op==='agentChanged'){acbs.slice().forEach(function(f){f();});return;}
 if(d.op==='openMemo'){if(ocbs.length)ocbs.slice().forEach(function(f){f(d.payload);});else heldOpen=d.payload;return;}
 var q=pend[d.id];if(!q)return;delete pend[d.id];if(d.ok)q.res(d.result);else q.rej(new Error(d.error));});
 window.__WHATCHADOIN_HOST__={kind:'obsidian',
@@ -58,6 +78,10 @@ read:function(){return call('read');},write:function(j){return call('write',j);}
 onChange:function(cb){cbs.push(cb);return function(){cbs=cbs.filter(function(f){return f!==cb;});};},
 aiConfig:{get:function(){return call('aiGet');},set:function(j){return call('aiSet',j);}},
 http:function(r){return call('http',r);},
+agent:{get:function(){return call('agentGet');},set:function(x){return call('agentSet',x);},onChange:function(cb){return sub(acbs,cb);}},
+vault:{instructions:function(){return call('vaultInstructions');},search:function(r){return call('vaultSearch',r);},read:function(r){return call('vaultRead',r);},
+list:function(r){return call('vaultList',r);},backlinks:function(r){return call('vaultBacklinks',r);},changed:function(r){return call('vaultChanged',r);},changedCount:function(r){return call('vaultChangedCount',r);},
+write:function(r){return call('vaultWrite',r);},capture:function(r){return call('vaultCapture',r);},undo:function(id){return call('vaultUndo',id);}},
 memos:{list:function(){return call('memoList');},read:function(path){return call('memoRead',path);},
 write:function(path,body){return call('memoWrite',{path:path,body:body});},
 create:function(o){return call('memoCreate',o);},setScopes:function(path,scopes){return call('memoSetScopes',{path:path,scopes:scopes});},
@@ -100,9 +124,11 @@ const frameOrigin = () => (window.location.origin && window.location.origin !== 
 
 const MEMO_OPS = ['memoList', 'memoRead', 'memoWrite', 'memoCreate', 'memoSetScopes', 'memoUnlink', 'memoRename',
     'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalPath'] as const;
-type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number];
+/** whatchadoin_ai: its settings and its vault tools (rules enforced in the plugin: agentVault.ts, D19-D21, D46). */
+const AGENT_OPS = ['agentGet', 'agentSet', 'vaultInstructions', 'vaultSearch', 'vaultRead', 'vaultList', 'vaultBacklinks', 'vaultChanged', 'vaultChangedCount', 'vaultWrite', 'vaultCapture', 'vaultUndo'] as const;
+type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number] | (typeof AGENT_OPS)[number];
 interface BridgeRequest { wcd: 1; id: number; op: BridgeOp; payload?: unknown }
-const OPS = new Set<BridgeOp>(['read', 'write', 'aiGet', 'aiSet', 'http', ...MEMO_OPS]);
+const OPS = new Set<BridgeOp>(['read', 'write', 'aiGet', 'aiSet', 'http', ...MEMO_OPS, ...AGENT_OPS]);
 
 /** Obsidian's own fuzzy note picker; resolves with the chosen file, or null when dismissed. */
 class NotePicker extends FuzzySuggestModal<TFile> {
@@ -134,6 +160,13 @@ export default class WhatchadoinPlugin extends Plugin {
     private memoTimer: number | null = null;
     /** Markdown views showing a memo, with the "Back to Memo" button we added to them. */
     private backButtons = new Map<MarkdownView, HTMLElement>();
+    private agentListeners = new Set<() => void>();
+    /** Open settings tab, so a flip from the app or the command palette shows there at once. */
+    settingTab: WhatchadoinSettingTab | null = null;
+    /** whatchadoin_ai's note writes (Safe/Direct, read-only folders, change log + Undo): agentVault.ts. */
+    readonly notes = new NoteWriteEngine(this.vaultIO(), () => ({
+        mode: this.settings.aiMode, aiFolder: this.aiFolder, readOnlyFolders: this.settings.readOnlyFolders,
+    }));
 
     get statePath(): string {
         return cleanStatePath(this.settings.statePath) ?? DEFAULT_STATE_PATH;
@@ -144,7 +177,22 @@ export default class WhatchadoinPlugin extends Plugin {
         this.registerView(VIEW_TYPE, (leaf) => new WhatchadoinView(leaf, this));
         this.addRibbonIcon('calendar-check', 'Open whatchadoin', () => void this.openView());
         this.addCommand({ id: 'open-whatchadoin', name: 'Open whatchadoin', callback: () => void this.openView() });
-        this.addSettingTab(new WhatchadoinSettingTab(this.app, this));
+        this.settingTab = new WhatchadoinSettingTab(this.app, this);
+        this.addSettingTab(this.settingTab);
+        this.addCommand({
+            id: 'toggle-private-memos', name: 'Toggle agent access to private memos',
+            callback: async () => {
+                const s = await this.setAgent({ agentsReadPrivateMemos: !this.settings.agentsReadPrivateMemos });
+                new Notice(`whatchadoin: agents ${s.agentsReadPrivateMemos ? 'can read' : 'can no longer read'} private memos.`);
+            },
+        });
+        this.addCommand({
+            id: 'toggle-ai-mode', name: 'Switch whatchadoin_ai between Safe and Direct mode',
+            callback: async () => {
+                const s = await this.setAgent({ mode: this.settings.aiMode === 'safe' ? 'direct' : 'safe' });
+                new Notice(`whatchadoin: ${s.name} is in ${s.mode === 'safe' ? 'Safe mode (writes only in its folder)' : 'Direct mode (edits notes, with Undo)'}.`);
+            },
+        });
 
         const onVault = (f: unknown) => {
             if (f instanceof TFile && f.path === this.statePath) void this.checkExternal();
@@ -391,6 +439,204 @@ export default class WhatchadoinPlugin extends Plugin {
         return path;
     }
 
+    // ---- whatchadoin_ai: settings and vault tools ------------------------------------------------------------------
+
+    get aiFolder(): string { return cleanFolder(this.settings.aiFolder, DEFAULT_SETTINGS.aiFolder); }
+
+    agentSettings() {
+        return {
+            name: this.settings.aiName || DEFAULT_SETTINGS.aiName,
+            mode: this.settings.aiMode,
+            agentsReadPrivateMemos: this.settings.agentsReadPrivateMemos,
+            customInstructions: this.settings.aiCustomInstructions,
+            instructionFiles: this.settings.instructionFiles,
+            readOnlyFolders: this.settings.readOnlyFolders,
+            aiFolder: this.aiFolder,
+        };
+    }
+
+    /** One stored value per setting; the app's header, this settings tab and the command palette all land here. */
+    async setAgent(patch: unknown, fromTab = false) {
+        const p = (patch ?? {}) as Record<string, unknown>;
+        const st = this.settings;
+        if (typeof p.name === 'string') st.aiName = p.name.trim().slice(0, 60) || DEFAULT_SETTINGS.aiName;
+        if (p.mode === 'safe' || p.mode === 'direct') st.aiMode = p.mode;
+        if (typeof p.agentsReadPrivateMemos === 'boolean') st.agentsReadPrivateMemos = p.agentsReadPrivateMemos;
+        if (typeof p.customInstructions === 'string') st.aiCustomInstructions = p.customInstructions.slice(0, 20_000);
+        const paths = (v: unknown, md: boolean) => (Array.isArray(v) ? v.map((x) => cleanVaultPath(x, md)).filter((x): x is string => !!x) : null);
+        if (p.instructionFiles === null) st.instructionFiles = null;
+        else if (Array.isArray(p.instructionFiles)) st.instructionFiles = paths(p.instructionFiles, true)!.slice(0, MAX_INSTRUCTION_FILES);
+        if (Array.isArray(p.readOnlyFolders)) st.readOnlyFolders = paths(p.readOnlyFolders, false)!;
+        await this.saveSettings();
+        this.agentListeners.forEach((cb) => cb());
+        if (!fromTab && this.settingTab?.containerEl.isConnected) this.settingTab.display();
+        return this.agentSettings();
+    }
+
+    onAgentChanged(cb: () => void) {
+        this.agentListeners.add(cb);
+        return () => this.agentListeners.delete(cb);
+    }
+
+    private isPrivateMemo(f: TFile): boolean {
+        const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+        return !!fm && Object.prototype.hasOwnProperty.call(fm, MEMO_KEY) && !parseScopes(fm[MEMO_KEY]).includes('public');
+    }
+
+    /** Private memos are closed when the switch is off, or when the app asks (Public Mode). The app can only add hiding. */
+    private hides(req: unknown): boolean {
+        return !this.settings.agentsReadPrivateMemos || (req as { hidePrivate?: unknown } | null)?.hidePrivate === true;
+    }
+
+    /**
+     * Public Mode (the app sets `hideJournal`): the journal folder is private (D108, D131), so its notes are neither
+     * read nor listed. Returns the folder to hide, or null. Paths are compared cleaned and folded (any case, "/", "\\").
+     */
+    private hiddenJournal(req: unknown): string | null {
+        return (req as { hideJournal?: unknown } | null)?.hideJournal === true ? cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder) : null;
+    }
+
+    private refuseJournal(path: unknown, req: unknown) {
+        if (inJournal(path, this.hiddenJournal(req))) throw new Error('The journal is private while Public Mode is on.');
+    }
+
+    private agentNote(path: unknown, hide: boolean): TFile {
+        const clean = cleanVaultPath(path);
+        const f = clean ? this.app.vault.getAbstractFileByPath(clean) : null;
+        if (!(f instanceof TFile)) throw new Error(`No note at "${String(path)}".`);
+        if (hide && this.isPrivateMemo(f)) throw new Error('This is a private memo; access is off.');
+        return f;
+    }
+
+    /** An embed of a private memo shows as "[private memo]" while access is off. */
+    private stripPrivateEmbeds(text: string, from: string, hide: boolean): string {
+        if (!hide) return text;
+        return text.replace(/!\[\[([^\]|#]+)[^\]]*\]\]/g, (m, link: string) => {
+            const f = this.app.metadataCache.getFirstLinkpathDest(link.trim(), from);
+            return f && this.isPrivateMemo(f) ? '[private memo]' : m;
+        });
+    }
+
+    async vaultInstructions(): Promise<Array<{ path: string; text: string; truncated: boolean }>> {
+        const wanted = this.settings.instructionFiles ?? AUTO_INSTRUCTIONS.filter((p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile).slice(0, 1);
+        const out: Array<{ path: string; text: string; truncated: boolean }> = [];
+        for (const p of wanted.slice(0, MAX_INSTRUCTION_FILES)) {
+            const f = this.app.vault.getAbstractFileByPath(p);
+            if (!(f instanceof TFile) || (this.hides(null) && this.isPrivateMemo(f))) continue;
+            const text = await this.app.vault.cachedRead(f);
+            out.push({ path: f.path, text: text.slice(0, MAX_INSTRUCTION_CHARS), truncated: text.length > MAX_INSTRUCTION_CHARS });
+        }
+        return out;
+    }
+
+    async vaultSearch(req: unknown) {
+        const r = (req ?? {}) as { query?: unknown; limit?: unknown };
+        const q = typeof r.query === 'string' ? r.query.trim().toLowerCase() : '';
+        if (!q) throw new Error('Search words are missing.');
+        const limit = Math.min(Math.max(Number(r.limit) || 20, 1), 50);
+        const hide = this.hides(req);
+        const journal = this.hiddenJournal(req);
+        const hits: Array<{ path: string; name: string; snippet?: string }> = [];
+        for (const f of this.app.vault.getMarkdownFiles()) {
+            if (hits.length >= limit) break;
+            if ((hide && this.isPrivateMemo(f)) || inJournal(f.path, journal)) continue;
+            if (f.basename.toLowerCase().includes(q)) { hits.push({ path: f.path, name: f.basename }); continue; }
+            const text = await this.app.vault.cachedRead(f);
+            const i = text.toLowerCase().indexOf(q);
+            if (i >= 0) hits.push({ path: f.path, name: f.basename, snippet: this.stripPrivateEmbeds(text.slice(Math.max(0, i - 80), i + q.length + 80), f.path, hide).replace(/\s+/g, ' ') });
+        }
+        return hits;
+    }
+
+    async vaultRead(req: unknown) {
+        this.refuseJournal((req as { path?: unknown } | null)?.path, req);
+        const hide = this.hides(req);
+        const f = this.agentNote((req as { path?: unknown } | null)?.path, hide);
+        return { path: f.path, text: this.stripPrivateEmbeds(await this.app.vault.read(f), f.path, hide) };
+    }
+
+    vaultList(req: unknown) {
+        const raw = (req as { folder?: unknown } | null)?.folder;
+        this.refuseJournal(raw, req);
+        const journal = this.hiddenJournal(req);
+        const folder = typeof raw === 'string' && raw.trim() ? cleanVaultPath(raw, false) : '';
+        const node = folder ? this.app.vault.getAbstractFileByPath(folder) : this.app.vault.getRoot();
+        if (!(node instanceof TFolder)) throw new Error(`No folder at "${String(raw)}".`);
+        const hide = this.hides(req);
+        return {
+            folders: node.children.filter((c): c is TFolder => c instanceof TFolder && !inJournal(c.path, journal)).map((c) => c.path),
+            notes: node.children.filter((c): c is TFile => c instanceof TFile && c.extension === 'md' && !inJournal(c.path, journal))
+                .map((f) => ({ path: f.path, name: f.basename, ...(hide && this.isPrivateMemo(f) ? { private: true } : {}) })),
+        };
+    }
+
+    vaultBacklinks(req: unknown) {
+        this.refuseJournal((req as { path?: unknown } | null)?.path, req);
+        const journal = this.hiddenJournal(req);
+        const hide = this.hides(req);
+        const f = this.agentNote((req as { path?: unknown } | null)?.path, false);
+        return Object.entries(this.app.metadataCache.resolvedLinks)
+            .filter(([src, links]) => links[f.path] && src !== f.path)
+            .map(([src]) => src)
+            .filter((src) => { const s = this.app.vault.getAbstractFileByPath(src); return !inJournal(src, journal) && !(hide && s instanceof TFile && this.isPrivateMemo(s)); });
+    }
+
+    /**
+     * Goal rescan (D24): one page of the notes changed at or after `since`, OLDEST first, outside the AI folder; text cut
+     * for tokens. `after` is the last note of the previous page ({mtime, path}), so the app pages through every change.
+     */
+    private changedFiles(req: unknown) {
+        const r = (req ?? {}) as { since?: unknown; after?: { mtime?: unknown; path?: unknown } };
+        const since = Number(r.since) || 0;
+        const afterM = Number(r.after?.mtime), afterP = typeof r.after?.path === 'string' ? r.after.path : null;
+        const hide = this.hides(req);
+        const journal = this.hiddenJournal(req);
+        return this.app.vault.getMarkdownFiles()
+            .filter((f) => f.stat.mtime >= since && !isInside(f.path, this.aiFolder) && !(hide && this.isPrivateMemo(f)) && !inJournal(f.path, journal))
+            .sort((a, b) => a.stat.mtime - b.stat.mtime || a.path.localeCompare(b.path))
+            .filter((f) => afterP === null || f.stat.mtime > afterM || (f.stat.mtime === afterM && f.path.localeCompare(afterP) > 0));
+    }
+
+    async vaultChanged(req: unknown) {
+        const limit = Math.min(Math.max(Number((req as { limit?: unknown } | null)?.limit) || 40, 1), 100);
+        const hide = this.hides(req);
+        return Promise.all(this.changedFiles(req).slice(0, limit).map(async (f) => ({ path: f.path, mtime: f.stat.mtime, text: this.stripPrivateEmbeds((await this.app.vault.cachedRead(f)).slice(0, 6000), f.path, hide) })));
+    }
+
+    /** How many notes vaultChanged would page through (the app asks the user before a long, costly rescan). */
+    vaultChangedCount(req: unknown): number {
+        return this.changedFiles(req).length;
+    }
+
+    async vaultCapture(req: unknown) {
+        const r = (req ?? {}) as { title?: unknown; text?: unknown; scopes?: unknown };
+        const fm = Array.isArray(r.scopes) ? memoFrontmatter(r.scopes) : '';
+        return { path: await this.notes.capture(typeof r.title === 'string' ? r.title : 'Capture', typeof r.text === 'string' ? r.text : '', fm) };
+    }
+
+    /** The plugin side of NoteWriteEngine: Vault API, so Obsidian sees every change. */
+    private vaultIO(): VaultIO {
+        const file = (p: string) => { const f = this.app.vault.getAbstractFileByPath(p); if (!(f instanceof TFile)) throw new Error(`No file at "${p}".`); return f; };
+        const ensureDir = async (p: string) => {
+            const dir = parentDir(p);
+            if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir).catch(() => undefined);
+        };
+        return {
+            exists: (p) => !!this.app.vault.getAbstractFileByPath(p),
+            read: (p) => this.app.vault.read(file(p)),
+            write: async (p, text) => {
+                const f = this.app.vault.getAbstractFileByPath(p);
+                if (f instanceof TFile) await this.app.vault.modify(f, text);
+                else { await ensureDir(p); await this.app.vault.create(p, text); }
+            },
+            trash: (p) => this.app.fileManager.trashFile(file(p)),
+            rename: async (from, to) => { await ensureDir(to); await this.app.fileManager.renameFile(file(from), to); },
+            unlinkMemo: (p) => this.app.fileManager.processFrontMatter(file(p), (fm) => { delete fm[MEMO_KEY]; }),
+            now: () => new Date(),
+            newId: () => crypto.randomUUID(),
+        };
+    }
+
     async saveSettings() {
         await this.saveData(this.settings);
     }
@@ -594,6 +840,8 @@ class WhatchadoinView extends ItemView {
         if (missing) setBanner(`${this.plugin.statePath} does not exist yet. It is created when you make the first change in the app.`);
 
         const frame = root.createEl('iframe', { cls: 'wcd-frame' });
+        // Talk mode (D123) needs the microphone inside the app's frame; set before the document loads.
+        frame.setAttribute('allow', 'microphone; autoplay');
         frame.srcdoc = __WCD_APP_HTML__.replace(/<head[^>]*>/i, (m) => m + SHIM);
         this.frame = frame;
 
@@ -627,6 +875,7 @@ class WhatchadoinView extends ItemView {
         this.cleanups.push(() => window.removeEventListener('message', onMessage));
         this.cleanups.push(this.plugin.onChange(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'change' }, frameOrigin())));
         this.cleanups.push(this.plugin.onMemosChanged(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'memosChanged' }, frameOrigin())));
+        this.cleanups.push(this.plugin.onAgentChanged(() => frame.contentWindow?.postMessage({ wcd: 1, op: 'agentChanged' }, frameOrigin())));
         // Before the frame has loaded, a message would be lost: the request then stays pending and the app takes it on start.
         let loaded = false;
         // The app's "System" theme follows Obsidian's light/dark (not the OS), on load and whenever it changes.
@@ -692,6 +941,18 @@ class WhatchadoinView extends ItemView {
                 case 'memoTakeOpen': result = this.plugin.takePendingOpen(); break;
                 case 'backupState': result = await this.plugin.backupState(); break;
                 case 'journalAppend': result = await this.plugin.appendJournal(req.payload); break;
+                case 'agentGet': result = this.plugin.agentSettings(); break;
+                case 'agentSet': result = await this.plugin.setAgent(req.payload); break;
+                case 'vaultInstructions': result = await this.plugin.vaultInstructions(); break;
+                case 'vaultSearch': result = await this.plugin.vaultSearch(req.payload); break;
+                case 'vaultRead': result = await this.plugin.vaultRead(req.payload); break;
+                case 'vaultList': result = this.plugin.vaultList(req.payload); break;
+                case 'vaultBacklinks': result = this.plugin.vaultBacklinks(req.payload); break;
+                case 'vaultChanged': result = await this.plugin.vaultChanged(req.payload); break;
+                case 'vaultChangedCount': result = this.plugin.vaultChangedCount(req.payload); break;
+                case 'vaultWrite': result = await this.plugin.notes.write((req.payload ?? {}) as Parameters<NoteWriteEngine['write']>[0]); break;
+                case 'vaultCapture': result = await this.plugin.vaultCapture(req.payload); break;
+                case 'vaultUndo': result = await this.plugin.notes.undo(req.payload); break;
                 case 'journalPath': {
                     const p = this.plugin.journalPath(req.payload);
                     result = this.app.vault.getAbstractFileByPath(p) instanceof TFile ? p : null;
@@ -750,7 +1011,7 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                 })
             );
         folderSetting('Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are created here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.', 'memoFolder');
-        folderSetting('AI folder', 'Where the assistant leaves captures and proposals for you to review.', 'aiFolder');
+        folderSetting('AI folder', 'Where whatchadoin_ai leaves captures, proposals and its change log for you to review.', 'aiFolder');
         folderSetting('Journal folder', 'The Daily Gist journal appends every entry to one note per month here ("Journal — December 2026"). Edit those notes freely.', 'journalFolder');
 
         new Setting(containerEl)
@@ -777,6 +1038,51 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                         await this.plugin.saveSettings();
                     })
             );
+
+        new Setting(containerEl).setName('whatchadoin_ai').setHeading();
+        const agent = this.plugin.agentSettings();
+        const save = (patch: Record<string, unknown>) => this.plugin.setAgent(patch, true);
+        new Setting(containerEl)
+            .setName('Name')
+            .setDesc('What the in-app AI is called, in the app and in its instructions.')
+            .addText((t) => t.setPlaceholder('whatchadoin_ai').setValue(agent.name).then((t) => {
+                t.inputEl.addEventListener('change', () => void save({ name: t.getValue() }));
+            }));
+        new Setting(containerEl)
+            .setName('Write mode')
+            .setDesc(`Safe: it reads everything but writes only inside the AI folder (${this.plugin.aiFolder}); a change to any other note becomes a proposal file there. Direct: it may edit your notes and memos; every change is logged in the AI folder with an Undo.`)
+            .addDropdown((d) => d.addOption('safe', 'Safe (recommended)').addOption('direct', 'Direct').setValue(agent.mode)
+                .onChange((v) => void save({ mode: v === 'direct' ? 'direct' : 'safe' })));
+        new Setting(containerEl)
+            .setName('Agents can read private memos')
+            .setDesc('Off: whatchadoin_ai (and agents that follow this setting) may see a private memo\'s name, never open, quote or summarise it. Also in the command palette and the lock in whatchadoin_ai\'s header.')
+            .addToggle((t) => t.setValue(agent.agentsReadPrivateMemos).onChange((v) => void save({ agentsReadPrivateMemos: v })));
+        new Setting(containerEl)
+            .setName('Instruction files: auto-detect')
+            .setDesc('On: whatchadoin_ai reads AGENTS.md at the vault root, or CLAUDE.md if there is no AGENTS.md. Off: it reads the files listed below (none if the list is empty).')
+            .addToggle((t) => t.setValue(agent.instructionFiles === null).onChange(async (v) => {
+                await save({ instructionFiles: v ? null : [] });
+                this.display();
+            }));
+        if (agent.instructionFiles !== null) {
+            new Setting(containerEl)
+                .setName('Instruction files')
+                .setDesc('One vault path per line, e.g. AGENTS.md or wiki/me.md. Each file is cut at 20,000 characters.')
+                .addTextArea((t) => t.setPlaceholder('AGENTS.md').setValue(agent.instructionFiles!.join('\n')).then((t) => {
+                    t.inputEl.rows = 3;
+                    t.inputEl.addEventListener('change', () => void save({ instructionFiles: t.getValue().split('\n').map((x) => x.trim()).filter(Boolean) }));
+                }));
+        }
+        // an entry that names no folder protects nothing: say so (compared folded, like the check itself)
+        const folders = new Set(this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder).map((f) => foldPath(f.path)));
+        const unknown = agent.readOnlyFolders.filter((f) => !folders.has(foldPath(f)));
+        new Setting(containerEl)
+            .setName('Read-only folders')
+            .setDesc(`One folder per line. whatchadoin_ai may read notes here but never change them, in Safe or Direct mode (e.g. raw). Upper or lower case does not matter.${unknown.length ? ` No folder named: ${unknown.join(', ')}.` : ''}`)
+            .addTextArea((t) => t.setPlaceholder('raw').setValue(agent.readOnlyFolders.join('\n')).then((t) => {
+                t.inputEl.rows = 2;
+                t.inputEl.addEventListener('change', () => void save({ readOnlyFolders: t.getValue().split('\n').map((x) => x.trim()).filter(Boolean) }).then(() => this.display()));
+            }));
 
         new Setting(containerEl)
             .setName('AI assistant keys')

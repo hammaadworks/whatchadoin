@@ -58,21 +58,20 @@ export type ProviderResult =
     | { type: 'tool_call'; message: ChatMessage; toolCalls: ChatToolCall[] }
     | { type: 'text'; message: ChatMessage };
 
-const systemPrompt = (appState: unknown) => `You are an AI assistant controlling the "whatchadoin" application.
-You have the ability to execute tools to change the application state.
-Do NOT guess IDs. Use the current state to find IDs.
-Current Application State:
-${JSON.stringify(appState, null, 2)}`;
-
+/**
+ * One model call. `system` is the whole system prompt (features/ai/agentContext builds it fresh for every call);
+ * `toolsOff` keeps the tools declared (the history may hold tool calls) but tells the model to answer in words.
+ */
 export async function sendToProvider(
     messages: ChatMessage[],
-    appState: unknown,
+    system: string,
     tools: ChatTool[],
     profile: AIProfile,
+    opts: { toolsOff?: boolean } = {},
 ): Promise<ProviderResult> {
     const { provider, apiKey } = profile;
     if (!apiKey) throw new Error('No API key set for this profile. Add one in Settings → AI.');
-    if (provider === 'anthropic') return sendAnthropic(messages, appState, tools, profile);
+    if (provider === 'anthropic') return sendAnthropic(messages, system, tools, profile, !!opts.toolsOff);
 
     const endpoint = provider === 'custom' ? profile.customEndpoint : OPENAI_COMPATIBLE[provider];
     if (!endpoint) throw new Error(`Provider "${provider}" is not supported (or the custom URL is empty).`);
@@ -82,9 +81,9 @@ export async function sendToProvider(
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
             model: profile.model,
-            messages: [{ role: 'system', content: systemPrompt(appState) }, ...messages.map(stripPrivate)],
+            messages: [{ role: 'system', content: system }, ...messages.map(stripPrivate)],
             tools: tools.length > 0 ? tools : undefined,
-            tool_choice: tools.length > 0 ? 'auto' : undefined,
+            tool_choice: tools.length > 0 ? (opts.toolsOff ? 'none' : 'auto') : undefined,
         }),
     });
     if (!response.ok) throw new Error(`API error (${response.status}): ${await response.text()}`);
@@ -102,9 +101,10 @@ const stripPrivate = ({ _anthropic: _drop, ...m }: ChatMessage) => m;
 
 async function sendAnthropic(
     messages: ChatMessage[],
-    appState: unknown,
+    system: string,
     tools: ChatTool[],
     profile: AIProfile,
+    toolsOff: boolean,
 ): Promise<ProviderResult> {
     const client = new Anthropic({
         apiKey: profile.apiKey,
@@ -118,7 +118,8 @@ async function sendAnthropic(
         max_tokens: 16000,
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        system: systemPrompt(appState),
+        system,
+        ...(toolsOff && tools.length ? { tool_choice: { type: 'none' as const } } : {}),
         tools: tools.map((t) => ({
             name: t.function.name,
             description: t.function.description,

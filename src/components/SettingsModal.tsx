@@ -7,6 +7,7 @@ import * as React from 'react';
 import {DatabaseBackup, Import, Settings, CheckCircle2, AlertTriangle, RefreshCw, CloudOff, Loader2, ExternalLink, Clock} from 'lucide-react';
 import BaseModal from './BaseModal';
 import AIConfigEditor from './AIConfigEditor';
+import AgentSettingsEditor from './AgentSettingsEditor';
 import CopyBanner from './CopyBanner';
 import Dropdown from './Dropdown';
 import { useCurrency, CURRENCIES } from '../hooks/useCurrency';
@@ -596,6 +597,7 @@ export default function SettingsModal({
 
             {settingsTab === 'ai' && (<div style={{display: 'flex', flexDirection: 'column', gap: '16px'}}>
                     <AIConfigEditor config={aiConfig} setConfig={setAiConfig}/>
+                    <AgentSettingsEditor/>
                     <div style={{display: 'flex', gap: '8px', marginTop: '16px'}}>
                         <button
                             type="button"
@@ -680,7 +682,7 @@ export default function SettingsModal({
                                 <Import size={16}/> Import Data Backup
                             </h4>
                             <p style={{fontSize: '12px', color: 'var(--text-secondary)', margin: 0}}>
-                                Importing merges backup data over your existing routines, memos, goals, counters, tasks, and content dispatch quotas. Existing items are preserved and new items are added.
+                                Importing merges backup data over your existing routines, memos, goals, counters and tasks. Existing items are preserved and new items are added.
                             </p>
                             <button
                                 onClick={() => fileInputRef.current?.click()}

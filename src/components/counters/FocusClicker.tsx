@@ -1,3 +1,4 @@
+import {useWakeLock} from '../../hooks/useWakeLock';
 import React, {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronLeft, ChevronRight, Minus, Volume2, VolumeX, X} from 'lucide-react';
@@ -38,31 +39,6 @@ function hueOf(hex: string | undefined): number {
     if (!d) return 220;
     const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
     return Math.round(((h * 60) + 360) % 360);
-}
-
-/** Keeps the screen awake while counting (dhikr, reps); silently does nothing where the browser does not allow it. */
-function useWakeLock() {
-    useEffect(() => {
-        type Sentinel = { release: () => Promise<void> };
-        const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Sentinel> } };
-        if (!nav.wakeLock) return;
-        let lock: Sentinel | null = null;
-        let gone = false;
-        const take = () => {
-            if (document.visibilityState !== 'visible') return;
-            nav.wakeLock!.request('screen').then(l => {
-                if (gone) void l.release();
-                else lock = l;
-            }, () => undefined);
-        };
-        take();
-        document.addEventListener('visibilitychange', take);
-        return () => {
-            gone = true;
-            document.removeEventListener('visibilitychange', take);
-            void lock?.release().catch(() => undefined);
-        };
-    }, []);
 }
 
 /**

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import TabBar from './TabBar';
 import PaneSkeleton from './PaneSkeleton';
+import RescanGoalsButton from './RescanGoalsButton';
 import {safeLazy} from '../utils/safeLazy';
 
 const RoutineGoalPane = safeLazy(() => import('./RoutineGoalPane'));
@@ -42,8 +43,10 @@ export default function GoalsPane({
                                       habits, setHabits, allWalletGoals, activeTemplateId, milestones,
                                       onRoutineGoalBadgeClick, onLifeGoalBadgeClick, onNavigateToCoins
                                   }: GoalsPaneProps) {
-    const headerTabs = (<TabBar label="Goal type" tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
-                               style={{marginBottom: '8px', borderBottom: '1px solid var(--panel-border)', background: 'transparent'}}/>);
+    const tabs = (<TabBar label="Goal type" tabs={GOAL_TABS} active={activeLeftTab as GoalTab} onSelect={setActiveLeftTab}
+                         style={{background: 'transparent'}}/>);
+    // Public Mode hides the rescan (it adds private goals); D32: it runs only when asked
+    const headerTabs = isPublicView ? <div className="goals-head">{tabs}</div> : <div className="goals-head">{tabs}<RescanGoalsButton/></div>;
 
     return (<div style={{
         display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', minHeight: 0

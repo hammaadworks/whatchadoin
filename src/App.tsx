@@ -10,7 +10,7 @@ import {askConfirm, confirmThen} from './components/askConfirm';
 import {isPublicItem} from './utils/publicItems';
 import {habitsOf} from './utils/dailyGist';
 import Toast from './components/Toast';
-import SharedToolRegistry from './features/ai/SharedToolRegistry';
+import {browserHasWebMCP} from './features/ai/webmcpSupport';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
 import {getContainerWidth} from './hooks/useContainerWidth';
 import * as React from 'react';
@@ -26,7 +26,7 @@ import QuotesWidget from './components/QuotesWidget';
 import PaneSkeleton from './components/PaneSkeleton';
 import Header from './components/Header';
 import {getVaultMemos, requestMemoOpen} from './services/vaultMemos';
-import {useWebMCPIntegration} from './hooks/useWebMCPIntegration';
+import {useAppTools} from './hooks/useAppTools';
 import type {CalendarSubTab} from './types/ui';
 import {addAppEventListener} from './utils/events';
 import {todayYmd} from './utils/localDate';
@@ -99,13 +99,15 @@ const CalendarPane = safeLazy(() => import('./components/CalendarPane'));
 const TasksPane = safeLazy(() => import('./components/TasksPane'));
 
 const HabitsPane = safeLazy(() => import('./components/HabitsPane'));
-const AIAgentApp = safeLazy(() => import('./components/AIAgentApp'));
+const WhatchadoinAI = safeLazy(() => import('./components/WhatchadoinAI'));
+/** WebMCP (web only, D124): the registry chunk loads only when the browser really has navigator.modelContext. */
+const SharedToolRegistry = safeLazy(() => import('./features/ai/SharedToolRegistry'));
+const WEBMCP = browserHasWebMCP();
 const CountersPane = safeLazy(() => import('./components/CountersPane'));
 
 const WalletModal = safeLazy(() => import('./components/WalletModal'));
 const RoutineModal = safeLazy(() => import('./components/RoutineModal'));
 const SettingsModal = safeLazy(() => import('./components/SettingsModal'));
-const DispatchPane = safeLazy(() => import('./components/dispatch/DispatchPane'));
 const DailyGist = safeLazy(() => import('./components/DailyGist'));
 
 export default function App() {
@@ -266,7 +268,7 @@ export default function App() {
     const [isRoutineDrawerOpen, setIsRoutineDrawerOpen] = useState<boolean>(false);
     const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
     const [isGistOpen, setIsGistOpen] = useState<boolean>(false);
-    const [aiDockState, setAiDockState] = useState<string>('closed'); // 'closed', 'right', 'bottom', 'popped_out'
+    const [aiDockState, setAiDockState] = useState<'closed' | 'right' | 'bottom'>('closed');
 
     useEffect(() => {
         const handleResize = () => {
@@ -371,17 +373,11 @@ export default function App() {
     useEffect(() => {
         const onDock = (e: Event) => {
             const pos = (e as CustomEvent<string>).detail;
-            if (pos === 'closed' || pos === 'right' || pos === 'bottom' || pos === 'popped_out') setAiDockState(pos);
+            if (pos === 'closed' || pos === 'right' || pos === 'bottom') setAiDockState(pos);
         };
         window.addEventListener('wcd:ai-dock', onDock);
         return () => window.removeEventListener('wcd:ai-dock', onDock);
     }, []);
-
-    useEffect(() => {
-        if (aiDockState === 'popped_out') {
-            window.open('/ai', 'whatchadoinAIAgent', 'width=450,height=800,menubar=no,toolbar=no,location=no,status=no');
-        }
-    }, [aiDockState]);
 
     useEffect(() => {
         if (!isEdit(lifeGoals)) return;
@@ -452,66 +448,13 @@ export default function App() {
         setMobileTab('memo');
     }, []);
 
-    const {executeTool} = useWebMCPIntegration({
+    const {executeTool, navigate} = useAppTools({
         setActiveCenterTab,
         setActiveLeftTab,
         setMobileTab,
         setIsLeftPaneExpanded
     });
 
-    const stateRef = useRef({
-        activeRoutine, routines, lifeGoals, moneyGoals, activeCenterTab, activeLeftTab
-    });
-    useEffect(() => {
-        stateRef.current = { activeRoutine, routines, lifeGoals, moneyGoals, activeCenterTab, activeLeftTab };
-    }, [activeRoutine, routines, lifeGoals, moneyGoals, activeCenterTab, activeLeftTab]);
-
-    const executeToolRef = useRef(executeTool);
-    useEffect(() => { executeToolRef.current = executeTool; }, [executeTool]);
-
-    useEffect(() => {
-        const channel = new BroadcastChannel('whatchadoin_ai_channel');
-
-        const broadcastState = () => {
-            const {coins, counters, tasks} = storageManager.getState();
-            const s = stateRef.current;
-            const appState = {
-                activeRoutine: s.activeRoutine,
-                routines: s.routines,
-                lifeGoals: s.lifeGoals,
-                moneyGoals: s.moneyGoals,
-                quickTasks: tasks.quick,
-                coins,
-                counters,
-                activeCenterTab: s.activeCenterTab,
-                activeLeftTab: s.activeLeftTab
-            };
-            channel.postMessage({type: 'STATE_UPDATE', payload: appState});
-        };
-
-        broadcastState();
-
-        channel.onmessage = async (event) => {
-            const data = event.data;
-            if (data.type === 'PING') {
-                broadcastState();
-            } else if (data.type === 'DOCK_COMMAND') {
-                setAiDockState(data.payload);
-            } else if (data.type === 'TOOL_EXECUTION') {
-                const {tool, args, callId} = data;
-                try {
-                    const result = await executeToolRef.current(tool, args || {});
-                    channel.postMessage({
-                        type: 'TOOL_RESULT', callId, status: 'success', result, message: (result as any)?.message
-                    });
-                } catch (err: any) {
-                    channel.postMessage({type: 'TOOL_RESULT', callId, status: 'error', error: err.message});
-                }
-            }
-        };
-
-        return () => channel.close();
-    }, []); // Run only once on mount
     const setRoutineGoals = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({routineGoals: goals});
     const setHabits = (goals: React.SetStateAction<any[]>) => updateActiveRoutine({habits: goals});
     const setTemplates = (templates: any[]) => updateActiveRoutine({templates: templates});
@@ -626,11 +569,10 @@ export default function App() {
                 activeRoutine={activeRoutine}
                 setRoutineModalView={setRoutineModalView as any}
                 setShowRoutineModal={setShowRoutineModal}
-                setAiDockState={setAiDockState as any}
+                setAiDockState={setAiDockState}
                 walletTotal={headerWalletTotal}
                 isPublicView={isPublicView}
                 setIsPublicView={setIsPublicView}
-                activeCenterTab={activeCenterTab}
                 onWalletClick={() => {
                     setActiveLeftTab('money');
                     setMobileTab('goals');
@@ -640,10 +582,6 @@ export default function App() {
                     }, 10);
                 }}
                 onOpenGist={() => setIsGistOpen(true)}
-                onOpenDispatch={() => {
-                    setActiveCenterTab(prev => prev === 'dispatch' ? 'tasks' : 'dispatch');
-                    setMobileTab('myday');
-                }}
             />
 
             <main className={`main-content mobile-tab-${mobileTab} ${isLeftPaneCollapsed ? 'pc-left-collapsed' : ''} ${isRightPaneCollapsed ? 'pc-right-collapsed' : ''}`}
@@ -793,11 +731,7 @@ export default function App() {
                     <div className="mid-pane-content"
                          style={{flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0}}>
                         <TabErrorBoundary tabName={activeCenterTab}>
-                            {activeCenterTab === 'dispatch' ? (
-                                <React.Suspense fallback={<PaneSkeleton/>}>
-                                    <DispatchPane />
-                                </React.Suspense>
-                            ) : activeCenterTab === 'counters' ? (
+                            {activeCenterTab === 'counters' ? (
                                 <React.Suspense fallback={<PaneSkeleton/>}>
                                     <CountersPane isPublicView={isPublicView} focusCounter={focusCounter} />
                                 </React.Suspense>
@@ -896,7 +830,7 @@ export default function App() {
             </main>
 
             <Toast/>
-            <SharedToolRegistry/>
+            {WEBMCP && <React.Suspense fallback={null}><SharedToolRegistry navigate={navigate}/></React.Suspense>}
 
             {/* Mobile Tab Bar */}
             <MobileTabBar
@@ -1013,18 +947,10 @@ export default function App() {
         </div>
         {/* End Main App Container */}
 
-        {/* Docked AI Agent */}
-
-        {aiDockState === 'right' && (<div className="ai-dock-container ai-dock-right">
-            <React.Suspense
-                fallback={<div style={{padding: '20px', color: 'var(--text-secondary)'}}>Loading Assistant...</div>}>
-                <AIAgentApp isDocked={true}/>
-            </React.Suspense>
-        </div>)}
-        {aiDockState === 'bottom' && (<div className="ai-dock-container ai-dock-bottom">
-            <React.Suspense
-                fallback={<div style={{padding: '20px', color: 'var(--text-secondary)'}}>Loading Assistant...</div>}>
-                <AIAgentApp isDocked={true}/>
+        {/* whatchadoin_ai, docked (D124): calls the app's tools directly, in this tab only */}
+        {aiDockState !== 'closed' && (<div className={`ai-dock-container ai-dock-${aiDockState}`}>
+            <React.Suspense fallback={<div className="wai-loading">Loading whatchadoin_ai…</div>}>
+                <WhatchadoinAI executeTool={executeTool} isPublicView={isPublicView}/>
             </React.Suspense>
         </div>)}
 

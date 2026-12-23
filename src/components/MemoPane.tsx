@@ -434,7 +434,11 @@ export default function MemoPane({
                 setVaultMessage(`No note named "${target}" in this vault.`);
                 return;
             }
-            if (isPublicView && !notesRef.current.some(n => n.id === path && n.isPublic)) return;
+            if (isPublicView && !notesRef.current.some(n => n.id === path && n.isPublic)) {
+                // D46 step 5: Public Mode never opens a private memo; say so instead of doing nothing
+                setVaultMessage(notesRef.current.some(n => n.id === path) ? 'Private memo: hidden in Public Mode.' : 'That note is hidden in Public Mode.');
+                return;
+            }
             await openNotePath(path);
         } catch (err) {
             failMessage('Could not open the link', err);
@@ -1485,6 +1489,10 @@ export default function MemoPane({
             if (text.startsWith('§WIKI§') && text.endsWith('§WIKI§')) {
                 const {target, label} = parseWikiLink(text.slice(6, -6));
                 const noteName = label;
+                const linked = notes.find(n => (n.name || '').toLowerCase() === (target.split('/').pop() || '').replace(/\.md$/i, '').toLowerCase());
+                if (isPublicView && linked && !isMemoPublic(linked)) {
+                    return <span className="obsidian-wikilink is-private" title="A private memo: hidden in Public Mode">Private memo</span>;
+                }
                 return (
                     <span
                         role="link"

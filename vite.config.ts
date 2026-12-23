@@ -25,9 +25,6 @@ export function isSameOrigin(headers: Record<string, string | string[] | undefin
     return true;
 }
 
-export const isSafeLaunch = (profile: string, url: string): boolean =>
-    /^[A-Za-z0-9 _-]{1,40}$/.test(profile) && /^https?:\/\//i.test(url);
-
 function localDevBridgePlugin() {
     return {
         name: 'local-dev-bridge',
@@ -149,48 +146,6 @@ function localDevBridgePlugin() {
     }
 }
 
-function chromeLauncherPlugin() {
-    return {
-        name: 'chrome-launcher',
-        configureServer(server: any) {
-            server.middlewares.use('/api/launch-chrome', async (req: any, res: any) => {
-                try {
-                    if (!isSameOrigin(req.headers)) {
-                        res.setHeader('Content-Type', 'application/json');
-                        res.statusCode = 403;
-                        res.end(JSON.stringify({ error: 'Forbidden: same-origin requests only' }));
-                        return;
-                    }
-                    const parsedUrl = new URL(req.url || '', 'http://localhost');
-                    const profile = parsedUrl.searchParams.get('profile') || 'Default';
-                    const targetUrl = parsedUrl.searchParams.get('url') || 'https://google.com';
-                    if (!isSafeLaunch(profile, targetUrl)) {
-                        res.setHeader('Content-Type', 'application/json');
-                        res.statusCode = 400;
-                        res.end(JSON.stringify({ error: 'Invalid profile or url' }));
-                        return;
-                    }
-                    const { execFile } = await import('child_process');
-                    execFile('open', ['-n', '-a', 'Google Chrome', '--args', `--profile-directory=${profile}`, '--', targetUrl], (err) => {
-                        res.setHeader('Content-Type', 'application/json');
-                        if (err) {
-                            res.statusCode = 500;
-                            res.end(JSON.stringify({ error: err.message }));
-                        } else {
-                            res.statusCode = 200;
-                            res.end(JSON.stringify({ success: true }));
-                        }
-                    });
-                } catch (e: any) {
-                    res.statusCode = 500;
-                    res.setHeader('Content-Type', 'application/json');
-                    res.end(JSON.stringify({ error: e?.message || 'Failed to launch Chrome' }));
-                }
-            });
-        }
-    };
-}
-
 // https://vite.dev/config/
 /** macOS: '<LocalHostName>.local' (what a phone on the same Wi-Fi opens); elsewhere none. */
 function localHostName(): string[] {
@@ -199,7 +154,7 @@ function localHostName(): string[] {
 }
 
 export default defineConfig({
-    plugins: [react(), localDevBridgePlugin(), chromeLauncherPlugin()],
+    plugins: [react(), localDevBridgePlugin()],
     resolve: {
         tsconfigPaths: true
     },

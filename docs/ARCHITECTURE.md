@@ -58,3 +58,32 @@ When a user deletes an overarching goal from the side pane (e.g., deleting "Work
 
 - **Animations**: The app utilizes `anime.js` for staggered, physics-based entry animations. Layouts and blocks elegantly float into place on mount.
 - **Progressive Disclosure**: Adding goals is hidden behind interactive expanding toggles to reduce cognitive load and preserve negative space.
+
+## whatchadoin_ai (the in-app AI: chat + Talk), 2026-12-22 batch (D123, D124)
+
+I want one AI inside the planner, the same on the web app and in the Obsidian plugin, on the user's own key.
+
+```
+WhatchadoinAI.tsx (docked right/bottom; phone = full sheet)          TalkView.tsx (Talk, over the chat)
+   │ runTurn (features/ai/agentLoop): ≤10 tool rounds, then words      │ Gemini Live (WebSocket) / OpenAI Realtime (WebRTC)
+   │ systemPrompt + plannerSummary, rebuilt at EVERY model call        │ same prompt (+ spoken rules), countBatcher, yesGate
+   └──────────────┬────────────────────────────────────────────────────┘
+                  ▼
+   createToolRunner (features/ai/aiToolRunner): one runner for both
+     planner tools ──▶ useAppTools.executeTool (this tab only; no BroadcastChannel) ──▶ src/tools/* (same code as the MCP)
+     memo + note tools ──▶ services/agentVault: plugin bridge (rules enforced in obsidian-plugin/agentVault.ts) | JSON memos (web)
+     Public Mode: reads on utils/publicState; a write must find its item in the public view first
+     every planner write: Undo in the toast (features/ai/stateUndo: leaf-level, never overwrites a later edit)
+```
+
+- **Settings** (`services/agentSettings.ts`): name, Safe/Direct, private-memo switch, custom instructions; plugin: data.json via bridge `agentGet/agentSet` (+ instruction files, read-only folders), web: localStorage. Keys stay in `aiConfigStore` (never routine.json).
+- **Instruction files** (D18/R1): plugin op `vaultInstructions`: auto AGENTS.md, else CLAUDE.md at the vault root, or the listed files; 5 files × 20,000 characters, cut with a note.
+- **Safe / Direct** (D19-D21, D43): `obsidian-plugin/agentVault.ts` NoteWriteEngine. Safe: writes only inside the AI folder; elsewhere → proposal file `<aiFolder>/Proposals/…`. Direct: change record `<aiFolder>/changes/<id>.json` + line in `<aiFolder>/Change log.md`, Undo refused when the note changed since. Read-only folders refused in both. Web: the same on JSON memos (snapshots on the device).
+- **Private memos** (D46): every vault read op filters private memos when the plugin setting is off (the app may only add hiding, e.g. in Public Mode); embeds become "[private memo]".
+- **Goal rescan** (D23-D32): `features/ai/goalRescan.ts`; state `settings.goalRescan`.
+- **Talk**: `docs/TALK_MODE.md` (provider facts with links and dates).
+
+### WebMCP: web only (D14, D124)
+The browser tool registry (`features/ai/SharedToolRegistry.tsx`, descriptions and schemas from the one contract, D76b) loads as a lazy chunk only when the browser really has `navigator.modelContext` and the app is not inside Obsidian (`features/ai/webmcpSupport.ts`). The old polyfill (a fake `navigator.modelContext` plus ~70 hidden forms that no outside agent could see) is deleted.
+
+Chrome status, checked 2026-12-22 on Chrome Platform Status (https://chromestatus.com/feature/5117755740913664, read through its JSON API https://chromestatus.com/api/v0/features/5117755740913664): status "Proposed"; origin trial M149-M156 (blink-dev "Intent to Experiment: WebMCP", LGTM 2026-05-18, https://groups.google.com/a/chromium.org/g/blink-dev/c/gmYffo5WOE8, which estimated shipping at M157); the trial was extended twice for desktop, to M162 (2026-09-28) and to M166 (2026-12-11, "for the old API" while a new API shape ships before 166); no shipping milestone is set. So WebMCP stays behind feature detection and its API may change.

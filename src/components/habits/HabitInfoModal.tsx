@@ -31,12 +31,14 @@ interface HabitInfoModalProps {
     onEdit?: () => void;
     /** a tag chip: show all habits with that tag */
     onTagClick: (tag: string) => void;
+    /** Public Mode: a [[link]] to a private memo says so instead of opening it (D46) */
+    isPublicView?: boolean;
 }
 
 /** A habit at a glance: templates, cadence, time, tags, notes (with today's checklist), schedule, linked goals and milestones. */
 export default function HabitInfoModal({
     habit, routineGoals, lifeGoals, moneyGoals, templates, currentTemplate, count, milestones,
-    activeRoutine, onClose, onEdit, onTagClick
+    activeRoutine, onClose, onEdit, onTagClick, isPublicView
 }: HabitInfoModalProps) {
     const hexes = getGoalColor(habit, routineGoals, lifeGoals, moneyGoals);
     const primaryColor = hexes[0] || habit.color || 'var(--accent)';
@@ -147,7 +149,7 @@ export default function HabitInfoModal({
                             Description / Notes
                         </div>
                         <div className="markdown-preview" style={{background: 'var(--surface-light)', padding: '12px', borderRadius: '8px', fontSize: '14px', lineHeight: 1.5}}>
-                            <HabitDesc text={String(habit.desc || habit.notes)}
+                            <HabitDesc text={String(habit.desc || habit.notes)} isPublicView={isPublicView}
                                        checked={activeRoutine?.descChecks?.[todayYmd()]?.[habit.id] || []}
                                        onToggle={(label) => {
                                            // one shared rule (tools/habits toggle_habit_step): counter links move, all steps done ticks the habit

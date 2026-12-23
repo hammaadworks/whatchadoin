@@ -5,7 +5,6 @@ import { taskTools } from './tasks.ts';
 import { coinTools } from './coins.ts';
 import { counterTools } from './counters.ts';
 import { quoteTools } from './quotes.ts';
-import { dispatchTools } from './dispatch.ts';
 import { settingsTools } from './settings.ts';
 import { milestoneTools } from './milestones.ts';
 import { bundleTools } from './bundles.ts';
@@ -17,7 +16,7 @@ import { readTools } from './reads.ts';
 import { progressTools } from './progress.ts';
 import type { SharedTool } from './common.ts';
 
-const all = { ...timelogTools, ...lifeAreaTools, ...taskTools, ...coinTools, ...counterTools, ...quoteTools, ...dispatchTools, ...settingsTools, ...milestoneTools, ...bundleTools, ...goalTools, ...habitTools, ...routineTools, ...scheduleTools, ...readTools, ...progressTools };
+const all = { ...timelogTools, ...lifeAreaTools, ...taskTools, ...coinTools, ...counterTools, ...quoteTools, ...settingsTools, ...milestoneTools, ...bundleTools, ...goalTools, ...habitTools, ...routineTools, ...scheduleTools, ...readTools, ...progressTools };
 export const sharedTools: Record<keyof typeof all, SharedTool> = all;
 export type SharedToolName = keyof typeof sharedTools;
 export const isSharedTool = (name: string): name is SharedToolName => Object.hasOwn(sharedTools, name);
@@ -32,7 +31,7 @@ const ALIASES: Record<string, string> = {
     update_memo: 'edit_memo', remove_memo: 'delete_memo',
     increment_counter: 'update_counter', decrement_counter: 'update_counter', create_counter: 'add_counter',
     rename_counter: 'edit_counter', update_counter_settings: 'edit_counter', remove_counter: 'delete_counter',
-    remove_quote: 'delete_quote', complete_dispatch_slot: 'toggle_dispatch_slot',
+    remove_quote: 'delete_quote',
     add_milestone: 'set_milestone', remove_milestone: 'delete_milestone', complete_habit_bundle: 'toggle_habit_bundle',
     complete_goal: 'toggle_goal', mark_goal_complete: 'toggle_goal', update_goal: 'edit_goal', remove_goal: 'delete_goal',
     update_habit: 'edit_habit', remove_habit: 'delete_habit', log_habit: 'toggle_habit_log', check_habit: 'toggle_habit_log',

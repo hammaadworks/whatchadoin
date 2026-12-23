@@ -11,10 +11,11 @@ export interface AppEventMap {
     whatchadoin_counters_updated: void;
     whatchadoin_coins_updated: void;
     whatchadoin_memos_updated: void;
-    whatchadoin_dispatch_updated: void;
     whatchadoin_milestones_updated: Record<string, string>;
     whatchadoin_open_memo: void;
     ai_config_updated: unknown;
+    /** whatchadoin_ai behaviour settings changed (services/agentSettings). */
+    whatchadoin_agent_settings: unknown;
     'app:toast': ToastDetail;
     'close-routine-drawer': void;
     'open-wallet-view': void;

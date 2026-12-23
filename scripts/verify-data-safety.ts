@@ -181,20 +181,16 @@ assert(fs.existsSync(p3) && JSON.parse(fs.readFileSync(p3, 'utf-8')).lineage, 'm
 ok('missing file still creates a default (with lineage)');
 
 // ---------- F4 ----------
-console.log('Test 4: F4 launch-chrome and bridge guards');
-const { isSameOrigin, isSafeLaunch } = await import('../vite.config.ts');
+console.log('Test 4: F4 bridge guards');
+const { isSameOrigin } = await import('../vite.config.ts');
 const { stateProblem, stateJsonProblem } = await import('../src/utils/stateShape.ts');
-assert(!isSafeLaunch('Default', '--renderer-cmd-prefix=calc'), 'flag url accepted');
-assert(!isSafeLaunch('Default', 'file:///etc/passwd'), 'file url accepted');
-assert(!isSafeLaunch('../x', 'https://a.com'), 'bad profile accepted');
-assert(isSafeLaunch('Profile 1', 'https://example.com/x?y=1'), 'good url rejected');
 assert(!isSameOrigin({ host: 'localhost:5174', origin: 'https://evil.example' }), 'cross-origin accepted');
 assert(!isSameOrigin({ host: 'localhost:5174', referer: 'https://evil.example/p' }), 'cross referer accepted');
 assert(!isSameOrigin({ host: 'localhost:5174', 'sec-fetch-site': 'cross-site' }), 'cross-site accepted');
 assert(isSameOrigin({ host: 'localhost:5174', origin: 'http://localhost:5174' }), 'same origin rejected');
 assert(isSameOrigin({ host: 'mac.local:5174', origin: 'http://mac.local:5174', 'sec-fetch-site': 'same-origin' }), 'LAN same origin rejected');
 assert(isSameOrigin({ host: 'localhost:5174' }), 'plain no-header request (curl, MCP) rejected');
-ok('helpers reject flags, bad profiles, cross-origin; accept same-origin and plain clients');
+ok('helpers reject cross-origin; accept same-origin and plain clients');
 
 // One gate for every writer (plugin, dev server, MCP): they used to disagree (plugin + dev server took {revision, routines: []}).
 {
@@ -212,8 +208,6 @@ ok('one state gate: partial, empty or foreign payloads refused by every writer')
 const base = process.env.SAFETY_BASE_URL; // optional live check: SAFETY_BASE_URL=http://localhost:5174
 if (base) {
     const host = new URL(base).host;
-    const bad = await fetch(`${base}/api/launch-chrome?url=--renderer-cmd-prefix%3Dtouch`);
-    assert.strictEqual(bad.status, 400, 'live: flag url not rejected');
     const xo = await fetch(`${base}/api/state`, { headers: { Origin: 'https://evil.example' } });
     assert.strictEqual(xo.status, 403, 'live: cross-origin GET not rejected');
     const xp = await fetch(`${base}/api/state`, { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{}' });
@@ -224,7 +218,7 @@ if (base) {
     assert.strictEqual(bp.status, 400, 'live: invalid state payload not rejected');
     const sc = await fetch(`${base}/api/sync-config`);
     if (sc.ok) assert(!('gistToken' in await sc.json()), 'live: token returned');
-    ok('live server: 400/403/403/403/400 and no token in sync-config');
+    ok('live server: 403/403/403/400 and no token in sync-config');
 }
 
 { // a refused save says so once and stops (it used to re-queue the same revision every 200 ms, silently)

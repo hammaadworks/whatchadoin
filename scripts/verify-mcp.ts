@@ -48,8 +48,7 @@ const fixture = {
     tasks: { quick: [] },
     counters: [{ id: 'c1', name: 'Zikr', cadence: 'daily', targetCount: 10, todayCount: 4, backlog: 0, lastActiveDate: daysAgo(3), createdAt: 1 }],
     milestones: {}, coins: { entries: [], targets: {} }, quotes: [],
-    settings: { currency: 'USD', aiConfig: { activeProfileId: 'p1', apiKey: 'sk-top', profiles: [{ id: 'p1', name: 'x', provider: 'gemini', apiKey: 'sk-secret' }] } },
-    contentDispatch: null
+    settings: { currency: 'USD', aiConfig: { activeProfileId: 'p1', apiKey: 'sk-top', profiles: [{ id: 'p1', name: 'x', provider: 'gemini', apiKey: 'sk-secret' }] } }
 };
 fs.writeFileSync(statePath, JSON.stringify(fixture, null, 2));
 
@@ -134,8 +133,7 @@ for (const [tool, args] of [
     ['set_milestone', { date: '2026-12-01', name: 'Launch' }],
     ['create_template', { name: 'Ramadan' }],
     ['create_routine', { name: 'Test Routine' }],
-    ['schedule_myday_block', { name: 'Pushups', startTime: 420, duration: 10, templateId: 't1' }],
-    ['add_dispatch_slot', { platformId: 'ig', title: 'Reel 1' }]
+    ['schedule_myday_block', { name: 'Pushups', startTime: 420, duration: 10, templateId: 't1' }]
 ] as const) {
     const first = await call(tool, args);
     const second = await call(tool, args);
@@ -180,9 +178,6 @@ const tl = disk().timeLogs[0];
 assert.equal(tl.start, '09:00'); assert.equal(tl.end, '09:45'); assert.equal(tl.note, 'deep work');
 await call('delete_timelog', { logId: tl.id });
 assert.equal(disk().timeLogs.length, 0);
-await call('toggle_dispatch_slot', { slotId: 'slotA' });
-assert.deepEqual(disk().contentDispatch.days[today].completedSlotIds, ['slotA']);
-assert.equal(disk().contentDispatch.days[today].adHocSlots[0].title, 'Reel 1');
 await call('create_memo', { name: 'Life vision', content: 'y', isLife: true });
 assert.equal(disk().plans.lifePlans[0].name, 'Life vision');
 assert.equal((await call('read_memos')).totalMemos, 2);
@@ -296,7 +291,8 @@ assert.deepEqual(gist.counters.map((c: any) => c.id), ['c1'], 'pinned counters o
 assert.ok(['today', 'target', 'carried', 'quickSteps'].every(k => k in gist.counters[0]));
 const carriedIds = gist.carriedOver.map((c: any) => c.habitId);
 assert.ok(carriedIds.includes('h1') && !carriedIds.includes('h2'), 'missed days carry over, carryOver:false never does');
-assert.ok(['score', 'habits', 'tasks', 'milestones', 'money', 'journal', 'tomorrow', 'dispatch'].every(k => k in gist));
+assert.ok(['score', 'habits', 'tasks', 'milestones', 'money', 'journal', 'tomorrow'].every(k => k in gist));
+assert.ok(!('dispatch' in gist), 'no content dispatch (removed 2026-12-22)');
 assert.ok(!('closed' in gist), 'no close-the-day state (removed 2026-12-07)');
 res = await call('add_journal_entry', { text: 'tested the gist\nsmall diffs win' });
 await assert.rejects(() => call('add_journal_entry', { text: '  ' }), /text is required/);

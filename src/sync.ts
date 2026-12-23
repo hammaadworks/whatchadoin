@@ -472,7 +472,6 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             // union by id, local wins (an import on a new device keeps the backup's areas and their members)
             ...(local.settings.lifeAreas || remote.settings.lifeAreas ? { lifeAreas: unionById(local.settings.lifeAreas ?? [], remote.settings.lifeAreas ?? []) } : {})
         },
-        contentDispatch: local.contentDispatch || remote.contentDispatch,
         // union by id, local wins (as tasks and coins)
         timeLogs: unionById(local.timeLogs, remote.timeLogs),
         // the running timer is this device's: keep it, never revive one stopped here

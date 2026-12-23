@@ -83,7 +83,7 @@ ok('coins: add (date, dedupe, validation, No earnings, Public), target, read, de
 }
 ok('counters: add (dedupe), update (clamp, why), reset (logged, backlog), edit target from today, read, delete');
 
-// ---------- quotes, dispatch, currency ----------
+// ---------- quotes, currency ----------
 {
     let s: any = createDefaultState();
     s = run('add_quote', s, { text: ' Keep going. ', author: 'Me' }).state;
@@ -92,21 +92,10 @@ ok('counters: add (dedupe), update (clamp, why), reset (logged, backlog), edit t
     assert.equal(run('delete_quote', s, { text: 'keep' }).state.quotes.length, 0);
     assert.throws(() => run('delete_quote', s, { text: 'nope' }), /not found/);
 
-    s.contentDispatch = { personas: [{ id: 'p', name: 'Me', handle: '@me', platforms: [{ id: 'ig', platform: 'instagram', label: 'IG', weeklySchedule: { 1: [{ id: 'mon1', title: 'Monday reel' }] } }] }], days: {} };
-    s = run('add_dispatch_slot', s, { platformId: 'ig', title: 'Extra post', date: '2026-12-07' }).state;
-    assert.equal(run('add_dispatch_slot', s, { platform: 'ig', title: 'extra POST', date: '2026-12-07' }).result.deduped, true);
-    s = run('toggle_dispatch_slot', s, { slotId: 'mon1', date: '2026-12-07' }).state;
-    const day = run('read_dispatch', s, { date: '2026-12-07' }).result;
-    assert.deepEqual(day.platforms[0].slots.map((x: any) => [x.title, x.completed]), [['Monday reel', true], ['Extra post', false]], 'template + ad-hoc slots, resolved for the day');
-    assert.deepEqual([day.metrics.completed, day.metrics.total], [1, 2]);
-    assert.equal(run('toggle_dispatch_slot', s, { slotId: 'mon1', date: '2026-12-07', completed: true }).result.completed, true, 'an explicit state is kept, not flipped');
-    s.contentDispatch.days['2026-10-01'] = { completedSlotIds: ['x'], adHocSlots: [] };
-    assert.equal(run('toggle_dispatch_slot', s, { slotId: 'mon1' }).state.contentDispatch.days['2026-10-01'], undefined, 'saved like the tab: old days pruned');
-
     assert.equal(run('set_currency', s, { currency: ' inr ' }).state.settings.currency, 'INR');
     assert.throws(() => run('set_currency', s, { currency: 'rupees' }), /3-letter/);
 }
-ok('quotes (dedupe, author), dispatch (resolved day, metrics, dedupe, prune), currency');
+ok('quotes (dedupe, author), currency');
 
 // ---------- milestones (dedupe, Public switch by identity, delete ONE) and bundles ----------
 {

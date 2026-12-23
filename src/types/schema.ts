@@ -115,6 +115,19 @@ export interface SettingsState {
     lifeAreas?: LifeArea[];
     /** "Week starts on": 0 = Sunday (absent) ... 6 = Saturday; every weekly rule follows it (utils/localDate weekStartOf, D114). */
     weekStart?: number;
+    /** whatchadoin_ai's goal rescan (D23-D32, utils/loadState sanitizeGoalRescan). */
+    goalRescan?: GoalRescanState;
+}
+
+export interface GoalRescanState {
+    /** ISO time of the last rescan; only notes changed after it are read (D24). */
+    lastRescanAt?: string;
+    /** Normalized names of goals the user deleted after a rescan added them: never re-added (D31; clearable in Settings → AI). */
+    doNotReAdd: string[];
+    /** Goals rescans added (id + name), so a later rescan can tell which of them the user deleted. */
+    added: Array<{ id: string; name: string }>;
+    /** A rescan cut short (page limit or a model error) goes on strictly after this note (mtime + path or memo id). */
+    cursor?: { mtime: number; key: string };
 }
 
 /** The one running habit timer (▶/■); its start lives in state so it survives a reload. */
@@ -148,7 +161,6 @@ export interface WhatchadoinState {
     coins: CoinsState;
     quotes: QuoteItem[];
     settings: SettingsState;
-    contentDispatch: any | null;
     /** Time entries, shared across routines (utils/timeLog.ts); minutes are derived from start/end. */
     timeLogs: TimeEntry[];
     timer?: RunningTimer;

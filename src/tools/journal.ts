@@ -7,7 +7,6 @@ import { beatStatus, carriesOver, getTargetForDate, measureOf, winRule } from '.
 import { rolloverScoped } from '../utils/counterScope.ts';
 import { appendJournalMemo, buildDailyGist, habitsOf } from '../utils/dailyGist.ts';
 import { tickHabits } from './habits.ts';
-import { dispatchDataOf, getResolvedPlatformSlots } from '../utils/dispatchModel.ts';
 import { entriesOn, journalEntry, journalMemoId, journalTitle, monthsBetween, parseJournal, type Mentionable } from '../utils/journal.ts';
 import { todayYmd } from '../utils/localDate.ts';
 import { activeRoutine, type ToolCtx, type ToolOut } from './common.ts';
@@ -110,7 +109,7 @@ const tools = {
         return { state, result: { success: true, date, note, message: `Journal entry added to ${note}.` } };
     },
 
-    /** The day as the Daily Gist shows it (D48): habits, tasks, milestones, money, counters, dispatch and today's journal. */
+    /** The day as the Daily Gist shows it (D48): habits, tasks, milestones, money, counters and today's journal. */
     read_daily_gist: async ({ store, get }, i = {}, ctx = {}) => {
         const date = dateOf(i, ctx);
         const today = ctx.today ?? todayYmd();
@@ -124,12 +123,9 @@ const tools = {
             const aim = winRule(c) === 'beat' ? { goal: 'beat last', bar: beatStatus(c).bar } : { target: getTargetForDate(c, date), carried: carriesOver(c) ? c.backlog || 0 : 0 };
             return [{ id: c.id, name: c.name, cadence: c.cadence, measure: measureOf(c), unit: c.unit, today: c.todayCount || 0, ...aim, quickSteps: c.quickSteps || [1, 5, 10] }];
         });
-        const dispatch = dispatchDataOf(s.contentDispatch);
-        const slots = dispatch.personas.flatMap((p) => (p.platforms || []).flatMap((pl) => getResolvedPlatformSlots(dispatch, date, pl)
-            .map((x) => ({ id: x.id, title: x.title, platform: pl.label || pl.id, completed: x.completed }))));
         const { note, text } = await store.read(date.slice(0, 7));
         const { counterIds: _ids, ...rest } = gist;
-        return { result: { ...rest, counters, dispatch: slots, journal: { note, today: entriesOn(text, date) } } };
+        return { result: { ...rest, counters, journal: { note, today: entriesOn(text, date) } } };
     }
 } satisfies Record<string, JournalTool>;
 
