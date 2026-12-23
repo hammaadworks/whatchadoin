@@ -9,7 +9,7 @@ import {counterInRoutine} from '../utils/counterScope';
 import {byWeekOrder} from '../utils/localDate';
 import {useAppState} from '../hooks/useAppState';
 import {useToday} from '../hooks/useToday';
-import {buildDailyGist, clock, habitsOf, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
+import {buildDailyGist, clock, habitsOf, retickInputs, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
 import {runTool} from '../services/sharedTools';
 import {addJournalEntry, addMissedNotes, journalTargetFor, missedNotedToday} from '../services/journalStore';
 import type {JournalTarget} from '../services/vaultMemos';
@@ -196,18 +196,18 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
     const tickHabit = (h: GistHabit) => {
         // unticking clears every day it was ticked (a weekly habit may be ticked on two days); ticking marks today
         const dates = h.done ? (h.doneDays.length ? h.doneDays : [today]) : [today];
-        // Undo of an untick puts back a "done late" mark too (the untick clears it)
-        const lateDone = routine.lateDone as Record<string, Record<string, unknown>> | undefined;
-        const lateAt = new Map(h.done ? dates.filter(d => lateDone?.[d]?.[h.id]).map(d => [d, String(lateDone![d]![h.id])]) : []);
-        const set = (completed: boolean) => dates.forEach(date => runTool('toggle_habit_log', {
-            habitId: h.id, date, completed, ...(completed && lateAt.has(date) ? {late: true, at: lateAt.get(date)} : {})
-        }));
+        // Undo of an untick puts back the time it was ticked (D150) and its "done late" mark, each with its own time
+        const back = new Map(h.done ? dates.map(d => [d, retickInputs(routine, d, h.id)]) : []);
+        const set = (completed: boolean) => dates.forEach(date =>
+            runTool('toggle_habit_log', {habitId: h.id, date, completed, ...(completed ? back.get(date) : {})}));
         set(!h.done);
         announceTick({habitId: h.id, name: h.name, date: today, done: !h.done, undo: () => set(h.done)});
     };
     const tickLate = (habitId: string, name: string, date: string, done: boolean) => {
+        // Undo of an untick puts back when it was ticked (D150) and its "done late" time, each its own
+        const back = done ? {} : retickInputs(routine, date, habitId);
         runTool('toggle_habit_log', {habitId, date, completed: done, late: true});
-        announceTick({name, date, done, undo: () => runTool('toggle_habit_log', {habitId, date, completed: !done, late: true})});
+        announceTick({name, date, done, undo: () => runTool('toggle_habit_log', {habitId, date, completed: !done, late: true, ...back})});
     };
     // the name opens the description: habit info sits over the Gist; a counter lives in Counters, so the Gist steps aside
     const openHabit = (id: string) => dispatchAppEvent('open-habit-info', String(id));

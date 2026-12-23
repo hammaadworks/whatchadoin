@@ -5,7 +5,7 @@
  */
 import type {WhatchadoinState} from '../../types/schema';
 import {activeRoutine} from '../../tools/common';
-import {dueOn, habitsOf} from '../../utils/dailyGist';
+import {doneTimeOf, dueOn, habitsOf} from '../../utils/dailyGist';
 import {counterInRoutine, counterPeriodActive, rolloverScoped} from '../../utils/counterScope';
 import {getTargetForDate} from '../../utils/counterModel';
 import {stepLabels, stepsDone} from '../../utils/habitSteps';
@@ -17,7 +17,8 @@ export interface PlannerSummary {
     weekday: string;
     publicMode: boolean;
     activeRoutine: {id: string; name: string};
-    habitsToday: Array<{id: string; name: string; done: boolean; steps?: Array<{step: string; done: boolean}>}>;
+    /** `doneAt`: when it was ticked today, 24 h local "HH:MM" (D150). */
+    habitsToday: Array<{id: string; name: string; done: boolean; doneAt?: string; steps?: Array<{step: string; done: boolean}>}>;
     openTasks: number;
     counters: Array<{id: string; name: string; today: number; target: number}>;
 }
@@ -33,7 +34,8 @@ export function plannerSummary(state: WhatchadoinState, today: string, publicMod
         habitsToday: habitsOf(r).filter(h => dueOn(h, r, today)).map(h => {
             const done = new Set(stepsDone(r, today, h));
             const steps = stepLabels(h).map(step => ({step, done: done.has(step)}));
-            return {id: h.id, name: h.name, done: logs[h.id] === true, ...(steps.length ? {steps} : {})};
+            const at = logs[h.id] === true ? doneTimeOf(r, today, h.id) : undefined;
+            return {id: h.id, name: h.name, done: logs[h.id] === true, ...(at ? {doneAt: at.time} : {}), ...(steps.length ? {steps} : {})};
         }),
         openTasks: s.tasks.quick.filter(t => !t.completed).length,
         counters: s.counters.filter(c => counterInRoutine(c, r.id)).map(c0 => {

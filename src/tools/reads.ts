@@ -2,7 +2,7 @@
 import type { Habit, TemplateBlock } from '../types/routine.ts';
 import type { WhatchadoinState } from '../types/schema.ts';
 import { getAllWalletGoals, parseDuration, walletTotal } from '../utils.ts';
-import { dueOn, habitsOf } from '../utils/dailyGist.ts';
+import { doneTimeOf, dueOn, habitsOf } from '../utils/dailyGist.ts';
 import { getTargetForDate } from '../utils/counterModel.ts';
 import { counterInRoutine, counterPeriodActive, rolloverScoped } from '../utils/counterScope.ts';
 import { todayYmd } from '../utils/localDate.ts';
@@ -25,8 +25,9 @@ function blockView(b: TemplateBlock) {
 const walletRemaining = (s: WhatchadoinState) => walletTotal(getAllWalletGoals(s.goals.life, activeRoutine(s).routineGoals, s.goals.money));
 
 export const readTools = {
-    read_state: (s) => {
+    read_state: (s, _i = {}, ctx = {}) => {
         const active = activeRoutine(s);
+        const today = ctx.today ?? todayYmd();
         const pub = <T extends { isPublic?: unknown }>(x: T) => ({ ...x, isPublic: Boolean(x.isPublic) });
         return {
             result: {
@@ -40,7 +41,9 @@ export const readTools = {
                 dayMapping: normalizeDayMapping(active.dayMapping as Record<string, string>),
                 habits: habitsOf(active).map((h) => {
                     const d = habitMinutes(h);
-                    return { id: h.id, name: h.name, desc: h.desc || '', duration: d, time: h.time || `${d}m`, type: h.type || 'daily', color: h.color || undefined, areaId: h.areaId, routineGoalIds: ids(h.routineGoalIds, h.routineGoalId), lifeGoalIds: ids(h.lifeGoalIds), moneyGoalIds: ids(h.moneyGoalIds), isPublic: Boolean(h.isPublic) };
+                    // when it was ticked today (D150); the full history stays in the file, not in every read (tokens)
+                    const doneAt = active.dailyLogs?.[today]?.[h.id] === true ? doneTimeOf(active, today, h.id) : undefined;
+                    return { id: h.id, name: h.name, desc: h.desc || '', duration: d, time: h.time || `${d}m`, type: h.type || 'daily', color: h.color || undefined, areaId: h.areaId, routineGoalIds: ids(h.routineGoalIds, h.routineGoalId), lifeGoalIds: ids(h.lifeGoalIds), moneyGoalIds: ids(h.moneyGoalIds), isPublic: Boolean(h.isPublic), ...(doneAt ? { doneAt } : {}) };
                 }),
                 lifeGoals: s.goals.life.map(pub),
                 routineGoals: (active.routineGoals || []).map(pub),
@@ -86,6 +89,9 @@ export const readTools = {
         const logs = (active.dailyLogs as Record<string, Record<string, boolean>> | undefined)?.[date] || {};
         const progress = (active.habitProgress as Record<string, Record<string, { current?: number }>> | undefined)?.[date] || {};
         const completed = due.filter((h) => logs[h.id] === true).map((h) => h.name);
+        // every habit ticked that day (due or extra) in the order it was ticked, with its time (D150)
+        const doneOrder = habitsOf(active).filter((h) => logs[h.id] === true).flatMap((h) => { const at = doneTimeOf(active, date, h.id); return at ? [{ name: h.name, ...at }] : []; })
+            .sort((a, b) => Date.parse(a.iso) - Date.parse(b.iso));
         const pending = due.filter((h) => logs[h.id] !== true).map((h) => ({ name: h.name, remainingMinutes: Math.max(0, habitMinutes(h) - (progress[h.id]?.current || 0)) }));
         const tasks = s.tasks.quick.filter((t) => !t.completed).map((t) => t.name);
         // D107: the active routine's counters (life + its own); a routine counter off its days has no target today
@@ -100,7 +106,7 @@ export const readTools = {
         return {
             result: {
                 date, activeRoutine: active.name,
-                habits: { total: due.length, completedCount: completed.length, pendingCount: pending.length, completionRate: `${rate}%`, completed, pending },
+                habits: { total: due.length, completedCount: completed.length, pendingCount: pending.length, completionRate: `${rate}%`, completed, pending, doneOrder },
                 pendingQuickTasks: { count: tasks.length, tasks: tasks.slice(0, 10) },
                 counters,
                 quote: q?.text ? `"${q.text}" - ${q.author || 'Anonymous'}` : undefined

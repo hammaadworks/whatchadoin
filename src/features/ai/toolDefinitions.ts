@@ -324,7 +324,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_state",
-            description: "Reads comprehensive app state including all routines, goals, and active context.",
+            description: "Reads comprehensive app state including all routines, goals, and active context. dailyLogs = date -> habitId -> done; each habit ticked today carries doneAt {time: 24 h local HH:MM, iso} (ticks from 2026-12-24 on; other days: get_daily_summary or read_daily_gist with a date).",
             parameters: {
                 type: "object",
                 properties: {}
@@ -603,7 +603,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "toggle_habit_log",
-            description: "Checks or unchecks a habit for a given date in the daily log (defaults to today). A habit with description steps ticks or unticks all its steps too, and their counter links (+34 @Counter/Item) add or take back their amounts.",
+            description: "Checks or unchecks a habit for a given date in the daily log (defaults to today). A tick saves when it was ticked (doneAt, now; a habit already done keeps its first time), an untick removes it. A habit with description steps ticks or unticks all its steps too, and their counter links (+34 @Counter/Item) add or take back their amounts.",
             parameters: {
                 type: "object",
                 properties: {
@@ -612,7 +612,8 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
                     date: { type: "string", description: "Date string in YYYY-MM-DD format (defaults to today)" },
                     completed: { type: "boolean", description: "Explicit completion status (true/false). Inverts current state if omitted." },
                     late: { type: "boolean", description: "Marks a missed past day done late (the Daily Gist's carried-over days)." },
-                    instances: { type: "object", description: "App use: a habit planned in several blocks, block key -> done (the habit is ticked only when its done state changes)." }
+                    instances: { type: "object", description: "App use: a habit planned in several blocks, block key -> done, or the ISO time it was ticked (the habit is ticked only when its done state changes)." },
+                    at: { type: "string", description: "App use (Undo): the ISO time the habit was first ticked, put back instead of now." }
                 }
             }
         }
@@ -1026,7 +1027,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "get_daily_summary",
-            description: "Returns a complete daily briefing in one shot: habits due that day (completed and pending, with completion rate), pending quick tasks, counter progress vs targets, and a quote of the day.",
+            description: "Returns a complete daily briefing in one shot: habits due that day (completed and pending, with completion rate; doneOrder = every habit ticked that day in the order it was ticked, with time HH:MM and iso), pending quick tasks, counter progress vs targets, and a quote of the day.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1214,7 +1215,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_daily_gist",
-            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journal.note (the note today's entry goes to) and journal.today (today's entries, from every note that holds them), and tomorrow's first block and special habits.",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too; a done habit has doneAt {time: 24 h local HH:MM, iso}, when it was ticked), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journal.note (the note today's entry goes to) and journal.today (today's entries, from every note that holds them), and tomorrow's first block and special habits.",
             parameters: {
                 type: "object",
                 properties: {

@@ -5,7 +5,7 @@
  */
 import type { Habit, Routine } from '../types/routine.ts';
 import type { WhatchadoinState } from '../types/schema.ts';
-import { carriesOver, dueOn, habitsOf } from '../utils/dailyGist.ts';
+import { carriesOver, dueOn, habitsOf, stampDoneAt } from '../utils/dailyGist.ts';
 import { datesBetween, todayYmd } from '../utils/localDate.ts';
 import {nowIso, type SharedTool, type ToolCtx} from './common.ts';
 import { habitMinutes } from './reads.ts';
@@ -73,9 +73,11 @@ export const progressTools = {
             if (!habits.length) continue;
             const logs: Logs = { ...(r0.dailyLogs as Logs) };
             const progress: Progress = { ...(r0.habitProgress as Progress) };
+            let doneAt = r0.doneAt;
             const dates = datesOf(r0, today);
             const set = (d: string, h: Habit, current: number, target: number) => {
                 logs[d] = { ...(logs[d] || {}), [h.id]: current >= target };
+                doneAt = stampDoneAt(doneAt, d, h.id, current >= target, nowIso(ctx)); // a backfill says when it was filled (D150)
                 progress[d] = { ...(progress[d] || {}), [h.id]: { current, target, unit: 'minutes', updatedAt: nowIso(ctx) } };
             };
             for (const h of habits) {
@@ -96,7 +98,7 @@ export const progressTools = {
                     filled.push({ routine: r0.name, habit: h.name, date: d, minutesFilled: give, completed: current + give >= target });
                 }
             }
-            state = withRoutine(state, { ...r0, dailyLogs: logs, habitProgress: progress });
+            state = withRoutine(state, { ...r0, dailyLogs: logs, habitProgress: progress, ...(doneAt ? { doneAt } : {}) });
         }
         const message = filled.length
             ? `Filled ${filled.map((f) => `${f.habit} on ${f.date} (${f.minutesFilled}m)`).join(', ')}${left > 0 ? `. Surplus ${left}m available.` : '.'}`
@@ -128,6 +130,8 @@ export const progressTools = {
         const state = withRoutine(s, {
             ...active,
             dailyLogs: { ...logs, [date]: { ...(logs?.[date] || {}), [habit.id]: done } },
+            // the progress that completes it is its tick (D150); a habit already done keeps its first time
+            ...(done && logs?.[date]?.[habit.id] !== true ? { doneAt: stampDoneAt(active.doneAt, date, habit.id, true, nowIso(ctx)) } : {}),
             habitProgress: { ...progress, [date]: { ...(progress?.[date] || {}), [habit.id]: { current, target, unit, updatedAt: nowIso(ctx) } } }
         });
         const remaining = Math.max(0, target - current - logged);

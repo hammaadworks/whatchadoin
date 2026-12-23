@@ -5,8 +5,8 @@
  */
 import type { Habit, Routine } from '../types/routine.ts';
 import type { WhatchadoinState } from '../types/schema.ts';
-import { parseDuration } from '../utils.ts';
-import { habitsOf, setHabitsDone } from '../utils/dailyGist.ts';
+import { isIsoTime, parseDuration } from '../utils.ts';
+import { doneAtOf, habitsOf, NO_TIME, setHabitsDone, stampDoneAt, type TickOpts } from '../utils/dailyGist.ts';
 import { stepLabels, stepsDone, withStepsDone } from '../utils/habitSteps.ts';
 import { parseCounterLinks, resolveCounterLink } from '../utils/counterLinks.ts';
 import { inCurrentPeriod, recordCounterDelta, recordPastDelta } from './counters.ts';
@@ -17,7 +17,7 @@ import { withoutHabit } from '../utils/templateBlocks.ts';
 import { findByNameOrId } from '../utils/lookup.ts';
 import { startsPublic } from '../utils/publicItems.ts';
 import { DAYS_OF_WEEK } from '../utils/time.ts';
-import { activeRoutine, deduped, findExisting, newId, normName, pickName, withActiveRoutine, type Inputs, type SharedTool, type ToolCtx } from './common.ts';
+import { activeRoutine, deduped, findExisting, newId, normName, nowIso, pickName, withActiveRoutine, type Inputs, type SharedTool, type ToolCtx } from './common.ts';
 import { applyColourChoice } from './lifeAreas.ts';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -104,7 +104,7 @@ function moveLinkedCounters(s: WhatchadoinState, h: Habit, before: string[], aft
  * Ticks habits through THE tick rule (setHabitsDone) and moves the counters their steps link to, so a tick in the
  * list, the Gist, a bundle, the island or the MCP adds the same amounts as ticking the steps one by one.
  */
-export function tickHabits(s: WhatchadoinState, date: string, ids: string[], done: boolean, opts: { late?: boolean; at?: string; routineId?: string } = {}, ctx: ToolCtx = {}): WhatchadoinState {
+export function tickHabits(s: WhatchadoinState, date: string, ids: string[], done: boolean, opts: Omit<TickOpts, 'keepSteps'> & { routineId?: string } = {}, ctx: ToolCtx = {}): WhatchadoinState {
     // the routine that holds the habits (a timer can outlive a routine switch); else the active one
     const r = (opts.routineId && s.routines.find(x => x.id === opts.routineId)) || activeRoutine(s);
     // only habits whose done state changes: a repeated tick (MCP, bundle, journal) never adds counter amounts twice
@@ -113,7 +113,9 @@ export function tickHabits(s: WhatchadoinState, date: string, ids: string[], don
     if (!ids.length) return s;
     const habits = ids.map(id => habitsOf(r).find(h => h.id === id)).filter((h): h is Habit => !!h);
     const before = new Map(habits.map(h => [h.id, stepsDone(r, date, h)]));
-    let next: WhatchadoinState = { ...s, routines: s.routines.map(x => (x.id === r.id ? { ...x, ...setHabitsDone(x, date, ids, done, opts) } : x)) };
+    // when it was ticked (D150): an Undo passes the original time, or null when the tick it restores had none
+    const tick = { ...opts, at: opts.at === null ? null : opts.at || nowIso(ctx) };
+    let next: WhatchadoinState = { ...s, routines: s.routines.map(x => (x.id === r.id ? { ...x, ...setHabitsDone(x, date, ids, done, tick) } : x)) };
     const r2 = next.routines.find(x => x.id === r.id)!;
     for (const h of habits) next = moveLinkedCounters(next, h, before.get(h.id) || [], stepsDone(r2, date, h), date, ctx);
     return next;
@@ -221,13 +223,26 @@ export const habitTools = {
         // only when its state changes, so ticking one block never clears the day's steps.
         const instances = i.instances && typeof i.instances === 'object' ? Object.entries(i.instances as Record<string, unknown>) : null;
         const wasDone = logs?.[date]?.[h.id] === true;
-        // `at`: an Undo puts back the original "done late" time
-        const at = late && typeof i.at === 'string' ? i.at : undefined;
-        let state = instances && completed === wasDone ? s : tickHabits(s, date, [h.id], completed, { late, ...(at ? { at } : {}) }, ctx);
+        // An Undo puts back the time it was first ticked (`at`, D150; "none" = the tick it restores had no time) and,
+        // separately, its "done late" time (`lateAt`; an older caller's `at` with `late` still sets both)
+        const noTime = completed && i.at === NO_TIME;
+        const at = completed && isIsoTime(i.at) ? i.at : undefined;
+        const lateAt = late && isIsoTime(i.lateAt) ? i.lateAt : undefined;
+        const priorAt = doneAtOf(activeRoutine(s), date, h.id); // a habit ticked whole: its blocks inherit its time
+        let state = instances && completed === wasDone ? s : tickHabits(s, date, [h.id], completed, { late, ...(noTime ? { at: null } : at ? { at } : {}), ...(lateAt ? { lateAt } : {}) }, ctx);
+        // a block's value is true/false, or the ISO time it was ticked (its Undo puts that time back); its time is kept like the habit's
         if (instances) state = withActiveRoutine(state, (r) => {
             const day = { ...((r.dailyLogs as Record<string, Record<string, boolean>> | undefined)?.[date] || {}) };
-            for (const [key, on] of instances) if (on) day[key] = true; else delete day[key];
-            return { dailyLogs: { ...(r.dailyLogs || {}), [date]: day } };
+            let doneAt = r.doneAt;
+            for (const [key, on] of instances) {
+                // NO_TIME (a block, or the whole tick) = its time is unknown: the habit's own time if given, never now
+                const blockAt = isIsoTime(on) ? on : at || priorAt || (noTime || on === NO_TIME ? undefined : nowIso(ctx));
+                // a block already ticked keeps its time and never gets an invented one (ticked before D150)
+                if (!on) doneAt = stampDoneAt(doneAt, date, key, false, '');
+                else if (!day[key] && blockAt) doneAt = stampDoneAt(doneAt, date, key, true, blockAt);
+                if (on) day[key] = true; else delete day[key];
+            }
+            return { dailyLogs: { ...(r.dailyLogs || {}), [date]: day }, doneAt };
         });
         return { state, result: { success: true, habitName: h.name, date, completed, message: `Habit '${h.name}' marked ${completed ? 'completed' : 'incomplete'} on ${date}.` } };
     },
@@ -254,7 +269,7 @@ export const habitTools = {
         state = moveLinkedCounters(state, h, before, after, date, ctx);
         const allDone = after.length === labels.length;
         const wasDone = (r.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[date]?.[h.id] === true;
-        if (allDone !== wasDone) state = withActiveRoutine(state, (x) => setHabitsDone(x, date, [h.id], allDone, { keepSteps: true, late: allDone && date < today }));
+        if (allDone !== wasDone) state = withActiveRoutine(state, (x) => setHabitsDone(x, date, [h.id], allDone, { keepSteps: true, late: allDone && date < today, at: nowIso(ctx) }));
         return { state, result: { success: true, habitName: h.name, date, step: label, completed, habitDone: allDone, stepsDone: after.length, stepsTotal: labels.length,
             message: `${completed ? 'Ticked' : 'Unticked'} '${label}' in '${h.name}' (${after.length}/${labels.length})${allDone !== wasDone ? `; habit ${allDone ? 'done' : 'not done'}` : ''}.` } };
     }

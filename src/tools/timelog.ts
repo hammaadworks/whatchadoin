@@ -94,12 +94,12 @@ export function minutesOn(s: Pick<WhatchadoinState, 'routines' | 'activeRoutineI
 }
 
 /** D97: a tracked habit ticks itself once the day's minutes reach its planned length; an untracked one is left alone. */
-export function tickIfComplete(s: WhatchadoinState, habitId: string, date: string): WhatchadoinState {
+export function tickIfComplete(s: WhatchadoinState, habitId: string, date: string, ctx: ToolCtx = {}): WhatchadoinState {
     const r = activeOf(s);
     const planned = plannedMinutes(s, habitId);
     if (!r || !isAutoDone(s, habitId) || planned <= 0 || minutesOn(s, habitId, date) < planned) return s;
     if ((r.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[date]?.[habitId] === true) return s;
-    return tickHabits(s, date, [habitId], true, { routineId: r.id });
+    return tickHabits(s, date, [habitId], true, { routineId: r.id }, ctx);
 }
 
 /**
@@ -178,7 +178,7 @@ export const timelogTools: Record<TimeToolName, (s: WhatchadoinState, inputs: Re
         const r = addTimeEntry(s.timeLogs, entryInput(s, i), { today: ctx.today, newId: ctx.newId, counters: s.counters });
         if (r.deduped) return { result: { success: true, deduped: true, entry: r.entry, message: `${describe(r.entry!)} is already logged; nothing added.` } };
         const added = commit(s, r);
-        const state = r.entry?.habitId ? tickIfComplete(added, r.entry.habitId, r.entry.date) : added;
+        const state = r.entry?.habitId ? tickIfComplete(added, r.entry.habitId, r.entry.date, ctx) : added;
         return { state, result: { success: true, entry: r.entry, minutes: summarizeTime([r.entry!]).totalMinutes, ticked: state !== added, warnings: r.warnings, message: `Logged ${describe(r.entry!)}.` } };
     },
     edit_timelog(s, i, ctx = {}) {
@@ -217,7 +217,7 @@ export const timelogTools: Record<TimeToolName, (s: WhatchadoinState, inputs: Re
         // reached" is on (D106); tracked without it = minutes only, he ticks it; an untracked habit ticks on ■ as before
         const tracked = !!routine && isTracked(logged, timer.habitId) && (plannedMinutes(logged, timer.habitId) > 0 || !isAutoDone(logged, timer.habitId));
         const wasDone = (routine?.dailyLogs as Record<string, Record<string, unknown>> | undefined)?.[range.date]?.[timer.habitId] === true;
-        const state = !routine ? logged : tracked ? tickIfComplete(logged, timer.habitId, range.date)
+        const state = !routine ? logged : tracked ? tickIfComplete(logged, timer.habitId, range.date, ctx)
             : tickHabits(logged, range.date, [timer.habitId], true, { routineId: routine.id }, ctx);
         // true only when ■ changed the tick, so its Undo never unticks a habit that was already done
         const ticked = !!routine && !wasDone && (!tracked || state !== logged);

@@ -32,7 +32,7 @@ import {
     formatDuration
 } from '../utils';
 import type { HabitBundle, Routine } from '../types/routine';
-import { bundleOnTemplate, habitOnTemplate, placementLabel } from '../utils/dailyGist';
+import { bundleOnTemplate, habitOnTemplate, placementLabel, retickInputs } from '../utils/dailyGist';
 import { announceTick } from '../services/habitTick';
 import { runTool } from '../services/sharedTools';
 import HabitList from './habits/HabitList';
@@ -356,11 +356,11 @@ export default function HabitsPane({
         const targetDone = !isCurrentlyDone;
 
         if (effectiveDate) {
-            const before = bundle.items.map(i => ({habitId: i.habitId, done: (dailyLogs as any)?.[effectiveDate]?.[i.habitId] === true}));
+            const before = bundle.items.map(i => ({habitId: i.habitId, done: (dailyLogs as any)?.[effectiveDate]?.[i.habitId] === true, back: retickInputs(activeRoutine, effectiveDate, i.habitId)}));
             if (!runTool('toggle_habit_bundle', {bundleId: bundle.id, date: effectiveDate, completed: targetDone})) return;
-            // Undo puts each habit back as it was (a half-done bundle stays half done)
+            // Undo puts each habit back as it was (a half-done bundle stays half done), with the time it was ticked (D150)
             announceTick({name: bundle.name, date: effectiveDate, done: targetDone,
-                undo: () => before.forEach(b => runTool('toggle_habit_log', {habitId: b.habitId, date: effectiveDate, completed: b.done}))});
+                undo: () => before.forEach(b => runTool('toggle_habit_log', {habitId: b.habitId, date: effectiveDate, completed: b.done, ...(b.done ? b.back : {})}))});
         } else {
             const updatedHabits = (habits || []).map(h => {
                 if (bundle.items.some(i => i.habitId === h.id)) {

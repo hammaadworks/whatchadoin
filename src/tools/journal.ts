@@ -5,7 +5,7 @@
 import type { WhatchadoinState } from '../types/schema.ts';
 import { beatStatus, carriesOver, getTargetForDate, measureOf, winRule } from '../utils/counterModel.ts';
 import { rolloverScoped } from '../utils/counterScope.ts';
-import { appendJournalMemo, buildDailyGist, habitsOf } from '../utils/dailyGist.ts';
+import { appendJournalMemo, buildDailyGist, doneTimeOf, habitsOf } from '../utils/dailyGist.ts';
 import { tickHabits } from './habits.ts';
 import { dayEntries, entriesOn, journalMemoId, journalText, journalTitle, monthsBetween, parseDayJournal, parseJournal, type JournalText, type Mentionable, type ParsedEntry } from '../utils/journal.ts';
 import { todayYmd } from '../utils/localDate.ts';
@@ -188,7 +188,9 @@ const tools = {
         // today's entries from every note that holds them (month notes first, then day notes), each once
         const entries = mergeAcrossNotes([...read.months.map((m) => entriesOn(m.text, date)), ...read.days.map((d) => dayEntries(d.text))], (e) => e);
         const note = await store.target(date);
-        return { result: { ...rest, counters, journal: { note, today: entries, ...(read.notice ? { notice: read.notice } : {}) } } };
+        // when each habit was ticked (D150): the real order of the day; a weekly habit's time is from the day it was ticked
+        const habits = rest.habits.map((h) => { const at = doneTimeOf(activeRoutine(s), h.doneOn || date, h.id); return h.done && at ? { ...h, doneAt: at } : h; });
+        return { result: { ...rest, habits, counters, journal: { note, today: entries, ...(read.notice ? { notice: read.notice } : {}) } } };
     }
 } satisfies Record<string, JournalTool>;
 

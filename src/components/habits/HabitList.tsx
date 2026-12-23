@@ -3,7 +3,7 @@ import * as React from 'react';
 import { Plus, CheckCircle2, Clock, Copy, Globe, Inbox, Timer, Pencil, ListTodo, Package, ChevronDown, Check, Video, Sparkles, FileText, Star } from 'lucide-react';
 import SearchSortBar from '../SearchSortBar';
 import {parseTags} from '../../utils/habitTags';
-import {carriesOver} from '../../utils/dailyGist';
+import {carriesOver, doneAtOf, NO_TIME, retickInputs} from '../../utils/dailyGist';
 import OrderControls from '../OrderControls';
 import BundlesSection, { BundleCard } from './BundlesSection';
 import type { HabitBundle, HabitExperience } from '../../types/routine';
@@ -199,22 +199,29 @@ export default function HabitList({
         return !!dayLog[goal.id];
     }, [effectiveDate, dailyLogs, matchingBlocksMap]);
 
+    const instancesAll = (blocks: any[], done: boolean) => Object.fromEntries(blocks.map((b: any, idx: number) => [getInstanceKey(b, idx), done]));
+    /** Block states with the time each ticked block was ticked (D150; NO_TIME when it has none): what an Undo writes back. */
+    const withTimes = (dateStr: string, instances: Record<string, boolean>): Record<string, boolean | string> =>
+        Object.fromEntries(Object.entries(instances).map(([key, on]) => [key, on ? doneAtOf(activeRoutine, dateStr, key) ?? NO_TIME : false]));
+
     /**
      * Sets a habit done or not for the day: every block of it too when it is planned more than once. Always through
      * the one tick rule (toggle_habit_log), so its steps and their counter links follow (D104).
      */
-    const setMasterDone = (goal: any, blocks: any[], done: boolean) => {
+    const setMasterDone = (goal: any, blocks: any[], done: boolean, instances: Record<string, boolean | string> | undefined = blocks.length > 1 ? instancesAll(blocks, done) : undefined, back?: ReturnType<typeof retickInputs>) => {
         if (!effectiveDate) return;
-        const instances = blocks.length > 1 ? Object.fromEntries(blocks.map((b: any, idx: number) => [getInstanceKey(b, idx), done])) : undefined;
-        runTool('toggle_habit_log', {habitId: goal.id, date: effectiveDate, completed: done, ...(instances ? {instances} : {})});
+        runTool('toggle_habit_log', {habitId: goal.id, date: effectiveDate, completed: done, ...(instances ? {instances} : {}), ...(done && back ? back : {})});
     };
 
     const handleMasterToggle = (goal: any, blocks: any[]) => {
         if (!effectiveDate) return;
         const nowLog = (dailyLogs as any)?.[effectiveDate] || {};
         const wasComplete = nowLog[goal.id] === true || (blocks.length > 1 && blocks.every((b: any, idx: number) => !!nowLog[getInstanceKey(b, idx)]));
+        // Undo puts back each block as it was, with the times it and its blocks were ticked (D150; none invented)
+        const back = retickInputs(activeRoutine, effectiveDate, goal.id);
+        const before = blocks.length > 1 ? withTimes(effectiveDate, instancesOn(effectiveDate, goal.id, blocks)) : undefined;
         setMasterDone(goal, blocks, !wasComplete);
-        announceTick({habitId: goal.id, name: goal.name, date: effectiveDate, done: !wasComplete, undo: () => setMasterDone(goal, blocks, wasComplete)});
+        announceTick({habitId: goal.id, name: goal.name, date: effectiveDate, done: !wasComplete, undo: () => setMasterDone(goal, blocks, wasComplete, before, back)});
     };
 
     /** Every block's done state on a day (a done habit counts all its blocks done). */
@@ -230,9 +237,9 @@ export default function HabitList({
      * Writes the blocks' states: the habit is done when every block is; unticking a block of a done habit unticks the
      * habit (the other blocks stay ticked). Through toggle_habit_log, so steps and counter links follow (D104).
      */
-    const setInstances = (dateStr: string, goalId: string, instances: Record<string, boolean>) => {
+    const setInstances = (dateStr: string, goalId: string, instances: Record<string, boolean | string>, back?: ReturnType<typeof retickInputs>) => {
         const allDone = Object.keys(instances).length > 0 && Object.values(instances).every(Boolean);
-        runTool('toggle_habit_log', {habitId: goalId, date: dateStr, completed: allDone, instances});
+        runTool('toggle_habit_log', {habitId: goalId, date: dateStr, completed: allDone, instances, ...(allDone && back ? back : {})});
     };
 
     /** One planned block of a habit (a planned split): it says so like any tick; Undo writes back the exact states before. */
@@ -242,8 +249,10 @@ export default function HabitList({
         const key = getInstanceKey(b, bIdx);
         const after = {...before, [key]: !before[key]};
         setInstances(effectiveDate, goal.id, after);
+        // Undo writes back the exact states and the times they were ticked (D150)
+        const timed = withTimes(effectiveDate, before), back = retickInputs(activeRoutine, effectiveDate, goal.id);
         announceTick({name: `${goal.name} (${at})`, date: effectiveDate, done: !wasDone,
-            undo: () => setInstances(effectiveDate, goal.id, before)});
+            undo: () => setInstances(effectiveDate, goal.id, timed, back)});
     };
 
     // +5m / +15m (Track time habits): the same tool the assistant uses, so the day's minutes add up in one place (D97)

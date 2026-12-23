@@ -350,10 +350,6 @@ export function buildDailyGist(src: GistSource, date: string): DailyGist {
 
 // ---------- writes (pure: return the routine fields to save) ----------
 
-/**
- * Ticks or unticks a habit on a date in the same dailyLogs the Habits pane uses.
- * `late` marks a past date done late: stored in lateDone[date][habitId] (when) and counted as done in dailyLogs.
- */
 /** map[date] without key id (the day is dropped when it empties); the map itself is not mutated. */
 export function dropDayKey<T>(map: Record<string, Record<string, T>> | undefined, date: string, id: string): Record<string, Record<string, T>> {
     const out = { ...(map || {}) };
@@ -363,21 +359,76 @@ export function dropDayKey<T>(map: Record<string, Record<string, T>> | undefined
     return out;
 }
 
+type TickFields = Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks' | 'doneAt'>;
+
+/**
+ * doneAt (D150) after one key is ticked or unticked: a tick keeps a time already there (a repeated tick keeps the
+ * first one) or stamps `at`; an untick removes it (the day goes when it empties). The map itself is not mutated.
+ */
+export function stampDoneAt(map: Routine['doneAt'], date: string, key: string, done: boolean, at: string): Record<string, Record<string, string>> {
+    if (!done) return dropDayKey(map, date, key);
+    if (map?.[date]?.[key]) return { ...map };
+    return { ...(map || {}), [date]: { ...(map?.[date] || {}), [key]: at } };
+}
+
+/** When a habit (or a block key) was ticked on a date, as an ISO time; undefined when not ticked or ticked before D150. */
+export const doneAtOf = (routine: Pick<Routine, 'doneAt'> | undefined, date: string, key: string): string | undefined => {
+    const v = routine?.doneAt?.[date]?.[key];
+    return typeof v === 'string' ? v : undefined;
+};
+
+/**
+ * A doneAt time as the readers show it (D150): 24 h local "HH:MM" plus the stored ISO; `markedOn` = the local day it
+ * was ticked when that is not the habit's day (a backfill or a late tick), so "21:00" is never read as that day's time.
+ * Absent when not ticked.
+ */
+export function doneTimeOf(routine: Pick<Routine, 'doneAt'> | undefined, date: string, key: string): { time: string; iso: string; markedOn?: string } | undefined {
+    const iso = doneAtOf(routine, date, key);
+    const d = iso ? new Date(iso) : null;
+    if (!iso || !d || Number.isNaN(d.getTime())) return undefined;
+    const day = ymdLocal(d);
+    return { time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, iso, ...(day !== date ? { markedOn: day } : {}) };
+}
+
+/** `toggle_habit_log` `at` value for "ticked, time unknown": an Undo of a tick saved before D150 never invents one. */
+export const NO_TIME = 'none';
+
+/**
+ * What an Undo of an untick sends to `toggle_habit_log` to put a tick back as it was (D150): the time it was first
+ * ticked (or NO_TIME), and its "done late" mark with its own time.
+ */
+export function retickInputs(routine: Pick<Routine, 'doneAt' | 'lateDone'> | undefined, date: string, habitId: string): { at: string; late?: true; lateAt?: string } {
+    const lateAt = routine?.lateDone?.[date]?.[habitId];
+    return { at: doneAtOf(routine, date, habitId) ?? NO_TIME, ...(typeof lateAt === 'string' && lateAt ? { late: true as const, lateAt } : {}) };
+}
+
+/** Options of THE tick rule. `at`: when it was ticked (default now); null = ticked but no time is known (an Undo of a pre-D150 tick). `lateAt`: the "done late" time (default `at`, else now). */
+export interface TickOpts { late?: boolean; at?: string | null; lateAt?: string; keepSteps?: boolean }
+
 /**
  * THE tick rule (every screen, the in-app assistant and the MCP use it, so no copy goes stale):
- * dailyLogs[date][id] = done; a late tick stamps lateDone, an untick clears it and resets that day's step progress.
+ * dailyLogs[date][id] = done; a tick stamps doneAt with when it was ticked (`at`, else now; D150), a late tick stamps
+ * lateDone too; an untick clears both and resets that day's step progress. A habit already done keeps its first time.
  * A habit with description steps ticks or unticks all of them too (the steps decide, 2026-12-09); `keepSteps`
  * is for the step tool itself, which already set them.
  */
-export function setHabitsDone(routine: Routine, date: string, habitIds: string[], done: boolean, opts: { late?: boolean; at?: string; keepSteps?: boolean } = {}): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'> {
+export function setHabitsDone(routine: Routine, date: string, habitIds: string[], done: boolean, opts: TickOpts = {}): TickFields {
     const logs = { ...((routine.dailyLogs || {}) as DayLogs) };
     logs[date] = { ...(logs[date] || {}) };
     let late = { ...(routine.lateDone || {}) };
     let progress = { ...(routine.habitProgress || {}) } as NonNullable<Routine['habitProgress']>;
+    let doneAt = { ...(routine.doneAt || {}) };
+    const now = new Date().toISOString();
+    const at = opts.at === null ? null : opts.at || now;
+    const lateAt = opts.lateAt || at || now;
     for (const id of habitIds) {
+        const wasDone = logs[date]![id] === true;
         logs[date]![id] = done;
-        if (done && opts.late) late[date] = { ...(late[date] || {}), [id]: opts.at || new Date().toISOString() };
+        if (done && opts.late) late[date] = { ...(late[date] || {}), [id]: lateAt };
         else late = dropDayKey(late, date, id);
+        // a fresh tick stamps `at`; a repeated tick keeps the first time and never invents one (old files have none)
+        if (!done) doneAt = dropDayKey(doneAt, date, id);
+        else if (!wasDone && at) doneAt = { ...doneAt, [date]: { ...(doneAt[date] || {}), [id]: at } };
         if (!done) progress = dropDayKey(progress, date, id);
     }
     let checks = routine.descChecks;
@@ -386,17 +437,17 @@ export function setHabitsDone(routine: Routine, date: string, habitIds: string[]
         const labels = h ? stepLabels(h) : [];
         if (labels.length) checks = withStepsDone({ descChecks: checks }, date, id, done ? labels : []);
     }
-    return { dailyLogs: logs, lateDone: late, habitProgress: progress, ...(checks !== routine.descChecks ? { descChecks: checks } : {}) };
+    return { dailyLogs: logs, lateDone: late, habitProgress: progress, doneAt, ...(checks !== routine.descChecks ? { descChecks: checks } : {}) };
 }
 
-export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: { late?: boolean; at?: string; keepSteps?: boolean } = {}) =>
+export const setHabitDone = (routine: Routine, date: string, habitId: string, done: boolean, opts: TickOpts = {}) =>
     setHabitsDone(routine, date, [habitId], done, opts);
 
 /** Weekly habits are ticked like any habit (dailyLogs by date); unticking clears every day it was ticked this week. */
-export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'> {
+export function toggleGistHabit(routine: Routine, date: string, habit: GistHabit): TickFields {
     if (!habit.done) return setHabitDone(routine, date, habit.id, true);
-    return (habit.doneDays.length ? habit.doneDays : [date]).reduce<Pick<Routine, 'dailyLogs' | 'lateDone' | 'habitProgress' | 'descChecks'>>(
-        (r, d) => ({...r, ...setHabitDone({...routine, ...r}, d, habit.id, false)}), {dailyLogs: routine.dailyLogs, lateDone: routine.lateDone, habitProgress: routine.habitProgress});
+    return (habit.doneDays.length ? habit.doneDays : [date]).reduce<TickFields>(
+        (r, d) => ({...r, ...setHabitDone({...routine, ...r}, d, habit.id, false)}), {dailyLogs: routine.dailyLogs, lateDone: routine.lateDone, habitProgress: routine.habitProgress, doneAt: routine.doneAt});
 }
 
 // ---------- journal (section 38): entries append to one note per month; see utils/journal.ts ----------

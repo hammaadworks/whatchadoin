@@ -139,6 +139,12 @@ export interface Routine {
     journalHabitId?: string;
     /** date -> habitId -> ISO time it was marked done late (the habit is also true in dailyLogs). */
     lateDone?: Record<string, Record<string, string>>;
+    /**
+     * date -> habitId -> ISO time it was ticked (D150): every tick through the one tick rule stamps it, an untick
+     * removes it, a repeated tick keeps the first time. A habit planned in several blocks also stamps each block's
+     * `instance_*` key, as dailyLogs does. Files from before 2026-12-24 have none.
+     */
+    doneAt?: Record<string, Record<string, string>>;
     /** date -> habitId -> the description's "- [ ]" steps ticked that day, by their text (older entries: index); resets daily. */
     descChecks?: Record<string, Record<string, Array<string | number>>>;
     /** Archived on this local date (YYYY-MM-DD): hidden from the picker, data kept; absent = active. Never the active routine. */

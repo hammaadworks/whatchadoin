@@ -83,6 +83,24 @@ await call('toggle_habit_bundle', { bundleId: 'bun1', completed: true, date: '20
 assert.deepEqual(r1().dailyLogs['2026-01-01'], { h1: true, h2: true });
 ok('1 toggle_habit_bundle completes/inverts every items[].habitId');
 
+// ---- 1b. D150: an MCP tick saves its time in the file; read tools report it; an untick removes it ----
+{
+    const t0 = Date.now();
+    await call('toggle_habit_log', { habitId: 'h1', completed: true });
+    const stamped = disk().routines[0].doneAt?.[today]?.h1;
+    assert.ok(stamped && Date.parse(stamped) >= t0 - 1000 && Date.parse(stamped) <= Date.now(), 'doneAt written to the file with the tick time');
+    const st = await call('read_state', {});
+    assert.equal(st.habits.find((x: any) => x.id === 'h1').doneAt.iso, stamped, 'read_state reports it');
+    assert.match(st.habits.find((x: any) => x.id === 'h1').doneAt.time, /^\d{2}:\d{2}$/);
+    const g = await call('read_daily_gist', {});
+    const gh = g.habits.find((x: any) => x.id === 'h1');
+    assert.equal(gh?.doneAt?.iso, stamped, 'read_daily_gist reports it');
+    assert.equal((await call('get_daily_summary', {})).habits.doneOrder[0].iso, stamped);
+    await call('toggle_habit_log', { habitId: 'h1', completed: false });
+    assert.equal(disk().routines[0].doneAt?.[today]?.h1, undefined, 'untick removes it from the file');
+}
+ok('1b D150 toggle_habit_log saves doneAt in the file; read_state, read_daily_gist and get_daily_summary report it; untick removes it');
+
 // ---- 2. add_habit goal links ----
 res = await call('add_habit', { name: 'Run', duration: '30m', linkedRoutineGoalId: 'rg1', linkedLifeGoalId: 'lg1' });
 let h = r1().habits.find((x: any) => x.name === 'Run');

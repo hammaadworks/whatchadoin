@@ -17,6 +17,11 @@ State is centrally managed in `App.jsx` and distributed down to the panes via pr
 - **`templates`**: The most complex data structure. An array of day-template objects. Each template has an `id`, `name`, and `blocks` array. `blocks` contain all scheduled timeline events.
 - **`activeTemplateId`**: Pointer to the currently viewed template in the Timeline.
 - **`dayMapping`**: Dictates which template is assigned to which day of the week.
+- **Per-day habit records** (each routine, keyed `date -> habitId`; written only by THE tick rule `setHabitsDone` in `utils/dailyGist.ts`, which `tickHabits`, every tick button, the MCP and whatchadoin_ai go through):
+  - `dailyLogs` = done (`true`/`false`); a habit planned in several blocks also has `instance_<blockId>` keys.
+  - `doneAt` = the ISO time it was ticked (D150, from 2026-12-24): every tick stamps it (list, Gist, island, bundle, last step, ■, auto-tick, +5m/+15m, journal, MCP, AI), an untick removes it, a repeated tick keeps the first time, a backfill for another day stores when it was marked, an Undo puts the original time back (`toggle_habit_log` `at`). Block keys get their own time. About 40 bytes a tick. Sync keeps the earlier time per day and habit, only for what is still ticked; `loadState` drops bad values and keeps unknown keys. Read tools report it as `{time: "HH:MM" (24 h local), iso, markedOn?}` (`markedOn` when marked on another day); `read_state` only for today; Public Mode keeps public habits' records only.
+  - `lateDone` = when a missed day was marked done late (its slot had passed); `habitProgress` = the day's step minutes; `descChecks` = the description steps ticked.
+  - Time ranges (▶/■, Log time) live in the shared `state.timeLogs`, not here.
 
 ### Persistence
 

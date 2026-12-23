@@ -146,7 +146,29 @@ export function sanitizeRoutine(routine: unknown): Routine {
             })) : []
         }));
     }
+    if ('doneAt' in clean) {
+        const doneAt = sanitizeDoneAt(clean.doneAt);
+        if (doneAt) clean.doneAt = doneAt; else delete clean.doneAt;
+    }
     return clean;
+}
+
+/** An ISO date-time string ("2026-12-24T07:42:00.000Z"); a bare number or date that Date.parse would accept is not. */
+export const isIsoTime = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
+
+/**
+ * Tick times (D150): date -> key -> ISO time. A bad date, a non-object day or a value that is not a time is dropped;
+ * every key is kept (a deleted habit's history, a block's `instance_*` key). Undefined when nothing is left.
+ */
+export function sanitizeDoneAt(raw: unknown): Record<string, Record<string, string>> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, Record<string, string>> = {};
+    for (const [date, day] of Object.entries(raw as Record<string, unknown>)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day || typeof day !== 'object' || Array.isArray(day)) continue;
+        const kept = Object.entries(day as Record<string, unknown>).filter((e): e is [string, string] => isIsoTime(e[1]));
+        if (kept.length) out[date] = Object.fromEntries(kept);
+    }
+    return Object.keys(out).length ? out : undefined;
 }
 
 /**

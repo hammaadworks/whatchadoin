@@ -297,9 +297,19 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
         Object.entries(locR.descChecks || {}).forEach(([dateStr, day]) => {
             mergedDescChecks[dateStr] = { ...(mergedDescChecks[dateStr] || {}), ...day };
         });
+        // Tick times (D150): union per date and habit, the earlier time when both ticked it, only for what is still ticked
+        const mergedDoneAt: Record<string, Record<string, string>> = {};
+        [remR.doneAt, locR.doneAt].forEach(map => Object.entries(map || {}).forEach(([dateStr, day]) => {
+            Object.entries(day || {}).forEach(([key, at]) => {
+                if (!mergedDailyLogs[dateStr]?.[key]) return;
+                const kept = mergedDoneAt[dateStr]?.[key];
+                if (!kept || Date.parse(at) < Date.parse(kept)) mergedDoneAt[dateStr] = { ...(mergedDoneAt[dateStr] || {}), [key]: at };
+            });
+        }));
         const gistMaps = {
             ...(remR.lateDone || locR.lateDone ? { lateDone: mergedLateDone } : {}),
-            ...(remR.descChecks || locR.descChecks ? { descChecks: mergedDescChecks } : {})
+            ...(remR.descChecks || locR.descChecks ? { descChecks: mergedDescChecks } : {}),
+            ...(remR.doneAt || locR.doneAt ? { doneAt: mergedDoneAt } : {})
         };
 
         mergedRoutines.push({
