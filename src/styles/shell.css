@@ -1351,8 +1351,7 @@ input, textarea {
 
 /* ---------- coins: this month first (see redesign 0.1.2), entry behind "Log earnings" ---------- */
 @container app (max-width: 1179px) {
-    .coins-explainer,
-    .coins-wallet-banner {
+    .coins-explainer {
         display: none !important;
     }
 }

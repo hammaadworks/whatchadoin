@@ -1,8 +1,11 @@
 import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf, moment, normalizePath, requestUrl } from 'obsidian';
 import { MEMO_KEY, memoFrontmatter, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
-import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal';
-import { CONFIG_FILES, JOURNAL_HEADING, appendToJournalSection, dailyNotePath, fillDailyTemplate, holdsJournal, journalModeOf, journalSection, readDailyNotes, type DailyNotesSettings, type JournalMode, type ObsidianConfigFiles } from '../src/utils/dailyNotes';
+import { appendEntry } from '../src/utils/journal';
+import { CONFIG_FILES, JOURNAL_HEADING, appendToJournalSection, dailyNotePath, fillDailyTemplate, holdsJournal, readDailyNotes, type DailyNotesSettings, type ObsidianConfigFiles } from '../src/utils/dailyNotes';
 import { localDate } from '../src/utils/momentFormat';
+import { DEFAULT_DAY_FORMAT, DEFAULT_MONTH_FORMAT, JOURNAL_GOES_TO_LABEL, checkNameFormat, destinationNotice, journalDestinationKey, journalGoesToOf, journalNotesConfig, journalWritePath, legacyDestinationKey, journalFolders, readJournalNotes, safePastFolders, sharedTokensOnly, withPastFormat, type JournalGoesTo, type JournalNotesConfig, type JournalRead, type NoteKind } from '../src/utils/journalNotes';
+import { FOLDER_KINDS, FOLDER_SETTING, LEGACY_VAULT_FOLDERS, VAULT_FOLDERS, cleanVaultFolder, legacyFolderPins, type VaultFolderKind } from '../src/utils/vaultFolders';
+import { todayYmd } from '../src/utils/localDate';
 import { stateJsonProblem } from '../src/utils/stateShape';
 import { NoteWriteEngine, cleanVaultPath, foldPath, isInside, type AgentMode, type VaultIO } from './agentVault';
 import { inJournal } from '../src/utils/vaultPath';
@@ -22,20 +25,32 @@ const CONFLICT_RE = /^routine [^/]*\.json$|conflict/i;
 interface WcdSettings {
     statePath: string;
     aiConfig: string | null;
-    /** Where "+ Life memo" / "+ Routine memo" create notes (vault-relative folder). */
+    /** Where "+ Life memo" / "+ Routine memo" create notes (vault-relative folder; default whatchadoin/memo, D146). */
     memoFolder: string;
-    /** Where the assistant drops captures and proposals (vault-relative folder). */
+    /** Where whatchadoin_ai drops captures, proposals and its change log (default whatchadoin/ai, D146). */
     aiFolder: string;
-    /** Where the Daily Gist journal's month notes live (vault-relative folder), section 38. */
+    /** Where the journal's month and day notes live (default whatchadoin/journal, D146), section 38. */
     journalFolder: string;
-    /** "Journal goes to" (D135): the user's daily notes or one note per month. null = follow Obsidian (daily notes when they are on). */
-    journalGoesTo: JournalMode | null;
+    /**
+     * "Journal goes to" (D145): one note per month (null = this default), one note per day, or Obsidian's daily notes.
+     * 'daily' is what D135 builds stored for "Your daily notes" and reads as 'daily-notes'.
+     */
+    journalGoesTo: JournalGoesTo | 'daily' | null;
+    /** Name formats (moment tokens) of the month and day notes in the journal folder (D145). */
+    journalMonthFormat: string;
+    journalDayFormat: string;
+    /** Name formats used before, newest first, so their notes are still read after a change. */
+    journalPastFormats?: { month?: string[]; day?: string[] };
+    /** Journal folders used before, newest first: still read, and private like the current one (D148). */
+    journalPastFolders?: string[];
     /** Obsidian's moment locale, saved on load so the MCP server knows whether month and day names in the date format are English. */
     momentLocale?: string;
     /** Obsidian's config folder (`.obsidian` unless the vault renamed it), saved on load for the MCP server. */
     configDir?: string;
-    /** Where the last journal entry went, so the first one after a change says where entries go now (D141). */
-    lastJournalMode?: JournalMode;
+    /** Where the last journal entry went (mode, folder, name format), so the first one after a change says where entries go now (D141, D145). */
+    lastJournalTarget?: string;
+    /** What D135-D144 builds stored instead ('daily' | 'month'): read once to compare, then replaced by lastJournalTarget. */
+    lastJournalMode?: 'daily' | 'month';
     /** Told to the assistant: where to save what it distils from the journal (free text, e.g. "my brains wiki"). */
     insightsTarget: string;
     /** Tapping a memo opens it in the app's editor or in Obsidian's own. */
@@ -54,7 +69,8 @@ interface WcdSettings {
     readOnlyFolders: string[];
 }
 const DEFAULT_SETTINGS: WcdSettings = {
-    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: DEFAULT_JOURNAL_FOLDER, journalGoesTo: null, insightsTarget: '', editMemosIn: 'whatchadoin',
+    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: VAULT_FOLDERS.memo, aiFolder: VAULT_FOLDERS.ai, journalFolder: VAULT_FOLDERS.journal,
+    journalGoesTo: null, journalMonthFormat: DEFAULT_MONTH_FORMAT, journalDayFormat: DEFAULT_DAY_FORMAT, insightsTarget: '', editMemosIn: 'whatchadoin',
     aiName: 'whatchadoin_ai', aiMode: 'safe', agentsReadPrivateMemos: true, aiCustomInstructions: '', instructionFiles: null, readOnlyFolders: [],
 };
 /** Instruction files: at most this many, each cut at this many characters (the prompt says where it was cut). */
@@ -67,6 +83,13 @@ interface MemoMeta { path: string; name: string; scopes: string[]; ctime: number
 
 /** A vault-relative folder without escaping the vault ('' = vault root). */
 const cleanFolder = (input: string, fallback: string): string => cleanVaultFolder(normalizePath((input || '').trim() || fallback), fallback);
+
+/**
+ * whatchadoin's own month and day notes are named in English whatever Obsidian's language (moment's "en"), limited to
+ * the tokens the MCP server formats too, so the plugin and the MCP always name the same note (D145, D148). Obsidian's
+ * daily notes keep the user's language: those are Obsidian's names, not ours.
+ */
+const journalFormatter = sharedTokensOnly((d, f) => moment(d).locale('en').format(f));
 
 /** Folder part of a vault path ('' at the vault root) and the file name part. */
 const parentDir = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
@@ -98,7 +121,7 @@ create:function(o){return call('memoCreate',o);},setScopes:function(path,scopes)
 unlink:function(path){return call('memoUnlink',path);},rename:function(path,name){return call('memoRename',{path:path,name:name});},
 resolve:function(link,from){return call('memoResolve',{link:link,from:from});},open:function(path){return call('memoOpen',path);},
 graph:function(path){return call('memoGraph',path);},pick:function(scopes){return call('memoPick',scopes);},
-names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalPath:function(t){return call('journalPath',t);},journalDays:function(r){return call('journalDays',r);},journalTarget:function(d){return call('journalTarget',d);},journalSetup:function(){return call('journalSetup');},journalSetMode:function(m){return call('journalSetMode',m);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
+names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalRead:function(r){return call('journalRead',r);},journalTarget:function(d){return call('journalTarget',d);},journalSetup:function(){return call('journalSetup');},journalSetMode:function(m){return call('journalSetMode',m);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
 onChange:function(cb){return sub(mcbs,cb);},onOpen:function(cb){var u=sub(ocbs,cb);if(heldOpen){var h=heldOpen;heldOpen=null;cb(h);}return u;}}};
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
 
@@ -133,7 +156,7 @@ function customHosts(aiConfig: string | null): string[] {
 const frameOrigin = () => (window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*');
 
 const MEMO_OPS = ['memoList', 'memoRead', 'memoWrite', 'memoCreate', 'memoSetScopes', 'memoUnlink', 'memoRename',
-    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalPath', 'journalDays', 'journalTarget', 'journalSetup', 'journalSetMode'] as const;
+    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalRead', 'journalTarget', 'journalSetup', 'journalSetMode'] as const;
 /** whatchadoin_ai: its settings and its vault tools (rules enforced in the plugin: agentVault.ts, D19-D21, D46). */
 const AGENT_OPS = ['agentGet', 'agentSet', 'vaultInstructions', 'vaultSearch', 'vaultRead', 'vaultList', 'vaultBacklinks', 'vaultChanged', 'vaultChangedCount', 'vaultWrite', 'vaultCapture', 'vaultUndo'] as const;
 type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number] | (typeof AGENT_OPS)[number];
@@ -182,15 +205,31 @@ export default class WhatchadoinPlugin extends Plugin {
         return cleanStatePath(this.settings.statePath) ?? DEFAULT_STATE_PATH;
     }
 
-    async onload() {
-        this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<WcdSettings> | null) };
+    /**
+     * The saved settings over the defaults. A folder setting absent from data.json whose pre-D146 folder exists
+     * (whatchadoin_ai, whatchadoin_memo, whatchadoin_journal) is pinned to that folder and saved, so an existing install
+     * keeps its notes where they are and the MCP reads the same; otherwise the new whatchadoin/… default applies.
+     */
+    async loadSettings() {
+        const saved = ((await this.loadData()) ?? null) as Partial<WcdSettings> | null;
+        const present = new Set<string>();
+        for (const kind of FOLDER_KINDS) {
+            const legacy = LEGACY_VAULT_FOLDERS[kind];
+            if (this.app.vault.getAbstractFileByPath(legacy) instanceof TFolder || await this.app.vault.adapter.exists(legacy).catch(() => false)) present.add(legacy);
+        }
+        const pins = legacyFolderPins(saved as Record<string, unknown> | null, (f) => present.has(f));
+        this.settings = { ...DEFAULT_SETTINGS, ...saved, ...pins };
         const locale = moment.locale();
         const configDir = this.app.vault.configDir;
-        if ((locale && locale !== this.settings.momentLocale) || configDir !== this.settings.configDir) {
+        if (Object.keys(pins).length || (locale && locale !== this.settings.momentLocale) || configDir !== this.settings.configDir) {
             this.settings.momentLocale = locale || this.settings.momentLocale;
             this.settings.configDir = configDir;
             await this.saveSettings();
         }
+    }
+
+    async onload() {
+        await this.loadSettings();
         this.registerView(VIEW_TYPE, (leaf) => new WhatchadoinView(leaf, this));
         this.addRibbonIcon('calendar-check', 'Open whatchadoin', () => void this.openView());
         this.addCommand({ id: 'open-whatchadoin', name: 'Open whatchadoin', callback: () => void this.openView() });
@@ -342,13 +381,16 @@ export default class WhatchadoinPlugin extends Plugin {
         await this.app.fileManager.processFrontMatter(this.memoFile(path), (fm) => { delete fm[MEMO_KEY]; });
     }
 
-    /** A new note in the memo folder (or a sub-folder of it), never overwriting an existing one. */
+    /**
+     * A new note in the memo folder (or a sub-folder of it), never overwriting an existing one. `base: 'ai'`: in the AI
+     * folder instead (the web app's AI memos moving to the vault, D148).
+     */
     async createMemo(req: unknown): Promise<string> {
-        const r = (req ?? {}) as { name?: unknown; scopes?: unknown; body?: unknown; subfolder?: unknown };
-        const parts = [cleanFolder(this.settings.memoFolder, DEFAULT_SETTINGS.memoFolder)];
+        const r = (req ?? {}) as { name?: unknown; scopes?: unknown; body?: unknown; subfolder?: unknown; base?: unknown };
+        const parts = [this.folder(r.base === 'ai' ? 'ai' : 'memo')];
         if (typeof r.subfolder === 'string') parts.push(...r.subfolder.split('/').map(safeNoteName));
         const dir = normalizePath(parts.filter(Boolean).join('/'));
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        if (dir) await this.ensureFolders(`${dir}/x`); // the default memo folder is nested (whatchadoin/memo, D146)
         const base = safeNoteName(typeof r.name === 'string' ? r.name : '');
         let path = normalizePath(`${dir}/${base}.md`);
         for (let i = 2; this.app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${dir}/${base} ${i}.md`);
@@ -407,18 +449,72 @@ export default class WhatchadoinPlugin extends Plugin {
 
     memoConfig() {
         return {
-            memoFolder: cleanFolder(this.settings.memoFolder, DEFAULT_SETTINGS.memoFolder),
-            aiFolder: cleanFolder(this.settings.aiFolder, DEFAULT_SETTINGS.aiFolder),
-            journalFolder: cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder),
+            memoFolder: this.folder('memo'),
+            aiFolder: this.folder('ai'),
+            journalFolder: this.folder('journal'),
+            journalFolders: this.journalFolders(),
             insightsTarget: this.settings.insightsTarget.trim(),
             editMemosIn: this.settings.editMemosIn,
         };
     }
 
-    /** The month note's path in the journal folder (it may not exist yet). */
-    journalPath(title: unknown): string {
-        if (typeof title !== 'string' || !title.trim()) throw new Error('Journal title missing.');
-        return normalizePath(journalNotePath(cleanFolder(this.settings.journalFolder, DEFAULT_JOURNAL_FOLDER), title));
+    /** A whatchadoin folder as it applies (cleaned; an unsafe value gives its default). */
+    folder(kind: VaultFolderKind): string {
+        const key = FOLDER_SETTING[kind];
+        return cleanFolder(this.settings[key], DEFAULT_SETTINGS[key]);
+    }
+
+    /**
+     * Sets one whatchadoin folder (D146): a vault-relative folder that stays inside the vault. Returns the folder as
+     * saved, or throws a plain reason. Nothing moves: notes already in the old folder stay (moveFolder does that).
+     */
+    async setFolder(kind: VaultFolderKind, input: unknown): Promise<string> {
+        const raw = typeof input === 'string' ? normalizePath(input.trim()) : '';
+        const clean = cleanVaultFolder(raw, '');
+        if (!clean) throw new Error('Type a folder inside the vault, e.g. ' + VAULT_FOLDERS[kind] + ' (no "..", not the vault root).');
+        if (this.app.vault.getAbstractFileByPath(clean) instanceof TFile) throw new Error(`"${clean}" is a note, not a folder.`);
+        const before = this.folder(kind);
+        // the journal remembers where it was, so entries there are still read and kept private (D148)
+        // never one that is or holds the AI or memo folder: it would make their notes private for good
+        if (kind === 'journal' && before !== clean) {
+            const keep = safePastFolders([before], [this.folder('ai'), this.folder('memo')]).length ? before : '';
+            this.settings.journalPastFolders = withPastFormat(this.settings.journalPastFolders ?? [], keep, clean);
+        }
+        this.settings[FOLDER_SETTING[kind]] = clean;
+        await this.saveSettings();
+        this.agentListeners.forEach((cb) => cb());
+        return clean;
+    }
+
+    /**
+     * The settings tab's one-time offer (D146): an install still on a pre-D146 folder may move it to the whatchadoin/…
+     * default. Moves the folder with Obsidian's file manager (links to its notes are updated as the user's "update
+     * links" setting says), refuses when the target already exists, then points the setting at it.
+     */
+    async moveFolder(kind: VaultFolderKind): Promise<string> {
+        const from = this.folder(kind), to = VAULT_FOLDERS[kind];
+        if (from !== LEGACY_VAULT_FOLDERS[kind]) throw new Error(`Only the old default folder ${LEGACY_VAULT_FOLDERS[kind]} is moved this way.`);
+        const node = this.app.vault.getAbstractFileByPath(from);
+        if (!(node instanceof TFolder)) throw new Error(`There is no folder ${from} to move.`);
+        if (this.app.vault.getAbstractFileByPath(to) || await this.app.vault.adapter.exists(to)) throw new Error(`${to} already exists, so nothing was moved. Move or merge it by hand, then set the folder here.`);
+        await this.ensureFolders(to); // its parent (whatchadoin/) only: the move makes the folder itself
+        const there = async (p: string) => this.app.vault.getAbstractFileByPath(p) instanceof TFolder || await this.app.vault.adapter.exists(p).catch(() => false);
+        try {
+            await this.app.fileManager.renameFile(node, to);
+        } catch (err) {
+            // a move that failed half way: point the setting where the notes are now, and say what is left where
+            if (!(await there(to))) throw err;
+            const left = await there(from);
+            await this.setFolder(kind, to).catch(() => undefined);
+            throw new Error(left
+                ? `Only part of ${from} moved to ${to} (${(err as Error).message}). The setting now points at ${to}; move what is left in ${from} by hand.${kind === 'journal' ? ' Both folders are read meanwhile.' : ''}`
+                : `${from} moved to ${to}, but Obsidian reported: ${(err as Error).message}. The setting now points at ${to}.`);
+        }
+        try {
+            return await this.setFolder(kind, to);
+        } catch (err) {
+            throw new Error(`${from} moved to ${to}, but saving the setting failed (${(err as Error).message}). It points at ${to} until Obsidian restarts; set it again here.`);
+        }
     }
 
     // ---- the journal: month notes (D62b) or the user's daily notes (D135) ------------------------------------------
@@ -436,17 +532,83 @@ export default class WhatchadoinPlugin extends Plugin {
         return readDailyNotes(files);
     }
 
-    /** "Journal goes to" as it applies now, and what it is read from (the app's Settings and this tab show it). */
+    /** Stops reading (and hiding) a journal folder used before; its notes stay where they are (D148). */
+    async forgetPastJournalFolder(folder: string): Promise<string[]> {
+        const fold = (p: string) => p.trim().toLowerCase();
+        this.settings.journalPastFolders = (this.settings.journalPastFolders ?? []).filter((f) => fold(f) !== fold(folder));
+        await this.saveSettings();
+        this.agentListeners.forEach((cb) => cb());
+        return this.settings.journalPastFolders;
+    }
+
+    /** The current journal folder, then every past one (D148). */
+    journalFolders(): string[] {
+        return journalFolders(this.journalConfig());
+    }
+
+    /** The journal settings as they apply: "Journal goes to", the folder, the name formats (D145). */
+    journalConfig(): JournalNotesConfig {
+        const cfg = journalNotesConfig(this.settings as unknown as Record<string, unknown>, () => false);
+        return { ...cfg, folder: this.folder('journal'), pastFolders: safePastFolders(cfg.pastFolders, [this.folder('ai'), this.folder('memo')]) };
+    }
+
+    /** "Journal goes to" as it applies now, and what it uses (the app's Settings and this tab show it). */
     async journalSetup() {
         const dn = await this.dailyNotes();
-        return { mode: journalModeOf(this.settings.journalGoesTo, dn.enabled), chosen: this.settings.journalGoesTo, dailyNotesOn: dn.enabled, dailyNotes: dn.settings };
+        const cfg = this.journalConfig();
+        return {
+            goesTo: cfg.goesTo, folder: cfg.folder, monthFormat: cfg.monthFormat, dayFormat: cfg.dayFormat,
+            target: this.destination(todayYmd(), cfg, dn.settings).path, dailyNotesOn: dn.enabled, dailyNotes: dn.settings,
+        };
     }
 
     async setJournalMode(mode: unknown) {
-        this.settings.journalGoesTo = mode === 'daily' || mode === 'month' ? mode : null;
+        this.settings.journalGoesTo = journalGoesToOf(mode);
         await this.saveSettings();
         if (this.settingTab?.containerEl.isConnected) this.settingTab.display();
         return this.journalSetup();
+    }
+
+    /** The name format's check and an example note path for this tab's live preview. */
+    previewJournalFormat(kind: NoteKind, format: string): { ok: true; path: string } | { ok: false; why: string } {
+        const c = checkNameFormat(kind, format, journalFormatter);
+        if (!c.ok) return c;
+        const date = todayYmd();
+        const cfg = { ...this.journalConfig(), [kind === 'month' ? 'monthFormat' : 'dayFormat']: format.trim() };
+        return { ok: true, path: journalWritePath(kind, date, cfg, journalFormatter).path };
+    }
+
+    /**
+     * Sets the month or day notes' name format (D145) after checking it names every period apart; the format it
+     * replaces is kept as a past format, so notes already named with it are still read. Throws a plain reason.
+     */
+    async setJournalFormat(kind: NoteKind, format: unknown): Promise<string> {
+        const f = typeof format === 'string' ? format.trim() : '';
+        const c = checkNameFormat(kind, f, journalFormatter);
+        if (!c.ok) throw new Error(c.why);
+        const key = kind === 'month' ? 'journalMonthFormat' : 'journalDayFormat';
+        const before = this.settings[key] || (kind === 'month' ? DEFAULT_MONTH_FORMAT : DEFAULT_DAY_FORMAT);
+        if (before === f) return f;
+        const past = this.settings.journalPastFormats ?? {};
+        this.settings.journalPastFormats = { ...past, [kind]: withPastFormat(past[kind] ?? [], before, f) };
+        this.settings[key] = f;
+        await this.saveSettings();
+        return f;
+    }
+
+    /**
+     * Where an entry for `date` goes (D145): the month or day note in the journal folder, or Obsidian's daily note
+     * (D135). `why`: the setting could not be followed (e.g. the daily note would leave the vault), said to the user.
+     */
+    private destination(date: string, cfg: JournalNotesConfig, dn: DailyNotesSettings): { mode: JournalGoesTo; path: string; why?: string } {
+        if (cfg.goesTo === 'daily-notes') {
+            const p = this.dailyPath(date, dn);
+            if (p) return { mode: 'daily-notes', path: p };
+            const m = journalWritePath('month', date, cfg, journalFormatter);
+            return { mode: 'month', path: normalizePath(m.path), why: `Today's daily note would sit outside the vault (folder "${dn.folder}", format "${dn.format}"), so this entry went to the month note. Check Daily Notes' settings.` };
+        }
+        const w = journalWritePath(cfg.goesTo, date, cfg, journalFormatter);
+        return { mode: cfg.goesTo, path: normalizePath(w.path), ...(w.why ? { why: `This entry went to ${w.path} because ${w.why}.` } : {}) };
     }
 
     /** A date's daily note path, named with Obsidian's own moment and the user's format (null when it would leave the vault). */
@@ -455,7 +617,7 @@ export default class WhatchadoinPlugin extends Plugin {
         return p ? normalizePath(p) : null;
     }
 
-    /** Creates every missing folder on the way to `path` (a date format may hold folders: YYYY/MM/…). */
+    /** Creates every missing folder on the way to the file `path` (nested defaults like whatchadoin/memo; a date format may hold folders: YYYY/MM/…). */
     private async ensureFolders(path: string) {
         const parts = parentDir(path).split('/').filter(Boolean);
         for (let i = 1; i <= parts.length; i++) {
@@ -474,57 +636,49 @@ export default class WhatchadoinPlugin extends Plugin {
     }
 
     /** Where today's entry goes (`date` = YYYY-MM-DD): the mode, the note's path, and whether it exists yet. */
-    async journalTarget(date: unknown): Promise<{ mode: JournalMode; path: string; exists: boolean }> {
+    async journalTarget(date: unknown): Promise<{ mode: JournalGoesTo; path: string; exists: boolean }> {
         if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Journal date missing.');
-        const setup = await this.journalSetup();
-        const daily = setup.mode === 'daily' ? this.dailyPath(date, setup.dailyNotes) : null;
-        const path = daily ?? this.journalPath(journalTitle(date));
-        const f = this.noteAt(path);
-        return { mode: daily ? 'daily' : 'month', path: f?.path ?? path, exists: !!f };
+        const dest = this.destination(date, this.journalConfig(), (await this.dailyNotes()).settings);
+        const f = this.noteAt(dest.path);
+        return { mode: dest.mode, path: f?.path ?? dest.path, exists: !!f };
     }
 
     /**
-     * Appends one entry. Daily mode (D135): under `## whatchadoin` in that day's note, created from the user's folder,
-     * format and template when missing; nothing else in the note changes. Month mode (D62b): the month note in the
-     * journal folder, created as a life memo. `entry` is the month form, `dayEntry` the daily form. Returns the path,
-     * and `notice` for the user when the entry went somewhere new: the mode changed since the last entry (D141), or
-     * the day's note could not be used.
+     * Appends one entry for `date` where "Journal goes to" says (D145): the month note (`entry`, dated heading) or the
+     * day note (`dayEntry`, time heading) in the journal folder, or under `## whatchadoin` in Obsidian's daily note
+     * (D135), made from the user's folder, format and template when missing. A new month or day note starts with its
+     * first entry, nothing else (no template). Returns the path, and `notice` when the entry went somewhere new (the
+     * destination changed since the last entry, D141) or the setting could not be followed.
      */
     async appendJournal(req: unknown): Promise<{ path: string; notice?: string }> {
         const r = (req ?? {}) as { title?: unknown; entry?: unknown; date?: unknown; dayEntry?: unknown };
         if (typeof r.entry !== 'string' || !r.entry.trim()) throw new Error('Journal entry is empty.');
         const entry = r.entry;
-        const notices: string[] = [];
-        if (typeof r.date === 'string' && typeof r.dayEntry === 'string' && r.dayEntry.trim()) {
-            const setup = await this.journalSetup();
-            const path = setup.mode === 'daily' ? this.dailyPath(r.date, setup.dailyNotes) : null;
-            const dn = setup.dailyNotes;
-            if (path) {
-                const date = r.date, dayEntry = r.dayEntry;
-                const written = await this.writeNote(path, (data) => appendToJournalSection(data, dayEntry),
-                    async () => appendToJournalSection(fillDailyTemplate(await this.dailyTemplate(dn.template), date, new Date(), dn.format, (d, fmt) => moment(d).format(fmt)), dayEntry));
-                return this.withModeNotice('daily', written, notices, setup);
-            }
-            if (setup.mode === 'daily') notices.push(`Today's daily note would sit outside the vault (folder "${dn.folder}", format "${dn.format}"), so this entry went to the month note. Check Daily Notes' settings.`);
-            const written = await this.writeNote(this.journalPath(r.title), (data) => appendEntry(data, entry), () => newJournalNote(entry));
-            return this.withModeNotice('month', written, notices, setup);
+        const date = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : todayYmd();
+        const dayEntry = typeof r.dayEntry === 'string' && r.dayEntry.trim() ? r.dayEntry : null;
+        const dn = await this.dailyNotes();
+        const cfg = this.journalConfig();
+        // without the time-heading form (a request from an older build) the entry can only go to a month note
+        const dest = this.destination(date, dayEntry ? cfg : { ...cfg, goesTo: 'month' }, dn.settings);
+        let written: string;
+        if (dest.mode === 'daily-notes') {
+            const s = dn.settings;
+            written = await this.writeNote(dest.path, (data) => appendToJournalSection(data, dayEntry!),
+                async () => appendToJournalSection(fillDailyTemplate(await this.dailyTemplate(s.template), date, new Date(), s.format, (d, fmt) => moment(d).format(fmt)), dayEntry!));
+        } else {
+            const text = dest.mode === 'day' ? dayEntry! : entry;
+            written = await this.writeNote(dest.path, (data) => appendEntry(data, text), () => `${text}\n`);
         }
-        // an app build from before D135 sends only the month form
-        return { path: await this.writeNote(this.journalPath(r.title), (data) => appendEntry(data, entry), () => newJournalNote(entry)) };
-    }
-
-    /** The first entry after "Journal goes to" changed (or Obsidian's Daily Notes was turned on) says where entries go now (D141). */
-    private async withModeNotice(used: JournalMode, path: string, notices: string[], setup: Awaited<ReturnType<WhatchadoinPlugin['journalSetup']>>) {
-        const before = this.settings.lastJournalMode ?? 'month'; // before D135 every entry went to the month note
-        if (before !== used) {
-            const dn = setup.dailyNotes;
-            notices.push(used === 'daily'
-                ? `Journal entries now go to your daily notes (${dn.folder || 'the vault root'}, named ${dn.format}), under "## whatchadoin". Change it in Settings → Journal goes to.`
-                : `Journal entries now go to one note per month (${this.memoConfig().journalFolder}). Change it in Settings → Journal goes to.`);
-            this.settings.lastJournalMode = used;
+        const notices = dest.why ? [dest.why] : [];
+        const key = journalDestinationKey(dest.mode, cfg, dn.settings);
+        const before = this.settings.lastJournalTarget ?? legacyDestinationKey(this.settings.lastJournalMode, cfg, dn.settings);
+        if (before !== key) {
+            notices.push(destinationNotice(dest.mode, cfg, dn.settings, baseName(written).replace(/\.md$/, ''), before === null));
+            this.settings.lastJournalTarget = key;
+            delete this.settings.lastJournalMode;
             await this.saveSettings();
         }
-        return { path, ...(notices.length ? { notice: notices.join(' ') } : {}) };
+        return { path: written, ...(notices.length ? { notice: notices.join(' ') } : {}) };
     }
 
     /** The note at `path` as Obsidian indexes it, or one whose path differs only in case (Mac and iPhone file systems ignore case). */
@@ -557,30 +711,33 @@ export default class WhatchadoinPlugin extends Plugin {
         return path;
     }
 
-    /** The text of the note at `path` (indexed, other case, or only on disk), or null. */
-    private async noteText(path: string): Promise<{ path: string; text: string } | null> {
-        const f = this.noteAt(path);
-        if (f) return { path: f.path, text: await this.app.vault.read(f) };
-        if (this.app.vault.getAbstractFileByPath(path)) return null;
-        return (await this.app.vault.adapter.exists(path)) ? { path, text: await this.app.vault.adapter.read(path) } : null;
-    }
-
-    /** Daily notes from `from` to `to` (YYYY-MM-DD, at most 800 days) that hold a journal section: only that section's text. */
-    async journalDays(req: unknown): Promise<Array<{ date: string; note: string; text: string }>> {
+    /**
+     * Every journal note from `from` to `to` (YYYY-MM-DD, at most 800 days) wherever entries were written (D145): month
+     * notes under every name they had, day notes, and Obsidian's daily notes' `## whatchadoin` sections (that section
+     * only). Notes are found in Obsidian's index (any case) or on disk only (iCloud or the MCP just wrote them).
+     */
+    async journalRead(req: unknown): Promise<JournalRead> {
         const r = (req ?? {}) as { from?: unknown; to?: unknown };
         const ymd = /^\d{4}-\d{2}-\d{2}$/;
         if (typeof r.from !== 'string' || typeof r.to !== 'string' || !ymd.test(r.from) || !ymd.test(r.to)) throw new Error('from and to must be YYYY-MM-DD.');
         const { settings } = await this.dailyNotes();
-        const out: Array<{ date: string; note: string; text: string }> = [];
-        const day = localDate(r.from), end = localDate(r.to);
-        for (let n = 0; day <= end && n < 800; n++, day.setDate(day.getDate() + 1)) {
-            const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-            const path = this.dailyPath(date, settings);
-            const note = path ? await this.noteText(path) : null;
-            const text = note ? journalSection(note.text) : null;
-            if (note && text !== null) out.push({ date, note: note.path, text });
-        }
-        return out;
+        const index = new Map(this.app.vault.getMarkdownFiles().map((f) => [f.path.toLowerCase(), f] as const));
+        const onDisk = new Map<string, Promise<Set<string>>>();
+        const diskFiles = (dir: string) => {
+            if (!onDisk.has(dir)) onDisk.set(dir, this.app.vault.adapter.list(dir || '/').then((l) => new Set(l.files.map((x) => normalizePath(x).toLowerCase())), () => new Set<string>()));
+            return onDisk.get(dir)!;
+        };
+        const read = async (path: string) => {
+            const p = normalizePath(path);
+            const f = this.app.vault.getAbstractFileByPath(p) ?? index.get(p.toLowerCase()) ?? null;
+            if (f instanceof TFile) return { path: f.path, text: await this.app.vault.read(f) };
+            if (f || !(await diskFiles(parentDir(p))).has(p.toLowerCase())) return null;
+            return { path: p, text: await this.app.vault.adapter.read(p) };
+        };
+        return readJournalNotes(r.from, r.to, this.journalConfig(), journalFormatter, read, (date) => {
+            const p = this.dailyPath(date, settings);
+            return p ? { path: p } : null;
+        });
     }
 
     takePendingOpen(): string | null {
@@ -605,7 +762,7 @@ export default class WhatchadoinPlugin extends Plugin {
 
     // ---- whatchadoin_ai: settings and vault tools ------------------------------------------------------------------
 
-    get aiFolder(): string { return cleanFolder(this.settings.aiFolder, DEFAULT_SETTINGS.aiFolder); }
+    get aiFolder(): string { return this.folder('ai'); }
 
     agentSettings() {
         return {
@@ -642,7 +799,12 @@ export default class WhatchadoinPlugin extends Plugin {
         return () => this.agentListeners.delete(cb);
     }
 
+    /**
+     * Closed by the private-memo switch: a memo without `public`, and every note in a journal folder (current or past),
+     * which holds no memo frontmatter since D145 but is private all the same (D148).
+     */
     private isPrivateMemo(f: TFile): boolean {
+        if (this.journalFolders().some((folder) => inJournal(f.path, folder))) return true;
         const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
         return !!fm && Object.prototype.hasOwnProperty.call(fm, MEMO_KEY) && !parseScopes(fm[MEMO_KEY]).includes('public');
     }
@@ -660,9 +822,9 @@ export default class WhatchadoinPlugin extends Plugin {
      */
     private hiddenJournal(req: unknown): ((path: unknown, text?: string) => boolean) | null {
         if ((req as { hideJournal?: unknown } | null)?.hideJournal !== true) return null;
-        const folder = cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder);
+        const folders = this.journalFolders();
         return (path, text) => {
-            if (inJournal(path, folder)) return true;
+            if (folders.some((folder) => inJournal(path, folder))) return true;
             if (text !== undefined && holdsJournal(text)) return true;
             const clean = typeof path === 'string' ? cleanVaultPath(path) : null;
             const f = clean ? this.app.vault.getAbstractFileByPath(clean) : null;
@@ -803,10 +965,8 @@ export default class WhatchadoinPlugin extends Plugin {
     /** The plugin side of NoteWriteEngine: Vault API, so Obsidian sees every change. */
     private vaultIO(): VaultIO {
         const file = (p: string) => { const f = this.app.vault.getAbstractFileByPath(p); if (!(f instanceof TFile)) throw new Error(`No file at "${p}".`); return f; };
-        const ensureDir = async (p: string) => {
-            const dir = parentDir(p);
-            if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir).catch(() => undefined);
-        };
+        // every missing folder on the way (the default AI folder is nested: whatchadoin/ai, D146)
+        const ensureDir = (p: string) => this.ensureFolders(p).catch(() => undefined);
         return {
             exists: (p) => !!this.app.vault.getAbstractFileByPath(p),
             read: (p) => this.app.vault.read(file(p)),
@@ -1139,12 +1299,7 @@ class WhatchadoinView extends ItemView {
                 case 'vaultWrite': result = await this.plugin.notes.write((req.payload ?? {}) as Parameters<NoteWriteEngine['write']>[0]); break;
                 case 'vaultCapture': result = await this.plugin.vaultCapture(req.payload); break;
                 case 'vaultUndo': result = await this.plugin.notes.undo(req.payload); break;
-                case 'journalPath': {
-                    const p = this.plugin.journalPath(req.payload);
-                    result = this.app.vault.getAbstractFileByPath(p) instanceof TFile ? p : null;
-                    break;
-                }
-                case 'journalDays': result = await this.plugin.journalDays(req.payload); break;
+                case 'journalRead': result = await this.plugin.journalRead(req.payload); break;
                 case 'journalTarget': result = await this.plugin.journalTarget(req.payload); break;
                 case 'journalSetup': result = await this.plugin.journalSetup(); break;
                 case 'journalSetMode': result = await this.plugin.setJournalMode(req.payload); break;
@@ -1190,27 +1345,87 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                     })
             );
 
-        const folderSetting = (name: string, desc: string, key: 'memoFolder' | 'aiFolder' | 'journalFolder') =>
-            new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
-                t.setPlaceholder(DEFAULT_SETTINGS[key]).setValue(this.plugin.settings[key]).then((t) => {
+        // ---- Folders (D146): whatchadoin's three folders together, each a path inside the vault ----
+        new Setting(containerEl).setName('Folders').setHeading();
+        const folderSetting = (kind: VaultFolderKind, name: string, desc: string) => {
+            const row = new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
+                t.setPlaceholder(VAULT_FOLDERS[kind]).setValue(this.plugin.folder(kind)).then((t) => {
                     t.inputEl.addEventListener('change', async () => {
-                        this.plugin.settings[key] = cleanFolder(t.getValue(), DEFAULT_SETTINGS[key]);
-                        t.setValue(this.plugin.settings[key]);
-                        await this.plugin.saveSettings();
+                        try {
+                            await this.plugin.setFolder(kind, t.getValue());
+                            this.display();
+                        } catch (e) {
+                            new Notice(`whatchadoin: ${(e as Error).message}`);
+                            t.setValue(this.plugin.folder(kind));
+                        }
                     });
-                })
-            );
-        folderSetting('Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are created here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.', 'memoFolder');
-        folderSetting('AI folder', 'Where whatchadoin_ai leaves captures, proposals and its change log for you to review.', 'aiFolder');
+                }));
+            // one-time offer for an install still on a pre-D146 folder
+            if (this.plugin.folder(kind) === LEGACY_VAULT_FOLDERS[kind] && this.app.vault.getAbstractFileByPath(LEGACY_VAULT_FOLDERS[kind]) instanceof TFolder
+                && !this.app.vault.getAbstractFileByPath(VAULT_FOLDERS[kind])) {
+                row.addButton((b) => b.setButtonText(`Move to ${VAULT_FOLDERS[kind]}`).setTooltip(`Moves ${LEGACY_VAULT_FOLDERS[kind]} into the whatchadoin folder; links to its notes are updated as your "Automatically update internal links" setting says.`)
+                    .onClick(async () => {
+                        try {
+                            const to = await this.plugin.moveFolder(kind);
+                            new Notice(`whatchadoin: moved to ${to}.`);
+                        } catch (e) {
+                            new Notice(`whatchadoin: ${(e as Error).message}`);
+                        }
+                        this.display();
+                    }));
+            }
+        };
+        folderSetting('ai', 'AI folder', 'whatchadoin_ai leaves captures, proposals and its change log here for you to review. In Safe mode it writes nowhere else.');
+        folderSetting('memo', 'Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are made here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.');
+        const past = this.plugin.journalFolders().slice(1);
+        folderSetting('journal', 'Journal folder', `The Daily Gist journal's month and day notes. Private: hidden from whatchadoin_ai in Public Mode and when it may not read private memos. Changing it moves nothing; folders used before stay read and private until you forget them below.`);
+        for (const folder of past) {
+            new Setting(containerEl).setName(`Earlier journal folder: ${folder}`)
+                .setDesc('Still read, and private like the journal folder. Forget it once its notes are moved or no longer journal notes; nothing is deleted.')
+                .addButton((b) => b.setButtonText('Forget').onClick(async () => {
+                    await this.plugin.forgetPastJournalFolder(folder);
+                    this.display();
+                }));
+        }
+
+        // ---- Journal (D145) ----
+        new Setting(containerEl).setName('Journal').setHeading();
         const goesTo = new Setting(containerEl).setName('Journal goes to').setDesc('Reading your Daily Notes settings…');
         void this.plugin.journalSetup().then((j) => {
-            const where = `${j.dailyNotes.folder || 'the vault root'}, named ${j.dailyNotes.format}${j.dailyNotes.template ? `, from the template ${j.dailyNotes.template}` : ''}`;
-            const from = j.dailyNotes.source === 'periodic-notes' ? 'Periodic Notes' : 'Daily Notes';
-            goesTo.setDesc(`Your daily notes: each entry is added under "## whatchadoin" in that day's note (${where}, as set in ${from}); a missing day note is made from your template, and nothing else in the note changes. One note per month: every entry goes to the month note in the journal folder below. Reading the journal covers both, so switching loses nothing.${j.chosen ? '' : ` Not chosen yet: ${j.dailyNotesOn ? 'your daily notes, because Daily Notes is on' : 'one note per month, because Daily Notes is off'}.`}`);
-            goesTo.addDropdown((d) => d.addOption('daily', 'Your daily notes').addOption('month', 'One note per month').setValue(j.mode)
-                .onChange((v) => void this.plugin.setJournalMode(v)));
+            const dn = j.dailyNotes;
+            const from = dn.source === 'periodic-notes' ? 'Periodic Notes' : 'Daily Notes';
+            const now = `Today's entry goes to ${j.target}.`;
+            goesTo.setDesc(j.goesTo === 'daily-notes'
+                ? `Each entry goes under "## whatchadoin" in that day's daily note (${dn.folder || 'the vault root'}, named ${dn.format}, as set in ${from}); a missing day note is made from your template, nothing else in it changes. ${now}`
+                : `Each entry is appended to one note per ${j.goesTo === 'month' ? 'month' : 'day'} in the journal folder, named with the format below. No template: just what you write, with its time. ${now} Reading covers every place, so switching loses nothing.`);
+            goesTo.addDropdown((d) => d.addOption('month', JOURNAL_GOES_TO_LABEL.month).addOption('day', JOURNAL_GOES_TO_LABEL.day).addOption('daily-notes', JOURNAL_GOES_TO_LABEL['daily-notes'])
+                .setValue(j.goesTo).onChange((v) => void this.plugin.setJournalMode(v)));
         });
-        folderSetting('Journal folder', 'With "One note per month", the Daily Gist journal appends every entry to one note per month here ("Journal — December 2026"). Edit those notes freely.', 'journalFolder');
+        const formatSetting = (kind: NoteKind, name: string, used: string) => {
+            const key = kind === 'month' ? 'journalMonthFormat' : 'journalDayFormat';
+            const fallback = kind === 'month' ? DEFAULT_MONTH_FORMAT : DEFAULT_DAY_FORMAT;
+            const row = new Setting(containerEl).setName(name);
+            const preview = (format: string) => {
+                const r = this.plugin.previewJournalFormat(kind, format);
+                row.setDesc(`${used} Moment tokens, e.g. ${fallback}. ${r.ok ? `→ ${r.path}` : r.why}`);
+                return r.ok;
+            };
+            preview(this.plugin.settings[key] || fallback);
+            row.addText((t) => t.setPlaceholder(fallback).setValue(this.plugin.settings[key] || fallback).then((t) => {
+                t.inputEl.addEventListener('input', () => preview(t.getValue()));
+                t.inputEl.addEventListener('change', async () => {
+                    try {
+                        await this.plugin.setJournalFormat(kind, t.getValue());
+                    } catch (e) {
+                        new Notice(`whatchadoin: ${(e as Error).message}`);
+                        t.setValue(this.plugin.settings[key] || fallback);
+                    }
+                    preview(t.getValue());
+                });
+            }));
+        };
+        formatSetting('month', 'Month note name', 'With "One note per month". Notes named with an earlier format (or "Journal — December 2026") are still read.');
+        formatSetting('day', 'Day note name', 'With "One note per day". May hold folders, e.g. YYYY/MM/YYYY-MM-DD. Notes named with an earlier format are still read.');
 
         new Setting(containerEl)
             .setName('Save journal insights to')

@@ -9,6 +9,7 @@ import { appendJournalMemo, buildDailyGist, habitsOf } from '../utils/dailyGist.
 import { tickHabits } from './habits.ts';
 import { dayEntries, entriesOn, journalMemoId, journalText, journalTitle, monthsBetween, parseDayJournal, parseJournal, type JournalText, type Mentionable, type ParsedEntry } from '../utils/journal.ts';
 import { todayYmd } from '../utils/localDate.ts';
+import type { DayText, JournalRead, MonthText } from '../utils/journalNotes.ts';
 import { activeRoutine, type ToolCtx, type ToolOut } from './common.ts';
 
 /** The months a read_journal call asks for: `from`/`to` (YYYY-MM), or one `month`, default this month. */
@@ -35,31 +36,56 @@ export function journalMentionables(s: WhatchadoinState): Mentionable[] {
     return out;
 }
 
-export interface MonthText { month: string; note: string; text: string }
-/** A daily note's journal section (D135): its date, the note's path, and the section's text only. */
-export interface DayText { date: string; note: string; text: string }
+export type { DayText, JournalRead, MonthText } from '../utils/journalNotes.ts';
 
 const byWhen = (a: ParsedEntry, b: ParsedEntry) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
 
+const entryKey = (e: ParsedEntry) => JSON.stringify([e.date, e.time, e.routine, e.text, e.missed]);
+
 /**
- * read_journal's answer: parsed entries across the months, from the month notes AND the daily notes' whatchadoin
- * sections, merged by date and time (switching "Journal goes to" loses nothing, D135). The raw month text comes too
- * when one month was asked, as before.
+ * Entries from several notes, merged: an entry that two notes both hold (a copy, or one note read under two names)
+ * is kept once, but entries a note itself holds are all kept, even two identical ones written in the same minute
+ * ("Alhamdulillah" twice). Per key, as many as the note holding it most often. Order is the input order.
  */
-export function journalReadResult(s: WhatchadoinState, months: MonthText[], days: DayText[] = [], notice?: string) {
+export function mergeAcrossNotes<T>(perNote: T[][], key: (t: T) => string): T[] {
+    const most = new Map<string, number>();
+    for (const list of perNote) {
+        const n = new Map<string, number>();
+        for (const t of list) n.set(key(t), (n.get(key(t)) ?? 0) + 1);
+        for (const [k, c] of n) most.set(k, Math.max(most.get(k) ?? 0, c));
+    }
+    const kept = new Map<string, number>();
+    return perNote.flat().filter((t) => {
+        const k = key(t), c = kept.get(k) ?? 0;
+        if (c >= (most.get(k) ?? 0)) return false;
+        kept.set(k, c + 1);
+        return true;
+    });
+}
+
+/**
+ * read_journal's answer: parsed entries across the months, from every note that holds them (month notes under any
+ * name they had, day notes, the daily notes' whatchadoin sections: D135, D145), merged by date and time without
+ * repeats, so switching "Journal goes to" or a name format loses nothing. When one month was asked, `note` names where
+ * its entries go and `text` holds its month notes' raw text, as before.
+ */
+export function journalReadResult(s: WhatchadoinState, read: JournalRead, monthsAsked: string[], target?: string) {
     const known = journalMentionables(s);
-    const entries = [...months.flatMap((m) => parseJournal(m.text, m.month, known)), ...days.flatMap((d) => parseDayJournal(d.text, d.date, known))]
+    const { months, days, notice } = read;
+    const perNote = [...months.map((m) => parseJournal(m.text, m.month, known)), ...days.map((d) => parseDayJournal(d.text, d.date, known))];
+    const entries = mergeAcrossNotes(perNote, entryKey)
         .map((e, i) => ({ e, i })).sort((a, b) => byWhen(a.e, b.e) || a.i - b.i).map(({ e }) => e);
-    const one = months.length === 1 ? months[0]! : null;
+    const from = monthsAsked[0], to = monthsAsked.at(-1);
+    const one = monthsAsked.length === 1;
     return {
-        from: months[0]?.month, to: months.at(-1)?.month,
+        from, to,
         notes: [...months.map(({ month, note }) => ({ month, note })), ...days.map(({ date, note }) => ({ date, note }))],
         entries,
-        ...(one ? { note: one.note, text: one.text } : {}),
+        ...(one ? { note: target ?? months[0]?.note, text: months.map((m) => m.text).join('\n\n') } : {}),
         ...(notice ? { notice } : {}),
         ...(entries.length ? {} : { message: notice
-            ? `No journal entries could be read from ${months[0]?.month} to ${months.at(-1)?.month}. ${notice}`
-            : `No journal entries from ${months[0]?.month} to ${months.at(-1)?.month}. That means nothing was written, not that nothing happened.` })
+            ? `No journal entries could be read from ${from} to ${to}. ${notice}`
+            : `No journal entries from ${from} to ${to}. That means nothing was written, not that nothing happened.` })
     };
 }
 
@@ -69,18 +95,18 @@ export function journalReadResult(s: WhatchadoinState, months: MonthText[], days
 // ---------------------------------------------------------------------------
 
 /**
- * Where the journal lives. `note` names it for the user (a vault path, or the memo's title). The store picks the
- * month note or the day's note by the "Journal goes to" setting (D135), so it gets the entry in both forms.
+ * Where the journal lives. `note` names it for the user (a vault path, or the memo's title). The store picks where an
+ * entry goes by "Journal goes to" (D135, D145), so it gets the entry in both forms (month note, day note).
  */
 export interface JournalStore {
-    /** The month note (YYYY-MM). */
-    read(month: string): Promise<{ note: string; text: string }>;
     /**
-     * Daily notes from `from` to `to` (YYYY-MM-DD) that hold a whatchadoin section. Absent = no daily notes (web).
-     * `notice`: why some days could not be read (said to the user, never a silent "nothing was written").
+     * Every note with entries from `from` to `to` (YYYY-MM-DD), wherever they were written. `notice`: why some could
+     * not be read (said to the user, never a silent "nothing was written").
      */
-    readDays?(from: string, to: string): Promise<{ days: DayText[]; notice?: string }>;
-    /** `notice`: said to the user when the entry could not go where the setting says (e.g. an unsupported date format). */
+    read(from: string, to: string): Promise<JournalRead>;
+    /** Where an entry for `date` goes now (a vault path, or the memo's title). */
+    target(date: string): Promise<string>;
+    /** `notice`: said to the user when the entry could not go where the setting says (e.g. an unsupported name format). */
     append(date: string, entry: JournalText, at: Date): Promise<{ note: string; notice?: string }>;
 }
 
@@ -90,14 +116,18 @@ const monthEnd = (month: string) => {
     return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
 };
 
-/** The web app's journal: one JSON life memo per month. */
+/** The web app's journal: one JSON life memo per month (no vault, so no day notes). */
 export function jsonJournalStore(get: () => WhatchadoinState, set: (s: WhatchadoinState) => void): JournalStore {
     return {
-        async read(month) {
-            const date = `${month}-01`;
-            const memo = get().plans.lifePlans.find((m) => m.id === journalMemoId(date));
-            return { note: journalTitle(date), text: memo?.content || '' };
+        async read(from, to) {
+            const lifePlans = get().plans.lifePlans;
+            const months: MonthText[] = monthsBetween(from.slice(0, 7), to.slice(0, 7)).flatMap((month) => {
+                const memo = lifePlans.find((m) => m.id === journalMemoId(`${month}-01`));
+                return memo ? [{ month, note: journalTitle(`${month}-01`), text: memo.content || '' }] : [];
+            });
+            return { months, days: [] as DayText[] };
         },
+        target: async (date) => journalTitle(date),
         async append(date, entry, at) {
             const s = get();
             set({ ...s, plans: { ...s.plans, lifePlans: appendJournalMemo(s.plans.lifePlans, date, entry.month, at.toISOString()) } });
@@ -120,9 +150,9 @@ const dateOf = (i: Record<string, any>, ctx: ToolCtx) => {
 const tools = {
     read_journal: async ({ store, get }, i = {}, ctx = {}) => {
         const list = journalMonths(i, ctx.today ?? todayYmd());
-        const months = await Promise.all(list.map(async (month) => ({ month, ...(await store.read(month)) })));
-        const { days, notice } = store.readDays ? await store.readDays(`${list[0]}-01`, monthEnd(list.at(-1)!)) : { days: [], notice: undefined };
-        return { result: journalReadResult(get(), months, days, notice) };
+        const read = await store.read(`${list[0]}-01`, monthEnd(list.at(-1)!));
+        const target = list.length === 1 ? await store.target(`${list[0]}-01`) : undefined;
+        return { result: journalReadResult(get(), read, list, target) };
     },
 
     /** Appends the text to the journal (the day's note or the month note, D135) and ticks the routine's journal habit. */
@@ -153,13 +183,12 @@ const tools = {
             const aim = winRule(c) === 'beat' ? { goal: 'beat last', bar: beatStatus(c).bar } : { target: getTargetForDate(c, date), carried: carriesOver(c) ? c.backlog || 0 : 0 };
             return [{ id: c.id, name: c.name, cadence: c.cadence, measure: measureOf(c), unit: c.unit, today: c.todayCount || 0, ...aim, quickSteps: c.quickSteps || [1, 5, 10] }];
         });
-        const month = await store.read(date.slice(0, 7));
-        const read = await store.readDays?.(date, date);
-        const day = read?.days[0];
+        const read = await store.read(date, date);
         const { counterIds: _ids, ...rest } = gist;
-        // today's entries from both places, month note first (switching modes mid-day keeps both)
-        const entries = [...entriesOn(month.text, date), ...(day ? dayEntries(day.text) : [])];
-        return { result: { ...rest, counters, journal: { note: day?.note ?? month.note, today: entries, ...(read?.notice ? { notice: read.notice } : {}) } } };
+        // today's entries from every note that holds them (month notes first, then day notes), each once
+        const entries = mergeAcrossNotes([...read.months.map((m) => entriesOn(m.text, date)), ...read.days.map((d) => dayEntries(d.text))], (e) => e);
+        const note = await store.target(date);
+        return { result: { ...rest, counters, journal: { note, today: entries, ...(read.notice ? { notice: read.notice } : {}) } } };
     }
 } satisfies Record<string, JournalTool>;
 

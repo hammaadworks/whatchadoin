@@ -4,7 +4,7 @@
  * Obsidian plugin: every vault read and write goes through the plugin's `vault` bridge ops, and the plugin enforces the
  * rules itself (Safe mode refuses writes outside the AI folder and writes a proposal instead; read-only folders are never
  * written; private memos stay closed when the switch is off). Web app: no vault, so the same contract runs on the JSON
- * memos: captures and proposals are memos in a "whatchadoin_ai" folder; Direct mode edits memos with a change log memo
+ * memos: captures and proposals are memos in the AI memo folder (webAiFolder); Direct mode edits memos with a change log memo
  * and an Undo per change (the earlier text is kept on this device).
  */
 import type {FolderItem, NoteItem, WhatchadoinState} from '../types/schema';
@@ -15,6 +15,7 @@ import {memoFrontmatter, splitFrontmatter} from './memoScope';
 import {vaultMemoStore, jsonMemoStore, type MemoStore} from '../tools/memos';
 import type {AgentSettings} from './agentSettings';
 import {ymdLocal} from '../utils/localDate';
+import {WEB_AI_FOLDER} from '../utils/vaultFolders';
 
 export interface NoteWriteResult {
     status: 'applied' | 'proposed' | 'refused';
@@ -112,13 +113,21 @@ function allMemos(s: WhatchadoinState): Array<{where: string; note: NoteItem}> {
 
 const memoName = (n: NoteItem) => n.name || n.title || 'Untitled Memo';
 
+/**
+ * The web app's AI memo folder: the one set in its settings, else "whatchadoin_ai", a flat JSON memo folder name
+ * (D148: a slash would nest it when memos move to the vault; the move maps it to the vault's AI folder instead).
+ */
+export const webAiFolder = (settings: Pick<AgentSettings, 'aiFolder'>) =>
+    (settings.aiFolder && !settings.aiFolder.includes('/') ? settings.aiFolder : '') || WEB_AI_FOLDER;
+
 export function jsonNoteWriter(settings: AgentSettings, get: () => WhatchadoinState, set: (s: WhatchadoinState) => void, newId: () => string = () => crypto.randomUUID()): NoteWriter {
-    const folderName = settings.aiFolder || 'whatchadoin_ai';
     const stamp = () => new Date().toISOString();
+    const aiFolderName = () => webAiFolder(settings);
 
     /** The AI folder (a life memo folder), made on first use. */
     const aiFolderId = (): string => {
         const s = get();
+        const folderName = aiFolderName();
         const found = s.plans.lifeFolders.find(f => f.name === folderName);
         if (found) return found.id;
         const folder: FolderItem = {id: newId(), name: folderName, isLife: true, createdAt: stamp()};
@@ -165,11 +174,11 @@ export function jsonNoteWriter(settings: AgentSettings, get: () => WhatchadoinSt
         async write(req) {
             if (req.create) {
                 const note = newMemo(req.rename || req.path || 'Note', req.text ?? '');
-                return {status: 'applied', path: note.id, message: `Saved "${memoName(note)}" in ${folderName}.`};
+                return {status: 'applied', path: note.id, message: `Saved "${memoName(note)}" in ${aiFolderName()}.`};
             }
             const hit = find(req.path);
             if (!hit) return {status: 'refused', path: req.path, message: `No memo named "${req.path}".`};
-            const aiId = get().plans.lifeFolders.find(f => f.name === folderName)?.id;
+            const aiId = get().plans.lifeFolders.find(f => f.name === aiFolderName())?.id;
             const inside = !!aiId && hit.where === 'life' && hit.note.folderId === aiId;
             const name = memoName(hit.note);
             const nextNote: NoteItem | null = req.unlinkMemo ? null
@@ -177,7 +186,7 @@ export function jsonNoteWriter(settings: AgentSettings, get: () => WhatchadoinSt
             if (!inside && settings.mode === 'safe') {
                 const change = req.unlinkMemo ? 'Delete this memo.' : req.rename ? `Rename it to "${req.rename}".` : `Replace its text with:\n\n${req.text ?? ''}`;
                 const p = newMemo(`Proposal · ${name}`, `Memo: ${name}\nWhy: ${req.why}\n\n${change}\n`);
-                return {status: 'proposed', path: hit.note.id, proposal: p.id, message: `Safe mode: "${name}" was not changed; I wrote a proposal in ${folderName} ("${memoName(p)}") for you to apply.`};
+                return {status: 'proposed', path: hit.note.id, proposal: p.id, message: `Safe mode: "${name}" was not changed; I wrote a proposal in ${aiFolderName()} ("${memoName(p)}") for you to apply.`};
             }
             putNote(hit.where, nextNote, hit.note.id);
             if (inside) return {status: 'applied', path: hit.note.id, message: `Updated "${name}".`};

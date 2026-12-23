@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { stateProblem } from '../src/utils/stateShape.ts';
 import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 import { storedState } from '../src/utils/templateBlocks.ts';
-import { cleanVaultFolder, DEFAULT_JOURNAL_FOLDER } from '../src/utils/journal.ts';
+import { resolveVaultFolder, type VaultFolderKind } from '../src/utils/vaultFolders.ts';
 import type {
     WhatchadoinState,
     Routine,
@@ -75,9 +75,14 @@ export function vaultRoot(argv: string[] = process.argv.slice(2)): string | null
     return v ? path.resolve(expandHome(v)) : null;
 }
 
-/** The plugin's "Journal folder" setting (safe vault-relative folder), else its default. */
-export function vaultJournalFolder(vaultRoot: string): string {
-    return cleanVaultFolder(pluginSettings(vaultRoot).journalFolder, DEFAULT_JOURNAL_FOLDER);
+/**
+ * One of whatchadoin's folders as the plugin resolves it (D146): its setting in data.json, else the pre-D146 folder
+ * when it exists in the vault (the plugin pins it on its next load), else the whatchadoin/… default.
+ */
+export function vaultFolder(vaultRoot: string, kind: VaultFolderKind): string {
+    return resolveVaultFolder(pluginSettings(vaultRoot), kind, (f) => {
+        try { return fs.statSync(path.join(vaultRoot, f)).isDirectory(); } catch { return false; }
+    });
 }
 
 function readArg(argv: string[], flag: string): string | undefined {

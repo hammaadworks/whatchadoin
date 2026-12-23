@@ -59,7 +59,9 @@ Before writing a helper, use the shared one. Copies drifted and caused real bugs
 | Public Mode filtering | `src/utils/publicItems.ts` (`isPublicItem`, `visibleIn`, `isMilestoneBlockPublic`) |
 | Read any state (file, Gist, backup, old export) into a whole state; default state | `loadState`, `createDefaultState` in `src/utils/loadState.ts` (new fields are added there once) |
 | Is this a whole planner state (before any write) | `stateProblem` in `src/utils/stateShape.ts` |
-| Journal folder / note path | `cleanVaultFolder`, `journalNotePath` in `src/utils/journal.ts` |
+| whatchadoin's vault folders (ai, memo, journal), their defaults and old-install pins | `VAULT_FOLDERS`, `resolveVaultFolder`, `cleanVaultFolder` in `src/utils/vaultFolders.ts` |
+| Where journal entries go and are read from; note name formats | `src/utils/journalNotes.ts` (`journalWritePath`, `readJournalNotes`, `checkNameFormat`) |
+| The wallet total (header, Coins, `read_state`) | `getAllWalletGoals` + `walletTotal` in `src/utils.ts` (D144) |
 | Colours | `PRESET_COLORS`, `randomPresetColor` in `src/utils/colors.ts`; `<ColorSwatchPicker>` |
 | Ask before a destructive action | `askConfirm` / `confirmThen` (`src/components/askConfirm.tsx`), never a pane-local ConfirmModal state |
 | Quick tasks in a component | `useQuickTasks()` |

@@ -1,10 +1,9 @@
 /**
- * The journal (design log section 38): ONE note per month shared by every routine (a life memo), each entry
- * appended under a heading with its day, time and routine.
+ * The journal (design log section 38): entries shared by every routine, each appended under a heading with its day
+ * (or, in a day's own note, only its time) and routine. Which notes hold them is journalNotes.ts (D145).
  * Pure text rules shared by the app, the Obsidian plugin and the MCP server. The user edits the note freely;
  * nothing here rewrites what is already in it.
  */
-import { safeNoteName } from '../services/memoScope.ts';
 import { mentionTag, normName } from './lookup.ts';
 import { parseClock } from './timeLog.ts';
 import { lf, safeEntryBody, walkFences } from './markdownBlocks.ts';
@@ -12,19 +11,8 @@ import { lf, safeEntryBody, walkFences } from './markdownBlocks.ts';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-/** "Journal — December 2026" (also the note's file name). */
+/** "Journal — December 2026": the web app's month memo title, and the vault month note's name before D145 (still read). */
 export const journalTitle = (date: string) => `Journal — ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
-
-export const DEFAULT_JOURNAL_FOLDER = 'whatchadoin_journal';
-
-/** A vault-relative folder from a setting, never escaping the vault: '.', '..' or an empty result give `fallback`. */
-export function cleanVaultFolder(input: unknown, fallback: string): string {
-    const p = (typeof input === 'string' ? input : '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
-    return !p || p.split('/').some((s) => s === '..' || s === '.') ? fallback : p;
-}
-
-/** Vault-relative path of a journal note ("whatchadoin_journal/Journal — December 2026.md"); plugin and MCP agree. */
-export const journalNotePath = (folder: string, title: string) => `${cleanVaultFolder(folder, DEFAULT_JOURNAL_FOLDER)}/${safeNoteName(title)}.md`;
 
 /** Fixed id per month for the JSON memo, so two devices creating the same month merge into one (memos union by id). */
 export const journalMemoId = (date: string) => `journal-${date.slice(0, 7)}`;
@@ -52,7 +40,7 @@ export function dayHeading(at: Date, routine = ''): string {
 /** One entry in both forms: under a dated heading in the month note, and under a time heading in a daily note. */
 export interface JournalText { month: string; day: string }
 
-/** Top of every month note, so the user knows growth is expected. */
+/** Top of the web app's month memo, so the user knows growth is expected (a vault note starts with its first entry, D145). */
 export const JOURNAL_INTRO = '> [!info] Raw log\n> Every entry is kept here with the time it was written, so this note keeps growing. That is fine: ask the assistant to make sense of it whenever you are free.';
 
 /** Heading suffix of a "what got in the way" entry. */
@@ -122,9 +110,6 @@ export function appendEntry(content: string, entry: string): string {
     const body = content.replace(/\s+$/, '');
     return `${body ? `${body}\n\n` : ''}${entry}\n`;
 }
-
-/** A brand-new month note: a life memo (so every routine lists the same one), then the first entry. */
-export const newJournalNote = (entry: string) => `---\nwhatchadoin-memo: [life]\n---\n${JOURNAL_INTRO}\n\n${entry}\n`;
 
 /** The entries written on a date (heading + text), in order. */
 export function entriesOn(content: string, date: string): string[] {

@@ -149,6 +149,11 @@ export function sanitizeRoutine(routine: unknown): Routine {
     return clean;
 }
 
+/**
+ * The wallet's one rule (D144): open costed life + money goals + the ACTIVE routine's costed routine goals (routine goals
+ * are routine bound: a gym membership planned in one routine is not owed in another). Pass the active routine's goals
+ * only. Completed goals stay in the list (the Money tab's wallet view shows them struck through); `walletTotal` skips them.
+ */
 export function getAllWalletGoals(lifeGoals: LifeGoal[] | null | undefined, routineGoals: RoutineGoal[] | null | undefined, moneyGoals: MoneyGoal[] | null | undefined): WalletGoal[] {
     return [...(Array.isArray(lifeGoals) ? lifeGoals : []).map((g) => ({
         ...g, category: 'Life' as const, type: 'life' as const
@@ -159,6 +164,18 @@ export function getAllWalletGoals(lifeGoals: LifeGoal[] | null | undefined, rout
     }))]
         .filter((g) => typeof g.cost === 'number' && g.cost > 0)
         .sort((a, b) => (b.cost || 0) - (a.cost || 0));
+}
+
+/** Still to fund: not ticked done. */
+export const isOpenWalletGoal = (g: Record<string, unknown>) => !g.completed && !g.isCompleted;
+
+/** The wallet goals a view may show: all of them, or the public ones in Public Mode. */
+export const visibleWalletGoals = <T extends { isPublic?: unknown }>(goals: T[], publicView: boolean | undefined): T[] =>
+    publicView ? goals.filter(isPublicItem) : goals;
+
+/** The wallet total (header, Coins, read_state): the sum of open goals' costs, public ones only in Public Mode. */
+export function walletTotal(goals: WalletGoal[], publicView?: boolean): number {
+    return visibleWalletGoals(goals, publicView).filter(isOpenWalletGoal).reduce((sum, g) => sum + (Number(g.cost) || 0), 0);
 }
 
 export function getGoalColor(goal: {

@@ -329,6 +329,29 @@ ok('routines: create (active, one schedule, unique ids, memo words refused, same
 }
 ok('schedule: block only on its day (shared template copied), dedupe, overlap note, move across days, delete on one day, templates');
 
+// ---------- wallet: one rule for the app and read_state (D144) ----------
+{
+    const { getAllWalletGoals, visibleWalletGoals, walletTotal } = await import('../src/utils.ts');
+    const { publicState } = await import('../src/utils/publicState.ts');
+    const s: any = createDefaultState();
+    const other = { ...s.routines[0], id: 'r2', name: 'Other', routineGoals: [{ id: 'gym', name: 'Gym membership', cost: 15000, isPublic: true }] };
+    s.routines[0].routineGoals = [{ id: 'rg', name: 'Course', cost: 2000, isPublic: true }, { id: 'rd', name: 'Done one', cost: 999, completed: true }];
+    s.routines.push(other);
+    s.goals.life = [{ id: 'l', name: 'Hajj', cost: 300000 }, { id: 'l0', name: 'No cost' }, { id: 'lz', name: 'Zero', cost: 0 }];
+    s.goals.money = [{ id: 'm', name: 'Laptop', cost: 80000, isPublic: true }, { id: 'mc', name: 'Old', cost: 5, isCompleted: true }];
+    const active = s.routines.find((r: any) => r.id === s.activeRoutineId) ?? s.routines[0];
+    const goals = getAllWalletGoals(s.goals.life, active.routineGoals, s.goals.money);
+    assert.deepEqual(goals.map((g) => g.id), ['l', 'm', 'rg', 'rd', 'mc'], 'costed only, by cost; the other routine\'s gym goal is not owed here');
+    assert.equal(walletTotal(goals), 300000 + 80000 + 2000, 'completed goals (completed or isCompleted) are excluded');
+    assert.equal(walletTotal(goals, true), 82000, 'Public Mode: public goals only');
+    assert.deepEqual(visibleWalletGoals(goals, true).map((g) => g.id), ['m', 'rg']);
+    assert.equal(run('read_state', s).result.walletTotalRemaining, walletTotal(goals), 'read_state gives the app\'s number');
+    assert.equal(run('read_state', publicState(s)).result.walletTotalRemaining, walletTotal(goals, true), 'and the app\'s Public Mode number');
+    s.activeRoutineId = 'r2';
+    assert.equal(run('read_state', s).result.walletTotalRemaining, 300000 + 80000 + 15000, 'switching routine swaps the routine goals (his gym example)');
+    ok('wallet: open costed life + money + the active routine\'s routine goals; Public Mode; read_state == app (D144)');
+}
+
 // ---------- reads and the habit engine ----------
 {
     let s: any = createDefaultState();

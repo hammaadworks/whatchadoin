@@ -58,15 +58,24 @@ ok('one weekday parser for app and MCP');
     ok('habitsOf: one reader for both habit shapes (app hook had 9 inline copies, MCP 1)');
 }
 
-// ---------- journal folder + note path (plugin and MCP each had a rule) ----------
+// ---------- whatchadoin's folders (D146) + the old month note path ----------
 {
-    const { cleanVaultFolder, journalNotePath, journalTitle } = await import('../src/utils/journal.ts');
+    const { cleanVaultFolder, legacyFolderPins, resolveVaultFolder, VAULT_FOLDERS } = await import('../src/utils/vaultFolders.ts');
+    const { legacyMonthPath } = await import('../src/utils/journalNotes.ts');
     assert.equal(cleanVaultFolder(' /Notes//Journal/ ', 'd'), 'Notes/Journal');
     assert.equal(cleanVaultFolder('a\\b', 'd'), 'a/b');
     for (const bad of ['', '/', '../x', 'a/./b', 5, null]) assert.equal(cleanVaultFolder(bad, 'd'), 'd', `refused: ${String(bad)}`);
-    assert.equal(journalNotePath('whatchadoin_journal', journalTitle('2026-12-07')), 'whatchadoin_journal/Journal — December 2026.md');
-    assert.equal(journalNotePath('../evil', 'a/b: c'), 'whatchadoin_journal/a b c.md', 'unsafe folder and name characters cleaned');
-    ok('journal note path: one folder rule and one file name for plugin and MCP');
+    assert.deepEqual(VAULT_FOLDERS, { ai: 'whatchadoin/ai', memo: 'whatchadoin/memo', journal: 'whatchadoin/journal' });
+    const none = () => false, old = (f: string) => f === 'whatchadoin_memo';
+    assert.equal(resolveVaultFolder({}, 'memo', none), 'whatchadoin/memo', 'new install: the new default');
+    assert.equal(resolveVaultFolder({}, 'memo', old), 'whatchadoin_memo', 'setting absent + old folder exists: kept');
+    assert.equal(resolveVaultFolder({ memoFolder: 'Notes/Memos' }, 'memo', old), 'Notes/Memos', 'a set folder always wins');
+    assert.equal(resolveVaultFolder({ memoFolder: '../out' }, 'memo', old), 'whatchadoin/memo', 'an unsafe setting gives the default, never leaves the vault');
+    assert.deepEqual(legacyFolderPins({ aiFolder: 'X' }, (f) => f.startsWith('whatchadoin_')), { memoFolder: 'whatchadoin_memo', journalFolder: 'whatchadoin_journal' }, 'pins only absent settings whose old folder exists');
+    assert.deepEqual(legacyFolderPins(null, none), {});
+    assert.equal(legacyMonthPath('whatchadoin_journal', '2026-12-07'), 'whatchadoin_journal/Journal — December 2026.md');
+    assert.equal(legacyMonthPath('../evil', '2026-12-07'), 'whatchadoin/journal/Journal — December 2026.md', 'unsafe folder cleaned');
+    ok('folders: whatchadoin/ai|memo|journal defaults, old folders kept for existing installs, paths stay in the vault');
 }
 
 // ---------- Public Mode: one boolean, no "[public]" text search (his decision 2026-12-07) ----------

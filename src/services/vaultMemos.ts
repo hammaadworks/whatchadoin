@@ -1,4 +1,5 @@
 import {dispatchAppEvent} from '../utils/events';
+import type {JournalGoesTo, JournalRead} from '../utils/journalNotes';
 /**
  * Vault memos, reached through the Obsidian plugin's bridge (window.__WHATCHADOIN_HOST__.memos).
  * Present only in plugin mode; the web app keeps its JSON memos (design log D37).
@@ -15,17 +16,24 @@ export interface VaultMemoMeta {
 export interface VaultMemoConfig {
     memoFolder: string;
     aiFolder: string;
-    /** Section 38: where the journal's month notes live, and where the assistant saves what it distils from them. */
+    /** Section 38, D146: whatchadoin's journal folder, and where the assistant saves what it distils from the journal. */
     journalFolder?: string;
+    /** The current journal folder, then the ones used before (D148): all read, all private. */
+    journalFolders?: string[];
     insightsTarget?: string;
     editMemosIn: 'whatchadoin' | 'obsidian';
 }
 
-export interface JournalTarget { mode: 'daily' | 'month'; path: string; exists: boolean }
+export interface JournalTarget { mode: JournalGoesTo; path: string; exists: boolean }
+/** "Journal goes to" (D145) and what it uses, as the plugin's settings hold it. */
 export interface JournalSetup {
-    mode: 'daily' | 'month';
-    /** The stored choice; null = the default (daily notes when Obsidian's Daily Notes or Periodic Notes is on). */
-    chosen: 'daily' | 'month' | null;
+    goesTo: JournalGoesTo;
+    /** whatchadoin's journal folder, and the month and day notes' name formats (moment tokens). */
+    folder: string;
+    monthFormat: string;
+    dayFormat: string;
+    /** Where today's entry goes now (vault path). */
+    target: string;
     dailyNotesOn: boolean;
     dailyNotes: { folder: string; format: string; template: string; source: 'periodic-notes' | 'daily-notes' };
 }
@@ -34,7 +42,8 @@ export interface VaultMemosHost {
     list(): Promise<VaultMemoMeta[]>;
     read(path: string): Promise<string>;
     write(path: string, body: string): Promise<void>;
-    create(req: { name: string; scopes: string[]; body?: string; subfolder?: string }): Promise<string>;
+    /** In the memo folder, or with `base: 'ai'` in the AI folder (D148). */
+    create(req: { name: string; scopes: string[]; body?: string; subfolder?: string; base?: 'memo' | 'ai' }): Promise<string>;
     setScopes(path: string, scopes: string[]): Promise<void>;
     unlink(path: string): Promise<void>;
     rename(path: string, name: string): Promise<string>;
@@ -46,21 +55,19 @@ export interface VaultMemosHost {
     names(): Promise<Array<{ name: string; path: string }>>;
     config(): Promise<VaultMemoConfig>;
     /**
-     * Appends one entry where "Journal goes to" says (D135): under "## whatchadoin" in the day's note (`date`,
-     * `dayEntry`), or to the month note `title` (`entry`, created as a life memo). Returns the note's path, and a
-     * notice for the user when entries now go somewhere new (D141).
+     * Appends one entry where "Journal goes to" says (D135, D145): the month note (`entry`), a day note or under
+     * "## whatchadoin" in Obsidian's daily note (`dayEntry`), for `date`. `title` is the pre-D145 month name, kept for
+     * the request's shape. Returns the note's path, and a notice when entries now go somewhere new (D141).
      */
     journal(req: { title: string; entry: string; date?: string; dayEntry?: string }): Promise<{ path: string; notice?: string }>;
-    /** The month note's path, or null while it does not exist yet. */
-    journalPath(title: string): Promise<string | null>;
-    /** Daily notes in the range (YYYY-MM-DD) that hold a journal section: that section's text only. */
-    journalDays(req: { from: string; to: string }): Promise<Array<{ date: string; note: string; text: string }>>;
+    /** Every journal note with entries in the range (YYYY-MM-DD): month notes, day notes, daily notes' sections (D145). */
+    journalRead(req: { from: string; to: string }): Promise<JournalRead>;
     /** Where an entry for `date` goes now: the mode, the note's path, and whether it exists yet. */
     journalTarget(date: string): Promise<JournalTarget>;
-    /** "Journal goes to" and the user's daily-notes settings it uses. */
+    /** "Journal goes to" and the folder, formats and daily-notes settings it uses. */
     journalSetup(): Promise<JournalSetup>;
-    /** Sets "Journal goes to" (null = follow Obsidian again). */
-    journalSetMode(mode: 'daily' | 'month' | null): Promise<JournalSetup>;
+    /** Sets "Journal goes to". */
+    journalSetMode(mode: JournalGoesTo): Promise<JournalSetup>;
     /** A "Back to Memo" request made before the app was listening (taken once). */
     takeOpen(): Promise<string | null>;
     backupState(): Promise<string>;

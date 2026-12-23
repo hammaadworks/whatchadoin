@@ -1,5 +1,5 @@
 import WeekStartSetting from './WeekStartSetting';
-import JournalGoesToSetting from './JournalGoesToSetting';
+import JournalGoesToSetting, {VaultFoldersSetting} from './JournalGoesToSetting';
 import LifeAreasSetting from './LifeAreasSetting';
 import {askConfirm} from './askConfirm';
 import {useAppState} from '../hooks/useAppState';
@@ -635,6 +635,8 @@ export default function SettingsModal({
                     </div>
 
                     <WeekStartSetting/>
+
+                    <VaultFoldersSetting/>
 
                     <JournalGoesToSetting/>
 

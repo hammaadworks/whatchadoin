@@ -95,20 +95,22 @@ export function createToolRunner(o: RunnerOptions) {
         };
     }
 
-    /** Public Mode: the journal folder (private, D108) is out of reach of the vault tools. null = nothing to hide. */
-    async function journalFolder(): Promise<string | null> {
+    /** Public Mode: the journal folders (private, D108) are out of reach of the vault tools. null = nothing to hide. */
+    async function journalFolders(): Promise<string[] | null> {
         if (!isPublic()) return null;
-        const f = (await getVaultMemos()?.config().catch(() => null))?.journalFolder;
-        return typeof f === 'string' && f ? f : null;
+        const c = await getVaultMemos()?.config().catch(() => null);
+        // the current journal folder and every past one (D148): entries written there are private too
+        const list = [...(c?.journalFolders ?? []), ...(c?.journalFolder ? [c.journalFolder] : [])].filter(f => typeof f === 'string' && f);
+        return list.length ? list : null;
     }
     // the plugin enforces this too (hideJournal); here it is a second check, normalised the same way (utils/vaultPath)
-    const inFolder = (path: string, folder: string | null) => inJournal(path, folder);
+    const inFolder = (path: string, folders: string[] | null) => !!folders?.some(f => inJournal(path, f));
 
     async function agentTool(name: string, a: Record<string, unknown>): Promise<RunOutcome> {
         const vault = getAgentVault();
         const str = (k: string) => (typeof a[k] === 'string' ? a[k] as string : '');
         if (name.startsWith('vault_') && !vault) return {ok: false, content: 'Error: vault tools exist only in the Obsidian plugin.', label: `${plain(name)}: only in Obsidian`};
-        const journal = name.startsWith('vault_') ? await journalFolder() : null;
+        const journal = name.startsWith('vault_') ? await journalFolders() : null;
         if ((name === 'vault_read' || name === 'vault_backlinks' || name === 'vault_list') && inFolder(str('path') || str('folder'), journal)) return refusePublic('The journal is private');
         switch (name) {
             case 'vault_search': return read((await vault!.search({query: str('query'), limit: Math.min(Number(a.limit) || 20, 50), ...privacy()})).filter(h => !inFolder(h.path, journal)), 'Searched the vault');
@@ -171,7 +173,7 @@ export function createToolRunner(o: RunnerOptions) {
     async function publicJournalTool(name: string, a: Record<string, unknown>): Promise<RunOutcome> {
         if (name !== 'read_daily_gist') return refusePublic('The journal');
         const out = await journalTools.read_daily_gist({
-            store: {read: async () => ({note: '', text: ''}), append: async () => { throw new Error('read only'); }},
+            store: {read: async () => ({months: [], days: []}), target: async () => '', append: async () => { throw new Error('read only'); }},
             get: () => publicState(storageManager.getState()),
         }, a);
         const {journal: _private, ...rest} = out.result as Record<string, unknown>;

@@ -78,9 +78,36 @@ export async function loadPlugin(notes: Record<string, { text: string; mtime?: n
             // the file system under the index: `hidden` files exist on disk only (like a note iCloud just delivered);
             // `caseInsensitive` = macOS / iOS, where "Daily/X.md" and "daily/x.md" are one file
             adapter: {
-                exists: async (p: string) => !!diskKey(p),
+                exists: async (p: string) => !!diskKey(p) || [...raw.keys()].some((k) => same(k.slice(0, p.length + 1), `${p}/`)), // a folder holding disk-only files exists too
                 read: async (p: string) => { const k = diskKey(p); const t = k ? raw.get(k) ?? texts.get(k) : undefined; if (t === undefined) throw new Error(`ENOENT ${p}`); return t; },
                 write: async (p: string, text: string) => { const k = diskKey(p) ?? p; writes.push(k); if (texts.has(k)) texts.set(k, text); else raw.set(k, text); },
+                // files directly in a folder ('/' or '' = the vault root), on disk: indexed and disk-only alike
+                list: async (dir: string) => {
+                    const d = dir === '/' ? '' : dir;
+                    const inDir = (k: string) => (k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : '') === d;
+                    return { files: [...new Set([...texts.keys(), ...raw.keys()])].filter(inDir), folders: [...folders.keys()].filter((k) => k && inDir(k)) };
+                },
+            },
+        },
+        fileManager: {
+            /** Moves a note or a whole folder (Obsidian also updates links to the moved notes; not modelled here). */
+            renameFile: async (node: any, to: string) => {
+                if (diskKey(to)) throw new Error(`Destination file already exists: ${to}`);
+                const from = node.path;
+                const moved = (p: string) => (p === from ? to : p.startsWith(`${from}/`) ? to + p.slice(from.length) : null);
+                for (const [p, f] of [...files.entries()]) {
+                    const n = moved(p);
+                    if (n === null) continue;
+                    f.parent.children.splice(f.parent.children.indexOf(f), 1);
+                    files.delete(p); const t = texts.get(p)!; texts.delete(p);
+                    const m = memos.get(p); memos.delete(p);
+                    addFile(n, t, f.stat.mtime); if (m) memos.set(n, m);
+                }
+                for (const p of [...folders.keys()].filter((k) => k && moved(k) !== null).sort((a, b) => b.length - a.length)) {
+                    const f = folders.get(p); f.parent.children.splice(f.parent.children.indexOf(f), 1); folders.delete(p);
+                }
+                if (node instanceof TFolder) folderOf(to);
+                writes.push(to);
             },
         },
         metadataCache: {

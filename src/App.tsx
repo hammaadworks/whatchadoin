@@ -5,10 +5,10 @@ import {safeLazy} from './utils/safeLazy';
 import {readViewTemplates, writeViewTemplates} from './utils/viewTemplate';
 import {useSyncSettings} from './hooks/useSyncSettings';
 import {storedState} from './utils/templateBlocks';
-import {dispatchAppEvent} from './utils/events';
 import {askConfirm, confirmThen} from './components/askConfirm';
-import {isPublicItem} from './utils/publicItems';
 import {habitsOf} from './utils/dailyGist';
+import {getAllWalletGoals, visibleWalletGoals, walletTotal} from './utils';
+import {openWalletView} from './utils/walletView';
 import Toast from './components/Toast';
 import {browserHasWebMCP} from './features/ai/webmcpSupport';
 import {useA11yEnhancer} from './hooks/useA11yEnhancer';
@@ -104,7 +104,6 @@ const SharedToolRegistry = safeLazy(() => import('./features/ai/SharedToolRegist
 const WEBMCP = browserHasWebMCP();
 const CountersPane = safeLazy(() => import('./components/CountersPane'));
 
-const WalletModal = safeLazy(() => import('./components/WalletModal'));
 const RoutineModal = safeLazy(() => import('./components/RoutineModal'));
 const SettingsModal = safeLazy(() => import('./components/SettingsModal'));
 const DailyGist = safeLazy(() => import('./components/DailyGist'));
@@ -265,7 +264,6 @@ export default function App() {
         setPaneLayout(p => width === null ? {...p, [`${side}Collapsed`]: true}
             : {...p, [`${side}Collapsed`]: false, [side]: width});
     const [isRoutineDrawerOpen, setIsRoutineDrawerOpen] = useState<boolean>(false);
-    const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
     const [isGistOpen, setIsGistOpen] = useState<boolean>(false);
     const [aiDockState, setAiDockState] = useState<'closed' | 'right' | 'bottom'>('closed');
 
@@ -540,27 +538,11 @@ export default function App() {
     const activeTemplateId = (viewed && templates.some((t: any) => t.id === viewed) ? viewed : activeRoutine.activeTemplateId) || '';
     const dayMapping = activeRoutine.dayMapping || {};
 
-    const allWalletGoals = [...(Array.isArray(lifeGoals) ? lifeGoals : []).map((g: any) => ({
-        ...g, category: 'Life', type: 'life'
-    })), ...(Array.isArray(routineGoals) ? routineGoals : []).map((g: any) => ({
-        ...g, category: 'Routine', type: 'routine'
-    })), ...(Array.isArray(moneyGoals) ? moneyGoals : []).map((g: any) => ({
-        ...g, category: 'Money', type: 'money'
-    }))].filter((g: any) => typeof g.cost === 'number' && g.cost > 0).sort((a: any, b: any) => b.cost - a.cost);
-
-    const visibleWalletGoals = isPublicView ? allWalletGoals.filter(isPublicItem) : allWalletGoals;
-    const walletTotal = allWalletGoals.filter(g => !g.completed).reduce((sum, g) => sum + (g.cost || 0), 0);
-    const headerWalletTotal = visibleWalletGoals.filter(g => !g.completed).reduce((sum, g) => sum + (g.cost || 0), 0);
+    const allWalletGoals = getAllWalletGoals(lifeGoals, routineGoals, moneyGoals);
+    const shownWalletGoals = visibleWalletGoals(allWalletGoals, isPublicView);
+    const shownWalletTotal = walletTotal(allWalletGoals, isPublicView);
 
     return (<div className={`layout dock-${aiDockState} mobile-layout-${mobileTab}`}>
-
-        {isWalletModalOpen && (<React.Suspense fallback={null}>
-            <WalletModal
-                isOpen={isWalletModalOpen}
-                onClose={() => setIsWalletModalOpen(false)}
-                allGoals={visibleWalletGoals}
-            />
-        </React.Suspense>)}
 
         {/* Main App Container */}
         <div className="main-app-wrapper">
@@ -569,16 +551,14 @@ export default function App() {
                 setRoutineModalView={setRoutineModalView as any}
                 setShowRoutineModal={setShowRoutineModal}
                 setAiDockState={setAiDockState}
-                walletTotal={headerWalletTotal}
+                walletTotal={shownWalletTotal}
                 isPublicView={isPublicView}
                 setIsPublicView={setIsPublicView}
                 onWalletClick={() => {
                     setActiveLeftTab('money');
                     setMobileTab('goals');
                     setIsLeftPaneExpanded(true);
-                    setTimeout(() => {
-                        dispatchAppEvent('open-wallet-view');
-                    }, 10);
+                    openWalletView();
                 }}
                 onOpenGist={() => setIsGistOpen(true)}
             />
@@ -761,13 +741,7 @@ export default function App() {
                                 <React.Suspense
                                     fallback={<PaneSkeleton/>}><CoinsPane
                                     isPublicView={isPublicView}
-                                    walletTotal={isPublicView ? headerWalletTotal : walletTotal}
-                                    walletGoals={isPublicView ? visibleWalletGoals : allWalletGoals}
-                                    onNavigateToMoneyGoals={() => {
-                                        setMobileTab('goals');
-                                        setActiveLeftTab('money');
-                                        setIsLeftPaneExpanded(true);
-                                    }}/></React.Suspense>) : (<React.Suspense
+                                    walletGoals={shownWalletGoals}/></React.Suspense>) : (<React.Suspense
                                 fallback={<PaneSkeleton/>}><CalendarPane isPublicView={isPublicView}
                                                                      activeRoutine={activeRoutine}
                                                                      calendarSubTab={calendarSubTab}

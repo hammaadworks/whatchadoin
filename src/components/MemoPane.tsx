@@ -1,3 +1,4 @@
+import {vaultPlaceOf} from '../utils/vaultFolders';
 import SearchSortBar from './SearchSortBar';
 import {useQuickTasks} from '../hooks/useQuickTasks';
 import {confirmThen} from './askConfirm';
@@ -514,7 +515,10 @@ export default function MemoPane({
             const content = j.n.content || '';
             const isPublic = !!j.n.isPublic;
             try {
-                const path = await vault.create({name, scopes: [j.scope, ...(isPublic ? ['public'] : [])], body: content, subfolder: folderPath(j.folders, j.n.folderId) || undefined});
+                // the web app's AI folder (a flat life folder) goes to the vault's AI folder, not under the memo folder (D148)
+                const sub = folderPath(j.folders, j.n.folderId);
+                const place = j.scope === 'life' ? vaultPlaceOf(sub) : {base: 'memo' as const, subfolder: sub};
+                const path = await vault.create({name, scopes: [j.scope, ...(isPublic ? ['public'] : [])], body: content, subfolder: place.subfolder || undefined, base: place.base});
                 if ((await vault.read(path)) === content) moved.add(j.n.id);
                 else problems.push(`"${name}": the note's text differs, so it stays in the data file too (${path})`);
             } catch (err) {
@@ -533,7 +537,7 @@ export default function MemoPane({
 
     const confirmMoveToVault = () => confirmThen({
         title: 'Move memos to the vault',
-        message: `Each of your ${jsonMemoCount} memos becomes a note in "${vaultConfig?.memoFolder || 'whatchadoin_memo'}". The data file is backed up first, and a memo leaves it only after its note reads back identical.`,
+        message: `Each of your ${jsonMemoCount} memos becomes a note in "${vaultConfig?.memoFolder || 'the memo folder'}". The data file is backed up first, and a memo leaves it only after its note reads back identical.`,
         isDanger: false,
         onConfirm: () => {
             void moveJsonMemosToVault();

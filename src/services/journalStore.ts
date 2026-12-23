@@ -1,6 +1,7 @@
 /**
- * The app's journal store (design log section 38, D135). Plugin mode: through the plugin, which writes to the day's
- * note or the month note as "Journal goes to" says, and reads both. Web app: one JSON life memo per month.
+ * The app's journal store (design log section 38, D135, D145). Plugin mode: through the plugin, which writes where
+ * "Journal goes to" says (a month note, a day note, or Obsidian's daily note) and reads every note that holds entries.
+ * Web app: one JSON life memo per month.
  */
 import { storageManager } from './storageManager';
 import { getVaultMemos, type JournalTarget } from './vaultMemos';
@@ -12,12 +13,8 @@ export function appJournalStore(): JournalStore {
     const vault = getVaultMemos();
     if (!vault) return jsonJournalStore(() => storageManager.getState(), s => { storageManager.updateState(() => s); });
     return {
-        async read(month) {
-            const title = journalTitle(`${month}-01`);
-            const path = await vault.journalPath(title);
-            return { note: path || title, text: path ? await vault.read(path) : '' };
-        },
-        readDays: async (from, to) => ({ days: await vault.journalDays({ from, to }) }),
+        read: (from, to) => vault.journalRead({ from, to }),
+        target: async (date) => (await vault.journalTarget(date)).path,
         async append(date, entry) {
             const { path, notice } = await vault.journal({ title: journalTitle(date), entry: entry.month, date, dayEntry: entry.day });
             return { note: path, ...(notice ? { notice } : {}) };
@@ -33,13 +30,12 @@ export const addJournalEntry = (routine: Routine, date: string, text: string, at
 export const addMissedNotes = (routine: Routine, date: string, items: MissedNote[], at = new Date()) =>
     appJournalStore().append(date, missedText(date, at, items, routine.name), at);
 
-/** Habit names a routine (by name) already noted as missed today, read back from the month note and today's daily note. */
+/** Habit names a routine (by name) already noted as missed today, read back from every note that holds today's entries. */
 export async function missedNotedToday(routineName: string, date: string): Promise<Set<string>> {
     const store = appJournalStore();
     const known = journalMentionables(storageManager.getState());
-    const month = await store.read(date.slice(0, 7)).catch(() => ({ text: '' }));
-    const { days } = await store.readDays?.(date, date).catch(() => ({ days: [] })) ?? { days: [] };
-    const entries = [...parseJournal(month.text, date.slice(0, 7), known), ...days.flatMap(d => parseDayJournal(d.text, d.date, known))];
+    const { months, days } = await store.read(date, date).catch(() => ({ months: [], days: [] }));
+    const entries = [...months.flatMap(m => parseJournal(m.text, m.month, known)), ...days.flatMap(d => parseDayJournal(d.text, d.date, known))];
     return missedNotedIn(entries, date, routineName);
 }
 

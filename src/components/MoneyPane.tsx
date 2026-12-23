@@ -1,3 +1,4 @@
+import {takeWalletViewRequest} from '../utils/walletView';
 import {confirmThen} from './askConfirm';
 import {isPublicItem, visibleIn} from '../utils/publicItems';
 import {toast} from '../utils/toast';
@@ -58,7 +59,7 @@ export default function MoneyPane({
                                       onNavigateToCoins,
                                       milestones
                                   }: MoneyPaneProps) {
-    const [isWalletView, setIsWalletView] = useState(false);
+    const [isWalletView, setIsWalletView] = useState(takeWalletViewRequest);
     const moneyGoalForm = useGoalPaneForm<MoneyGoal>({
         isPublicView,
         category: 'money',
@@ -74,7 +75,7 @@ export default function MoneyPane({
     const [infoGoalId, setInfoGoalId] = useState<string | null>(null);
 
     useEffect(() => {
-        const handleOpenWalletView = () => setIsWalletView(true);
+        const handleOpenWalletView = () => { takeWalletViewRequest(); setIsWalletView(true); };
         window.addEventListener('open-wallet-view', handleOpenWalletView);
         return () => {
             window.removeEventListener('open-wallet-view', handleOpenWalletView);

@@ -226,7 +226,7 @@ ok('review 9: Public Mode quote delete/edit go by the id the public view found; 
     const r = await safe.write({ path: 'Groceries', text: 'milk, dates', why: 'add dates' });
     assert.equal(r.status, 'proposed');
     assert.equal(state.plans.lifePlans.find((n: any) => n.id === 'm1').content, 'milk');
-    const folder = state.plans.lifeFolders.find((f: any) => f.name === 'whatchadoin_ai');
+    const folder = state.plans.lifeFolders.find((f: any) => f.name === 'whatchadoin_ai'); // web: a flat JSON folder name (D148)
     assert.ok(folder && state.plans.lifePlans.some((n: any) => n.folderId === folder.id && n.name === 'Proposal · Groceries'));
     const cap = await safe.capture('Remember', 'call the plumber');
     assert.equal(state.plans.lifePlans.find((n: any) => n.id === cap).folderId, folder.id);
@@ -702,7 +702,7 @@ ok('review 9: Public Mode quote delete/edit go by the id the public view found; 
         'whatchadoin_journal/Journal — December 2026.md': { text: 'journal secret', mtime: 50 },
         'wiki/a.md': { text: 'hello journal secret', mtime: 60 },
         'wiki/Diary.md': { text: 'private memo text', mtime: 70, memo: ['life'] },
-    });
+    }, { journalFolder: 'whatchadoin_journal' }); // a non-default folder (an install from before D146 keeps this one)
     const J = 'Journal — December 2026.md';
     for (const path of [`/whatchadoin_journal/${J}`, `whatchadoin_journal\\${J}`, `WHATCHADOIN_JOURNAL/${J}`, `whatchadoin_journal//${J}`]) {
         await assert.rejects(plugin.vaultRead({ path, hideJournal: true }), /journal is private/, `read ${path}`);
@@ -718,7 +718,8 @@ ok('review 9: Public Mode quote delete/edit go by the id the public view found; 
     await assert.rejects(plugin.vaultRead({ path: 'wiki/Diary.md', hidePrivate: true }), /private memo; access is off/);
     plugin.settings.agentsReadPrivateMemos = false;
     await assert.rejects(plugin.vaultRead({ path: 'wiki/Diary.md' }), /private memo/, 'the plugin setting closes it even if the app does not ask');
-    assert.equal(plugin.vaultChangedCount({ since: 0 }), 2, 'and it is not counted for a rescan');
+    assert.equal(plugin.vaultChangedCount({ since: 0 }), 1, 'and it is not counted for a rescan (nor the journal: private for the switch too, D148)');
+    await assert.rejects(plugin.vaultRead({ path: `whatchadoin_journal/${J}` }), /private/, 'switch off: the journal folder (no memo frontmatter) is closed like a private memo (D148)');
     // the app side runs the same normalised check (second line of defence)
     const { inJournal } = await import('../src/utils/vaultPath.ts');
     assert.ok(inJournal('/Journal\\x.md', 'journal') && !inJournal('journalish/x.md', 'journal'));

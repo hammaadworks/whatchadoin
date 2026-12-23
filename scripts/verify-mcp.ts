@@ -319,14 +319,14 @@ assert.match((await call('read_journal', {})).text, /one more/, 'read_journal re
     const month = today.slice(0, 7);
     const prev = addDays(`${month}-01`, -1).slice(0, 7);
     const j = await call('read_journal', { from: prev, to: month });
-    assert.deepEqual(j.notes.map((n: any) => n.month), [prev, month], 'a range reads every month in it');
+    assert.deepEqual(j.notes.map((n: any) => n.month), [month], 'a range reads every month in it; only months with a note are listed');
     assert.deepEqual(j.entries.map((e: any) => e.text), ['tested the gist\nsmall diffs win', 'one more'], 'parsed entries across the range (an empty month adds none)');
     assert.equal(j.entries[0].date, today);
     assert.equal(j.text, undefined, 'raw text only for a one-month read');
     await assert.rejects(() => call('read_journal', { from: month, to: prev }), /before/);
 }
 {
-    // --vault: the entry goes to <vault>/<journalFolder>/Journal — <Month> <YYYY>.md, created as a life memo, then appended.
+    // --vault: the entry goes to <vault>/<journalFolder>/<MMM-YY>.md (D145: one note per month by default), started with the entry, then appended.
     const v = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-jvault-'));
     fs.mkdirSync(path.join(v, '.obsidian/plugins/whatchadoin'), { recursive: true });
     fs.writeFileSync(path.join(v, '.obsidian/plugins/whatchadoin/data.json'), JSON.stringify({ journalFolder: 'raw/whatchadoin' }));
@@ -335,11 +335,16 @@ assert.match((await call('read_journal', {})).text, /one more/, 'read_journal re
     try {
         await call('add_journal_entry', { text: 'in the vault' });
         await call('add_journal_entry', { text: 'again' });
-        const note = fs.readFileSync(path.join(v, 'raw/whatchadoin', `${journalMemo.name}.md`), 'utf8');
-        assert.match(note, new RegExp(`^---\\nwhatchadoin-memo: \\[life\\]\\n---\\n> \\[!info\\] Raw log\\n> .*\\n\\n### .*\\nin the vault\\n\\n### .*\\nagain\\n$`), 'vault note: memo frontmatter, entries appended');
-        assert.equal((await call('read_daily_gist', {})).journal.note, `raw/whatchadoin/${journalMemo.name}.md`);
+        const monthName = `${new Date(`${today}T12:00:00`).toLocaleString('en', { month: 'short' })}-${today.slice(2, 4)}`;
+        const note = fs.readFileSync(path.join(v, 'raw/whatchadoin', `${monthName}.md`), 'utf8');
+        assert.match(note, /^### .*\nin the vault\n\n### .*\nagain\n$/, 'vault note: no template or frontmatter, entries appended');
+        assert.equal((await call('read_daily_gist', {})).journal.note, `raw/whatchadoin/${monthName}.md`);
+        assert.equal((await call('read_journal', {})).entries.length, 2);
         fs.writeFileSync(path.join(v, '.obsidian/plugins/whatchadoin/data.json'), JSON.stringify({ journalFolder: '../escape' }));
-        assert.match((await call('read_journal', {})).note, /^whatchadoin_journal\//, 'unsafe journal folder falls back to the default');
+        assert.match((await call('read_journal', {})).note, /^whatchadoin\/journal\//, 'unsafe journal folder falls back to the default');
+        fs.writeFileSync(path.join(v, '.obsidian/plugins/whatchadoin/data.json'), JSON.stringify({}));
+        fs.mkdirSync(path.join(v, 'whatchadoin_journal'));
+        assert.match((await call('read_journal', {})).note, /^whatchadoin_journal\//, 'no setting + the old folder exists: the MCP uses it, as the plugin pins it (D146)');
     } finally { process.argv = argv; }
 }
 assert.equal(r1().dailyLogs[today].hj, true, 'saving the journal ticks the journal habit');
@@ -392,13 +397,13 @@ ok('7d Daily Gist: carryOver, gist settings, read_daily_gist, add_journal_entry'
         let res = await call('read_memos');
         assert.deepEqual(res.memos.map((m: any) => [m.id, m.content, m.isLife]), [['notes/Duas.md', 'Night duas', true]], 'lists vault memos (body only), skips plain notes');
         res = await call('create_memo', { name: 'Q2: plan', content: 'body', isLife: false });
-        const created = fs.readFileSync(path.join(v, 'whatchadoin_memo', 'Q2 plan.md'), 'utf8');
-        assert.equal(created, `---\nwhatchadoin-memo: [${JSON.stringify(r1().name)}]\n---\nbody`, 'new memo note in the memo folder, scoped to the active routine');
+        const created = fs.readFileSync(path.join(v, 'whatchadoin/memo', 'Q2 plan.md'), 'utf8');
+        assert.equal(created, `---\nwhatchadoin-memo: [${JSON.stringify(r1().name)}]\n---\nbody`, 'new memo note in the memo folder (default whatchadoin/memo, D146), scoped to the active routine');
         assert.equal((await call('create_memo', { name: 'q2: PLAN' })).deduped, undefined, 'a life memo is a different place');
         assert.equal((await call('create_memo', { name: 'Q2 plan', isLife: false })).deduped, true, 'same name, same place: one memo');
         await call('create_memo', { name: 'Retry me', clientId: 'abc', isLife: true });
         assert.equal((await call('create_memo', { name: 'Retry me', clientId: 'abc', isLife: true })).deduped, true, 'a retry with the same clientId adds no second note (vault ids are paths)');
-        assert.equal(fs.existsSync(path.join(v, 'whatchadoin_memo', 'Retry me 2.md')), false);
+        assert.equal(fs.existsSync(path.join(v, 'whatchadoin/memo', 'Retry me 2.md')), false);
         await call('edit_memo', { name: 'Duas', content: 'Morning duas', newName: 'Adhkar' });
         assert.equal(fs.readFileSync(path.join(v, 'notes', 'Adhkar.md'), 'utf8'), '---\ntitle: x\nwhatchadoin-memo:\n  - life\n---\nMorning duas', 'edit keeps the frontmatter byte for byte; rename moves the file');
         res = await call('delete_memo', { name: 'Adhkar' });

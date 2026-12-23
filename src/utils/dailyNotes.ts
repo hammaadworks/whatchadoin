@@ -10,9 +10,6 @@ import { fenceCloses, fenceOpening, lf } from './markdownBlocks.ts';
 export const JOURNAL_HEADING = 'whatchadoin';
 export const JOURNAL_HEADING_LINE = `## ${JOURNAL_HEADING}`;
 
-/** Where the journal goes: the user's daily notes, or one note per month (D62b). */
-export type JournalMode = 'daily' | 'month';
-
 /** The Daily Notes "Date format" when none is set (Obsidian help; obsidian-daily-notes-interface DEFAULT_DAILY_NOTE_FORMAT). */
 export const DEFAULT_DAILY_FORMAT = 'YYYY-MM-DD';
 
@@ -92,11 +89,6 @@ export function readDailyNotes(files: ObsidianConfigFiles): { enabled: boolean; 
         enabled: !!periodic || enabledIn(files.corePlugins, 'daily-notes'),
         settings: { ...base, format: base.format || DEFAULT_DAILY_FORMAT, source: periodic ? 'periodic-notes' : 'daily-notes' },
     };
-}
-
-/** The stored "Journal goes to" choice, or the default: daily notes when the user has them on, else month notes. */
-export function journalModeOf(stored: unknown, dailyNotesOn: boolean): JournalMode {
-    return stored === 'daily' || stored === 'month' ? stored : dailyNotesOn ? 'daily' : 'month';
 }
 
 /**

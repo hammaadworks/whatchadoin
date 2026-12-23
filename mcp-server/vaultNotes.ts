@@ -6,17 +6,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { memoFrontmatter, memoScopesOf, safeNoteName, splitFrontmatter, withoutMemoKey } from '../src/services/memoScope.ts';
-import { appendEntry, cleanVaultFolder, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal.ts';
-import type { DayText, JournalStore } from '../src/tools/journal.ts';
-import { CONFIG_FILES, appendToJournalSection, dailyNotePath, fillDailyTemplate, journalModeOf, journalSection, readDailyNotes, type DailyNotesSettings, type DateFormatter, type ObsidianConfigFiles } from '../src/utils/dailyNotes.ts';
+import { appendEntry } from '../src/utils/journal.ts';
+import type { JournalStore } from '../src/tools/journal.ts';
+import { CONFIG_FILES, appendToJournalSection, dailyNotePath, fillDailyTemplate, readDailyNotes, type DailyNotesSettings, type DateFormatter, type ObsidianConfigFiles } from '../src/utils/dailyNotes.ts';
+import { journalNotesConfig, journalWritePath, momentFormatter, readJournalNotes, safePastFolders, type JournalNotesConfig, type NoteKind } from '../src/utils/journalNotes.ts';
 import { formatMoment, localDate } from '../src/utils/momentFormat.ts';
 import type { VaultNotes } from '../src/tools/memos.ts';
-import { pluginSettings, vaultConfigDir, vaultJournalFolder, writeAtomic } from './store.ts';
+import { pluginSettings, vaultConfigDir, vaultFolder, writeAtomic } from './store.ts';
 
-const DEFAULT_MEMO_FOLDER = 'whatchadoin_memo';
 const SKIP_DIRS = new Set(['.obsidian', '.git', '.trash', 'node_modules']);
 
-const memoFolder = (root: string): string => cleanVaultFolder(pluginSettings(root).memoFolder, DEFAULT_MEMO_FOLDER);
+const memoFolder = (root: string): string => vaultFolder(root, 'memo');
 
 /** Only a note's frontmatter: the first 8 KB, or the whole file when its frontmatter runs longer (vaults are large). */
 function frontmatterOf(abs: string): string {
@@ -103,20 +103,21 @@ function obsidianConfig(root: string): ObsidianConfigFiles {
 const WEEK_TOKENS = new Set(['e', 'w', 'ww', 'wo', 'gg', 'gggg']);
 
 /**
- * A daily note's name from the user's format, as the plugin (Obsidian's moment) names it. English month and day names
- * only: when Obsidian runs in another language (the plugin saves its moment locale) and the format holds a name, the
- * MCP cannot be sure, so it says why instead of guessing. null name = that reason.
+ * A note's name from a moment format, as the plugin (Obsidian's moment) names it. English month and day names only:
+ * when Obsidian runs in another language (the plugin saves its moment locale) and the format holds a name, the MCP
+ * cannot be sure, so it says why instead of guessing. `what` names the format in the reason.
  */
-function nameDay(date: string, format: string, locale: unknown): { name: string } | { why: string } {
-    const r = formatMoment(localDate(date), format);
-    if (!r.ok) return { why: `the daily note format "${format}" uses "${r.token}", which the MCP server cannot format yet` };
+function nameWith(d: Date, format: string, locale: unknown, what: string): { name: string } | { why: string } {
+    const r = formatMoment(d, format);
+    if (!r.ok) return { why: `the ${what} "${format}" uses "${r.token}", which the MCP server cannot format yet` };
     const loc = typeof locale === 'string' ? locale.toLowerCase() : '';
     // moment's "en" = US English, the rules formatMoment implements; other English locales share the names, not the weeks
     if (!loc || loc === 'en') return { name: r.text };
     const unsafe = /^en[-_]/.test(loc) ? r.localeTokens.filter((t) => WEEK_TOKENS.has(t)) : r.localeTokens;
-    if (unsafe.length) return { why: `the daily note format "${format}" uses "${unsafe[0]}", which depends on Obsidian's language ("${locale}") in a way the MCP server cannot match` };
+    if (unsafe.length) return { why: `the ${what} "${format}" uses "${unsafe[0]}", which depends on Obsidian's language ("${locale}") in a way the MCP server cannot match` };
     return { name: r.text };
 }
+
 
 /** A path inside the vault, or null when it would leave it. */
 const inside = (root: string, rel: string) => {
@@ -139,62 +140,74 @@ function templateText(root: string, template: string): string {
 
 const english: DateFormatter = (d, f) => { const r = formatMoment(d, f); return r.ok ? r.text : null; };
 
+/** The journal settings from the plugin's data.json, with the folder resolved as the plugin does (D146). */
+const journalConfigOf = (root: string): JournalNotesConfig => {
+    const cfg = journalNotesConfig(pluginSettings(root), () => false);
+    return { ...cfg, folder: vaultFolder(root, 'journal'), pastFolders: safePastFolders(cfg.pastFolders, [vaultFolder(root, 'ai'), vaultFolder(root, 'memo')]) };
+};
+
 /**
- * The vault's journal on disk, as the plugin keeps it (D62b, D135): month notes in the plugin's "Journal folder", and,
- * when "Journal goes to" is the daily notes, a `## whatchadoin` section in each day's note (same folder, format and
- * template as Obsidian, read from the vault's config folder). Reading covers both. The plugin writes the same notes.
+ * The vault's journal on disk, as the plugin keeps it (D135, D145): "Journal goes to" one note per month or per day in
+ * the journal folder (named with the plugin's name formats), or a `## whatchadoin` section in Obsidian's daily note
+ * (same folder, format and template as Obsidian, read from the vault's config folder). Reading covers every place an
+ * entry may be. The plugin writes the same notes.
  */
 export function vaultJournal(root: string): JournalStore {
-    const monthNote = (date: string) => journalNotePath(vaultJournalFolder(root), journalTitle(date));
     const daily = () => readDailyNotes(obsidianConfig(root));
-    const dayPath = (date: string, s: DailyNotesSettings, locale: unknown): { rel: string } | { why: string } => {
-        const n = nameDay(date, s.format, locale);
+    const dayPath = (date: string, s: DailyNotesSettings, locale: unknown): { path: string } | { why: string } => {
+        const n = nameWith(localDate(date), s.format, locale, 'daily note format');
         if ('why' in n) return n;
         const rel = dailyNotePath(s.folder, n.name);
-        return rel && inside(root, rel) ? { rel } : { why: `the daily note path for ${date} would leave the vault` };
+        return rel && inside(root, rel) ? { path: rel } : { why: `the daily note path for ${date} would leave the vault` };
+    };
+    /**
+     * Where an entry for `date` goes in month or day mode (whatchadoin's own notes are named in English on both sides,
+     * D148), and why the configured name was not used.
+     */
+    const ownNote = (kind: NoteKind, date: string, cfg: JournalNotesConfig) => {
+        const w = journalWritePath(kind, date, cfg, momentFormatter);
+        const named = nameWith(localDate(date), kind === 'month' ? cfg.monthFormat : cfg.dayFormat, 'en', `${kind} note name format`);
+        const why = w.why && 'why' in named ? named.why : w.why;
+        return { rel: w.path, ...(why ? { notice: `It went to ${w.path} because ${why}.` } : {}) };
+    };
+    const destination = (date: string) => {
+        const cfg = journalConfigOf(root);
+        const locale = pluginSettings(root).momentLocale;
+        if (cfg.goesTo === 'daily-notes') {
+            const dn = daily();
+            const p = dayPath(date, dn.settings, locale);
+            if ('path' in p) return { kind: 'daily-notes' as const, rel: p.path, dn: dn.settings };
+            const m = ownNote('month', date, cfg);
+            return { kind: 'month' as const, rel: m.rel, notice: `It went to the month note because ${p.why}.` };
+        }
+        return { kind: cfg.goesTo, ...ownNote(cfg.goesTo, date, cfg) };
     };
     return {
-        async read(month) {
-            const note = monthNote(`${month}-01`);
-            const abs = path.join(root, note);
-            return { note, text: fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '' };
-        },
-        async readDays(from, to) {
-            const { settings } = daily();
+        async read(from, to) {
+            const cfg = journalConfigOf(root);
             const locale = pluginSettings(root).momentLocale;
-            const out: DayText[] = [];
-            let why: string | undefined;
-            const day = localDate(from), end = localDate(to);
-            for (let n = 0; day <= end && n < 800; n++, day.setDate(day.getDate() + 1)) {
-                const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-                const p = dayPath(date, settings, locale);
-                if (!('rel' in p)) { why ??= p.why; continue; }
-                const abs = path.join(root, p.rel);
-                if (!fs.existsSync(abs)) continue;
-                const text = journalSection(fs.readFileSync(abs, 'utf8'));
-                if (text !== null) out.push({ date, note: p.rel, text });
-            }
-            return { days: out, ...(why ? { notice: `Daily notes were not read because ${why}; only the month notes were. The Obsidian plugin reads them all.` } : {}) };
+            const { settings } = daily();
+            const read = async (rel: string) => {
+                const abs = inside(root, rel);
+                return abs && fs.existsSync(abs) && fs.statSync(abs).isFile() ? { path: rel, text: fs.readFileSync(abs, 'utf8') } : null;
+            };
+            return readJournalNotes(from, to, cfg, momentFormatter, read, (date) => dayPath(date, settings, locale));
         },
+        target: async (date) => destination(date).rel,
         async append(date, entry, at) {
-            const cfg = pluginSettings(root);
-            const dn = daily();
-            let notice: string | undefined;
-            if (journalModeOf(cfg.journalGoesTo, dn.enabled) === 'daily') {
-                const p = dayPath(date, dn.settings, cfg.momentLocale);
-                if ('rel' in p) {
-                    const abs = path.join(root, p.rel);
-                    const before = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8')
-                        : fillDailyTemplate(templateText(root, dn.settings.template), date, at, dn.settings.format, english);
-                    writeAtomic(abs, appendToJournalSection(before, entry.day));
-                    return { note: p.rel };
-                }
-                notice = `It went to the month note because ${p.why}.`;
+            const d = destination(date);
+            const abs = inside(root, d.rel);
+            if (!abs) throw new Error('That journal note would be outside the vault.');
+            if (d.kind === 'daily-notes') {
+                const before = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8')
+                    : fillDailyTemplate(templateText(root, d.dn.template), date, at, d.dn.format, english);
+                writeAtomic(abs, appendToJournalSection(before, entry.day));
+                return { note: d.rel };
             }
-            const note = monthNote(date);
-            const abs = path.join(root, note);
-            writeAtomic(abs, fs.existsSync(abs) ? appendEntry(fs.readFileSync(abs, 'utf8'), entry.month) : newJournalNote(entry.month));
-            return { note, ...(notice ? { notice } : {}) };
+            // a new month or day note starts with its first entry, nothing else (D145)
+            const text = d.kind === 'day' ? entry.day : entry.month;
+            writeAtomic(abs, fs.existsSync(abs) ? appendEntry(fs.readFileSync(abs, 'utf8'), text) : `${text}\n`);
+            return { note: d.rel, ...(d.notice ? { notice: d.notice } : {}) };
         }
     };
 }

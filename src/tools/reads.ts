@@ -1,7 +1,7 @@
 /** Read tools for an AI's overview, written once (Phase 4; the MCP's handlers were the reference, plus the app's extras). */
 import type { Habit, TemplateBlock } from '../types/routine.ts';
 import type { WhatchadoinState } from '../types/schema.ts';
-import { parseDuration } from '../utils.ts';
+import { getAllWalletGoals, parseDuration, walletTotal } from '../utils.ts';
 import { dueOn, habitsOf } from '../utils/dailyGist.ts';
 import { getTargetForDate } from '../utils/counterModel.ts';
 import { counterInRoutine, counterPeriodActive, rolloverScoped } from '../utils/counterScope.ts';
@@ -21,10 +21,8 @@ function blockView(b: TemplateBlock) {
     return { id: b.id, name: b.name, habitId: b.habitId, startTime: s, timeFormatted: formatMinutesToTime(s), duration: d, endTimeFormatted: formatMinutesToTime(s + d), color: b.color, isPublic: Boolean(b.isPublic) };
 }
 
-function walletRemaining(s: WhatchadoinState) {
-    const goals = [...s.goals.life, ...(activeRoutine(s).routineGoals ?? []), ...s.goals.money] as Array<{ completed?: boolean; cost?: unknown }>;
-    return goals.filter((g) => !g.completed).reduce((sum, g) => sum + (Number(g.cost) || 0), 0);
-}
+/** The app's wallet total (D144, one rule): a Public Mode caller already gets a public-only state. */
+const walletRemaining = (s: WhatchadoinState) => walletTotal(getAllWalletGoals(s.goals.life, activeRoutine(s).routineGoals, s.goals.money));
 
 export const readTools = {
     read_state: (s) => {

@@ -1214,7 +1214,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_daily_gist",
-            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title) and journal.today (today's entries, from the daily note and the month note), and tomorrow's first block and special habits.",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journal.note (the note today's entry goes to) and journal.today (today's entries, from every note that holds them), and tomorrow's first block and special habits.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1227,7 +1227,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_journal",
-            description: "Reads the journal (entries the user wrote from the Daily Gist, kept in their Obsidian daily notes under \"## whatchadoin\" or in one note per month; both are read and merged by date and time) as parsed entries {date, time, routine, text, mentions[{name, id, kind}], missed[{habit, id, time, status, reason}]}, across months with from/to (up to 24). Use it for patterns over time, e.g. 'why do I skip Boxing?': look at missed reasons and mentions by habit id. A mention with no id names something renamed or deleted since. One month also returns the raw note text. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
+            description: "Reads the journal (entries the user wrote from the Daily Gist, kept in one note per month or per day in their journal folder, or in their Obsidian daily notes under \"## whatchadoin\"; every place is read and merged by date and time) as parsed entries {date, time, routine, text, mentions[{name, id, kind}], missed[{habit, id, time, status, reason}]}, across months with from/to (up to 24). Use it for patterns over time, e.g. 'why do I skip Boxing?': look at missed reasons and mentions by habit id. A mention with no id names something renamed or deleted since. One month also returns the raw note text. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1242,7 +1242,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_journal_entry",
-            description: "Adds a journal entry (any length) for a date, where the user's \"Journal goes to\" setting says: under \"## whatchadoin\" in that day's Obsidian daily note (made from their template if missing; nothing else in the note changes), or under a heading with the day, time and routine in the month note 'Journal — <Month> <YYYY>' (in the web app: a life memo), created if missing. Ticks the routine's journal habit, if one is set. Each call adds a new entry; nothing is rewritten.",
+            description: "Adds a journal entry (any length) for a date, where the user's \"Journal goes to\" setting says: appended to the month note (under a heading with the day, time and routine) or the day note (under a heading with the time and routine) in their journal folder, created if missing, or under \"## whatchadoin\" in that day's Obsidian daily note (made from their template if missing; nothing else in the note changes). In the web app: one life memo per month. Ticks the routine's journal habit, if one is set. Each call adds a new entry; nothing is rewritten.",
             parameters: {
                 type: "object",
                 properties: {

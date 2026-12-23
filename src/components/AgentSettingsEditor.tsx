@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {loadAgentSettings, onAgentSettings, peekAgentSettings, saveAgentSettings, type AgentSettings} from '../services/agentSettings';
-import {getAgentVault} from '../services/agentVault';
+import {getAgentVault, webAiFolder} from '../services/agentVault';
 import {storageManager} from '../services/storageManager';
 import {clearDoNotReAdd} from '../features/ai/goalRescan';
 
@@ -46,7 +46,7 @@ export default function AgentSettingsEditor() {
         <fieldset className="wai-field">
             <legend>Writing {vault ? 'notes' : 'memos'}</legend>
             <label className="wai-radio"><input type="radio" name="wai-mode" checked={s.mode === 'safe'} onChange={() => save({mode: 'safe'})}/>
-                <span><b>Safe</b> (recommended): writes only in its own “{s.aiFolder}” folder. A change to any other {vault ? 'note' : 'memo'} becomes a proposal there for you to apply.</span></label>
+                <span><b>Safe</b> (recommended): writes only in its own “{s.aiFolder ?? webAiFolder(s)}” folder. A change to any other {vault ? 'note' : 'memo'} becomes a proposal there for you to apply.</span></label>
             <label className="wai-radio"><input type="radio" name="wai-mode" checked={s.mode === 'direct'} onChange={() => save({mode: 'direct'})}/>
                 <span><b>Direct</b>: may edit your {vault ? 'notes and memos' : 'memos'}; every change is logged with an Undo.</span></label>
         </fieldset>

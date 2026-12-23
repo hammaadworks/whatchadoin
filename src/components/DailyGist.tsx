@@ -447,7 +447,7 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
                                 {noteName} <ExternalLink size={13} aria-hidden="true"/>
                             </button>
                         ) : (
-                            <span className="gist-meta">{target?.mode === 'daily' ? `Your first entry goes under "whatchadoin" in ${noteName}` : `Your first entry starts ${noteName}`}</span>
+                            <span className="gist-meta">{target?.mode === 'daily-notes' ? `Your first entry goes under "whatchadoin" in ${noteName}` : `Your first entry starts ${noteName}`}</span>
                         )}
                     </div>
                     <div className="gist-journal">

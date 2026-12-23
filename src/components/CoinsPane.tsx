@@ -1,5 +1,6 @@
 import {dispatchAppEvent} from '../utils/events';
 import {isPublicItem} from '../utils/publicItems';
+import {isOpenWalletGoal} from '../utils';
 import {ymdLocal} from '../utils/localDate';
 import React, {useEffect, useMemo, useState} from "react";
 import { storageManager } from "../services/storageManager";
@@ -21,7 +22,6 @@ import {
     YAxis
 } from "recharts";
 import {
-    ArrowRight,
     Award,
     BarChart3,
     Calendar,
@@ -131,9 +131,9 @@ function monthsBetween(sy: number, sm: number, ey: number, em: number) {
 }
 
 export default function CoinsPane({
-                                      isPublicView, walletTotal, onNavigateToMoneyGoals, walletGoals = []
+                                      isPublicView, walletGoals = []
                                   }: {
-    isPublicView?: boolean; walletTotal?: number; onNavigateToMoneyGoals?: () => void; walletGoals?: any[];
+    isPublicView?: boolean; walletGoals?: any[];
 }) {
     const {formatCurrency, currencySymbol} = useCurrency();
 
@@ -210,10 +210,7 @@ export default function CoinsPane({
 
     // Wallet goals funding calculator state (MULTİ-SELECT, EDITABLE TARGET AMOUNT, EDITABLE DEADLINE)
     const pendingWalletGoals = useMemo(() => {
-        return walletGoals.filter((g: any) => {
-            const cost = Number(g.cost || 0);
-            return cost > 0 && !g.isCompleted && !g.completed;
-        });
+        return walletGoals.filter(isOpenWalletGoal);
     }, [walletGoals]);
 
     const [selectedGoalIds, setSelectedGoalIds] = useState<Set<string>>(() => {
@@ -1126,27 +1123,6 @@ export default function CoinsPane({
                     color: var(--text-secondary);
                 }
             `}</style>
-
-            {/* Mobile Wallet Banner */}
-            {walletTotal !== undefined && onNavigateToMoneyGoals && (<div className="hide-on-desktop coins-wallet-banner">
-                    <div style={{display: "flex", alignItems: "center", gap: 8}}>
-                        <Wallet size={16} color="var(--money)"/>
-                        <span style={{fontSize: 13, color: "var(--text-secondary)"}}>
-                            Wallet Goals: <strong style={{color: "var(--text-strong)"}}>{formatCurrency(walletTotal)}</strong> remaining
-                        </span>
-                    </div>
-                    <button onClick={onNavigateToMoneyGoals} style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--money)",
-                        fontSize: 13,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4
-                    }}>
-                        View Goals <ArrowRight size={14}/>
-                    </button>
-                </div>)}
 
             {/* Dashboard Header & Controls */}
             <div className="page-header" style={{

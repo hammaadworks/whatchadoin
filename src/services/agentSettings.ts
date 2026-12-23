@@ -20,7 +20,7 @@ export interface AgentSettings {
     instructionFiles?: string[] | null;
     /** Plugin only: readable, never writable, in both modes (his vault: raw). */
     readOnlyFolders?: string[];
-    /** Plugin: the vault folder; web: the memo folder's name. */
+    /** Plugin: the vault folder (D146). Web: a flat memo folder name, default whatchadoin_ai (agentVault.webAiFolder, D148). */
     aiFolder?: string;
 }
 
@@ -29,7 +29,7 @@ export const AGENT_LOCAL_KEY = 'whatchadoin_ai_agent_settings';
 export const AGENT_SETTINGS_EVENT = 'whatchadoin_agent_settings';
 
 export const defaultAgentSettings = (): AgentSettings => ({
-    name: DEFAULT_AI_NAME, mode: 'safe', agentsReadPrivateMemos: true, customInstructions: '', aiFolder: DEFAULT_AI_NAME,
+    name: DEFAULT_AI_NAME, mode: 'safe', agentsReadPrivateMemos: true, customInstructions: '',
 });
 
 export function normalizeAgentSettings(raw: unknown): AgentSettings {
@@ -44,7 +44,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
         customInstructions: typeof r.customInstructions === 'string' ? r.customInstructions.slice(0, 20_000) : '',
         ...(r.instructionFiles === null ? {instructionFiles: null} : strings(r.instructionFiles) ? {instructionFiles: strings(r.instructionFiles)} : {}),
         ...(strings(r.readOnlyFolders) ? {readOnlyFolders: strings(r.readOnlyFolders)} : {}),
-        aiFolder: typeof r.aiFolder === 'string' && r.aiFolder.trim() ? r.aiFolder.trim() : d.aiFolder,
+        ...(typeof r.aiFolder === 'string' && r.aiFolder.trim() ? {aiFolder: r.aiFolder.trim()} : {}),
     };
 }
 

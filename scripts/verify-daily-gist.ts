@@ -104,7 +104,6 @@ memos = gistMod.appendJournalMemo(memos, '2027-01-01', J.journalEntry('2027-01-0
 assert.deepEqual(memos.map(m => m.name), ['Journal — December 2026', 'Journal — January 2027'], 'month rollover creates a new memo');
 const userMemo = { id: 'u', name: 'Journal — December 2026', content: 'My notes\n\n\n', folderId: null };
 assert.equal(gistMod.appendJournalMemo([userMemo], DATE, e2, at)[0]!.content, `My notes\n\n${e2}\n`, 'found by title; user text kept, one blank line between');
-assert.equal(J.newJournalNote(e1), `---\nwhatchadoin-memo: [life]\n---\n${J.JOURNAL_INTRO}\n\n${e1}\n`, 'vault note: life memo (every routine) + raw-log note');
 assert.match(J.JOURNAL_INTRO, /^> \[!info\] Raw log\n> .*keeps growing/);
 const miss = J.missedEntry(DATE, nine, [{ name: 'DSA x3 (Mon)', start: 19 * 60 + 10, status: 'skipped', reason: 'tired' }, { name: 'Boxing 30m', start: 17 * 60 + 10, status: 'late', reason: 'phone' }]);
 assert.equal(miss, '### Sat 5 Dec · 9:14 pm · What got in the way\n- DSA x3 (Mon) (7:10 pm): skipped, tired\n- Boxing 30m (5:10 pm): late, phone');
@@ -220,7 +219,7 @@ ok('8 life areas: union by id in the Gist/import merge, local wins');
     assert.deepEqual(J.parseJournal('', '2026-12', known), []);
     // round trip with the writers the app and MCP use, so the parser can never drift from the note format
     const at = new Date(2026, 11, 9, 7, 5);
-    let written = J.newJournalNote(J.journalEntry('2026-12-09', 'Prayed @Boxing-30m? no: @Maghrib-Walk  ', at, 'Trains · Dec'));
+    let written = J.appendEntry('', J.journalEntry('2026-12-09', 'Prayed @Boxing-30m? no: @Maghrib-Walk  ', at, 'Trains · Dec')); // a new vault note: its first entry only (D145)
     written = J.appendEntry(written, J.missedEntry('2026-12-09', at, [{ name: 'Boxing 30m', start: 1030, status: 'skipped', reason: 'guests, then tired' }], 'Trains · Dec'));
     const rt = J.parseJournal(written, '2026-12', known);
     assert.deepEqual(rt.map(e => [e.date, e.time, e.routine, e.text]), [['2026-12-09', '07:05', 'Trains   Dec', 'Prayed @Boxing-30m? no: @Maghrib-Walk'], ['2026-12-09', '07:05', 'Trains   Dec', '']]);
