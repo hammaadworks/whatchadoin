@@ -8,6 +8,7 @@ import { counterInRoutine, counterPeriodActive, rolloverScoped } from '../utils/
 import { todayYmd } from '../utils/localDate.ts';
 import { DAYS_OF_WEEK, formatMinutesToTime, normalizeDayMapping, normalizeDayName, parseTimeStringToMinutes } from '../utils/time.ts';
 import { activeRoutine, type SharedTool } from './common.ts';
+import { collectionName, quoteOfTheDay } from '../utils/quotes.ts';
 
 export const startOf = (b: { startTime: unknown }) => (typeof b.startTime === 'number' ? b.startTime : parseTimeStringToMinutes(b.startTime as string));
 export const blockMinutes = (b: { duration: unknown }) => (typeof b.duration === 'number' ? b.duration : parseDuration(b.duration as string));
@@ -49,7 +50,9 @@ export const readTools = {
                 quickTasks: s.tasks.quick.map(pub),
                 counters: s.counters,
                 walletTotalRemaining: walletRemaining(s),
-                dailyLogs: active.dailyLogs || {}
+                dailyLogs: active.dailyLogs || {},
+                quoteCollections: s.quoteCollections,
+                quotes: s.quotes.map((q) => ({ ...q, collection: collectionName(s.quoteCollections, q), isPublic: Boolean(q.isPublic) }))
             }
         };
     },
@@ -93,8 +96,8 @@ export const readTools = {
             const target = counterPeriodActive(c, s.routines, today) ? getTargetForDate(c, today) : 0;
             return { name: c.name, todayCount: c.todayCount || 0, targetCount: target, met: (c.todayCount || 0) >= target };
         });
-        // the same quote all day (picked by the date), so a briefing read twice does not change
-        const q = s.quotes.length ? s.quotes[Number(date.replace(/-/g, '')) % s.quotes.length] as { text?: string; author?: string } : null;
+        // the Daily Gist's quote of the day (D134): the same one all day, so a briefing read twice does not change
+        const q = quoteOfTheDay(s.quotes, date);
         const rate = due.length ? Math.round((completed.length / due.length) * 100) : 100;
         return {
             result: {

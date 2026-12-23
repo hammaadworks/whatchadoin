@@ -13,6 +13,7 @@ import {isMemoTool, memoRoutine, memoTools} from '../../tools/memos';
 import {isJournalTool, journalTools} from '../../tools/journal';
 import {getVaultMemos} from '../../services/vaultMemos';
 import {inJournal} from '../../utils/vaultPath';
+import {holdsJournal} from '../../utils/dailyNotes';
 import {publicState} from '../../utils/publicState';
 import {toast} from '../../utils/toast';
 import {viewTemplateOf} from '../../utils/viewTemplate';
@@ -111,7 +112,12 @@ export function createToolRunner(o: RunnerOptions) {
         if ((name === 'vault_read' || name === 'vault_backlinks' || name === 'vault_list') && inFolder(str('path') || str('folder'), journal)) return refusePublic('The journal is private');
         switch (name) {
             case 'vault_search': return read((await vault!.search({query: str('query'), limit: Math.min(Number(a.limit) || 20, 50), ...privacy()})).filter(h => !inFolder(h.path, journal)), 'Searched the vault');
-            case 'vault_read': return read(await vault!.read({path: str('path'), ...privacy()}), `Read ${str('path')}`);
+            case 'vault_read': {
+                const note = await vault!.read({path: str('path'), ...privacy()});
+                // second check (the plugin hides these too): a note holding the journal's section is private in Public Mode (D136)
+                if (isPublic() && holdsJournal(note.text)) return refusePublic('The journal is private');
+                return read(note, `Read ${str('path')}`);
+            }
             case 'vault_list': {
                 const l = await vault!.list({folder: str('folder'), ...privacy()});
                 return read(journal ? {folders: l.folders.filter(f => !inFolder(f, journal)), notes: l.notes.filter(n => !inFolder(n.path, journal))} : l, `Listed ${str('folder') || 'the vault'}`);
@@ -191,6 +197,25 @@ export function createToolRunner(o: RunnerOptions) {
         return {ok: true, content: asText(said.length ? {...value, notes: said} : value), label, undo: u};
     }
 
+    /**
+     * Public Mode (D142): the real run must touch what the trial on the public view found, nothing else. A quote edit
+     * or delete goes by the id found there (text could match a private quote); an add never dedupes against a private
+     * quote (its answer would show it) and starts public (D108).
+     */
+    function publicRun(name: string, args: Record<string, unknown>, trial: Record<string, unknown>): Record<string, unknown> {
+        const found = (trial.quote as {id?: unknown} | undefined)?.id;
+        if ((name === 'edit_quote' || name === 'delete_quote') && typeof found === 'string') {
+            const {quote: _q, ...rest} = args;
+            return name === 'delete_quote' ? {...(({text: _t, ...r}) => r)(rest), quoteId: found} : {...rest, quoteId: found};
+        }
+        if (name === 'add_quote') {
+            const hidden = typeof args.clientId === 'string' && storageManager.getState().quotes.some(q => q.id === args.clientId && !q.isPublic);
+            if (hidden) throw new Error('That clientId names a private quote; Public Mode is on.');
+            return {...args, allowDuplicate: true, isPublic: true};
+        }
+        return args;
+    }
+
     return async function run(rawName: string, args: Record<string, unknown>): Promise<RunOutcome> {
         const name = resolveToolName(rawName);
         try {
@@ -201,8 +226,9 @@ export function createToolRunner(o: RunnerOptions) {
             if (AGENT_TOOL_NAMES.has(name)) return await agentTool(name, args);
             if (isMemoTool(name)) return await memoTool(name, args);
             if (isPublic() && isJournalTool(name)) return await publicJournalTool(name, args);
-            // a whole-collection write would reach private items too (clear_completed_tasks deletes every finished task)
-            if (isPublic() && /^clear_/.test(name)) return refusePublic(sentence(name));
+            // a whole-collection write would reach private items too (clear_completed_tasks deletes every finished task;
+            // a quote collection holds private quotes beside the public ones, D134)
+            if (isPublic() && (/^clear_/.test(name) || name === 'delete_quote_collection')) return refusePublic(sentence(name));
             if (isPublic() && isSharedTool(name)) {
                 // Public Mode: try it on the public view. A read answers from there; a miss means the item is private.
                 let out;
@@ -213,6 +239,7 @@ export function createToolRunner(o: RunnerOptions) {
                     return {ok: false, content: `Error: ${msg}`, label: msg};
                 }
                 if (!out.state) return read(out.result, messageOf(out.result, sentence(name)));
+                args = publicRun(name, args, out.result);
             }
             const {value, undo} = await withUndo(() => o.executeTool(name, args), isSharedTool(name) || name === 'navigate_app');
             const label = messageOf(value, sentence(name));

@@ -20,3 +20,5 @@ export class Setting {}
 export class Notice { constructor(_m: string) {} }
 export const normalizePath = (p: string) => p.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
 export const requestUrl = async () => { throw new Error('no network in tests'); };
+// Obsidian bundles moment.js and exports it; the tests use the same package (the obsidian types depend on it).
+export { default as moment } from '../obsidian-plugin/node_modules/moment/moment.js';

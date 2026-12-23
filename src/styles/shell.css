@@ -353,21 +353,11 @@ input, textarea {
     .hide-on-desktop {
         display: none;
     }
-
-    .app-footer {
-        display: flex;
-        justify-content: center;
-        gap: var(--s-4);
-        padding: 0;
-        font-size: var(--fs-xs);
-        color: var(--text-3);
-    }
 }
 
 @container app (max-width: 1179px) {
     .hide-on-mobile,
-    .desktop-only-btn,
-    .app-footer {
+    .desktop-only-btn {
         display: none !important;
     }
 

@@ -2,6 +2,8 @@
 
 > **Status 2026-11-29 (final review):** historical. Since the file-first redesign the single source of truth is the planner state file (`data/routine.json`, guarded by `revision` + `lineage`; see `PLAN_file-first-planner.md` and `src/services/storageManager.ts`). `localStorage` is only an offline cache and conflict-backup store; Gist sync is a legacy second path (keep/remove is an open decision). Statements below about localStorage as the database, `sync.js`, or Gist as the only sync are out of date.
 
+> **Quotes and the journal (2026-12-23):** quotes live in the planner file with collections (`quotes`, `quoteCollections`) and show only at the top of the Daily Gist, with a Quotes sheet to manage them (D134, `src/utils/quotes.ts`, `src/components/quotes/`); the old footer quote widget is gone. The Daily Gist journal goes to my Obsidian daily notes (under `## whatchadoin`) or one note per month, per the "Journal goes to" setting, and is read from both (D135-D137, `docs/JOURNAL.md`).
+
 Welcome to the definitive manual and documentation for **whatchadoin** (domain: `whatchado.in`), a highly interactive, local-first daily planner, habit tracker, and time-boxing application. 
 
 This document serves as the single source of truth for the application's rules, architecture, features, and underlying logic. Any developer contributing to this repository must read this file to understand the system.

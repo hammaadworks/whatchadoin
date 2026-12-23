@@ -3,7 +3,12 @@ import { registerHooks } from 'node:module';
 // `obsidian` (types + runtime only inside Obsidian) → the small stub in scripts/_obsidian-stub.ts
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'obsidian' ? { url: new URL('./_obsidian-stub.ts', import.meta.url).href, shortCircuit: true } : next(specifier, context)) });
 
-export async function loadPlugin(notes: Record<string, { text: string; mtime?: number; memo?: string[] }>, settings: Record<string, unknown> = {}) {
+/**
+ * `notes`: indexed vault files (Markdown and others). `hidden`: files only the adapter sees, like Obsidian's config
+ * folder (`.obsidian/daily-notes.json`), which the vault index never lists.
+ */
+export async function loadPlugin(notes: Record<string, { text: string; mtime?: number; memo?: string[] }>, settings: Record<string, unknown> = {}, hidden: Record<string, string> = {},
+    opts: { caseInsensitive?: boolean; configDir?: string } = {}) {
     const { TFile, TFolder } = await import('obsidian' as string) as any;
     const files = new Map<string, any>();
     const folders = new Map<string, any>([['', new TFolder('')]]);
@@ -17,31 +22,83 @@ export async function loadPlugin(notes: Record<string, { text: string; mtime?: n
     };
     const texts = new Map<string, string>();
     const memos = new Map<string, string[]>();
-    for (const [path, n] of Object.entries(notes)) {
-        const f = new TFile(path, n.mtime ?? 0);
-        files.set(path, f); texts.set(path, n.text);
-        if (n.memo) memos.set(path, n.memo);
+    const raw = new Map<string, string>(Object.entries(hidden));
+    let clock = 1000;
+    const addFile = (path: string, text: string, mtime?: number) => {
+        if (files.has(path) || folders.has(path)) throw new Error(`File already exists: ${path}`);
+        const f = new TFile(path, mtime ?? ++clock);
+        files.set(path, f); texts.set(path, text);
         const parent = folderOf(path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
         parent.children.push(f); f.parent = parent;
+        return f;
+    };
+    for (const [path, n] of Object.entries(notes)) {
+        addFile(path, n.text, n.mtime ?? 0);
+        if (n.memo) memos.set(path, n.memo);
     }
+    /** Headings as Obsidian's metadata cache lists them (`## x` → {level 2, heading 'x'}), outside code fences. */
+    const headingsOf = (text: string) => {
+        const out: Array<{ level: number; heading: string }> = [];
+        let fence = false;
+        for (const line of text.split('\n')) {
+            if (/^\s{0,3}(```|~~~)/.test(line)) { fence = !fence; continue; }
+            const m = !fence && /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+            if (m) out.push({ level: m[1]!.length, heading: m[2]! });
+        }
+        return out;
+    };
+    const writes: string[] = [];
+    const same = (a: string, b: string) => (opts.caseInsensitive ? a.toLowerCase() === b.toLowerCase() : a === b);
+    /** The stored path a disk path names (case folded when the file system ignores case), or undefined. */
+    const diskKey = (p: string) => [...raw.keys(), ...files.keys(), ...folders.keys()].find((k) => k && same(k, p));
     const app = {
         vault: {
+            configDir: opts.configDir ?? '.obsidian',
             getMarkdownFiles: () => [...files.values()].filter(f => f.extension === 'md'),
             getAbstractFileByPath: (p: string) => files.get(p) ?? (p && folders.get(p)) ?? null,
             getRoot: () => folders.get(''),
             cachedRead: async (f: any) => texts.get(f.path)!,
             read: async (f: any) => texts.get(f.path)!,
             getAllLoadedFiles: () => [...files.values(), ...folders.values()],
+            create: async (p: string, text: string) => {
+                if (diskKey(p)) throw new Error(`File already exists: ${p}`); // Obsidian refuses to create over a file on disk
+                const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+                if (dir && !folders.has(dir)) throw new Error(`Folder does not exist: ${dir}`); // as Obsidian: create the folder first
+                writes.push(p);
+                return addFile(p, text);
+            },
+            modify: async (f: any, text: string) => { writes.push(f.path); texts.set(f.path, text); f.stat.mtime = ++clock; },
+            process: async (f: any, fn: (data: string) => string) => { const next = fn(texts.get(f.path)!); writes.push(f.path); texts.set(f.path, next); f.stat.mtime = ++clock; return next; },
+            createFolder: async (p: string) => {
+                if (folders.has(p) || files.has(p)) throw new Error(`Folder already exists: ${p}`);
+                const parent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+                if (parent && !folders.has(parent)) throw new Error(`Parent folder does not exist: ${parent}`);
+                folderOf(p);
+            },
+            // the file system under the index: `hidden` files exist on disk only (like a note iCloud just delivered);
+            // `caseInsensitive` = macOS / iOS, where "Daily/X.md" and "daily/x.md" are one file
+            adapter: {
+                exists: async (p: string) => !!diskKey(p),
+                read: async (p: string) => { const k = diskKey(p); const t = k ? raw.get(k) ?? texts.get(k) : undefined; if (t === undefined) throw new Error(`ENOENT ${p}`); return t; },
+                write: async (p: string, text: string) => { const k = diskKey(p) ?? p; writes.push(k); if (texts.has(k)) texts.set(k, text); else raw.set(k, text); },
+            },
         },
         metadataCache: {
-            getFileCache: (f: any) => (memos.has(f.path) ? { frontmatter: { 'whatchadoin-memo': memos.get(f.path) } } : {}),
+            getFileCache: (f: any) => {
+                const t = texts.get(f.path);
+                return { ...(memos.has(f.path) ? { frontmatter: { 'whatchadoin-memo': memos.get(f.path) } } : {}), ...(t !== undefined && f.extension === 'md' ? { headings: headingsOf(t) } : {}) };
+            },
             resolvedLinks: {} as Record<string, Record<string, number>>,
-            getFirstLinkpathDest: (link: string) => [...files.values()].find(f => f.basename === link) ?? null,
+            getFirstLinkpathDest: (link: string) => files.get(link) ?? files.get(`${link}.md`) ?? [...files.values()].find(f => f.basename === link || f.path === link) ?? null,
         },
     };
     const { default: WhatchadoinPlugin } = await import('../obsidian-plugin/main.ts');
     const plugin = new (WhatchadoinPlugin as any)(app, {});
     plugin.settings = { ...plugin.settings, ...settings };
     plugin.saveSettings = async () => {};
-    return { plugin, app };
+    /** A vault file's current text (undefined when absent). */
+    const text = (p: string) => texts.get(p);
+    /** A file only on disk (not indexed): its text. */
+    const disk = (p: string) => raw.get(p);
+    return { plugin, app, text, disk, writes, folders };
 }

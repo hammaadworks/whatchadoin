@@ -10,7 +10,7 @@ export const isPublicItem = (item: { isPublic?: unknown } | null | undefined) =>
  * "default, private on create everywhere"; replaces 2026-12-07's public tasks and habits). A form opened in Public Mode
  * starts its switch on (`startsPublicIn`), so the new item does not vanish. Every create path uses this.
  */
-export const STARTS_PUBLIC = { task: false, habit: false, milestone: false, coins: false, timelog: false, counter: false, goal: false, memo: false } as const;
+export const STARTS_PUBLIC = { task: false, habit: false, milestone: false, coins: false, timelog: false, counter: false, goal: false, memo: false, quote: false } as const;
 
 /** A form's Public switch on open: on in Public Mode (so the item stays in view), else the kind's default (private). */
 export const startsPublicIn = (kind: keyof typeof STARTS_PUBLIC, publicView: boolean | undefined) => !!publicView || STARTS_PUBLIC[kind];

@@ -92,7 +92,10 @@ export function revertChanges<T>(state: T, changes: StateChange[]): {state: T; c
         if (value === undefined) delete next[seg]; else next[seg] = value;
         return next;
     };
+    // removed array elements go back last, lowest index first, so two removed side by side return in their order
+    const putBack = (c: StateChange) => c.to === undefined && c.from !== undefined && c.index !== undefined;
+    const ordered = [...[...changes].reverse().filter(c => !putBack(c)), ...changes.filter(putBack).sort((a, b) => a.index! - b.index!)];
     let out: unknown = state;
-    for (const c of [...changes].reverse()) out = put(out, c, 0);
+    for (const c of ordered) out = put(out, c, 0);
     return {state: out as T, conflicts};
 }

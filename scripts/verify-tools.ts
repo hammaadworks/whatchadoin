@@ -83,19 +83,93 @@ ok('coins: add (date, dedupe, validation, No earnings, Public), target, read, de
 }
 ok('counters: add (dedupe), update (clamp, why), reset (logged, backlog), edit target from today, read, delete');
 
-// ---------- quotes, currency ----------
+// ---------- quotes with collections (D134), currency ----------
 {
     let s: any = createDefaultState();
     s = run('add_quote', s, { text: ' Keep going. ', author: 'Me' }).state;
-    assert.equal(run('add_quote', s, { quote: 'keep going.' }).result.deduped, true);
-    assert.deepEqual(run('read_quotes', s).result.quotes.map((q: any) => [q.text, q.author]), [['Keep going.', 'Me']]);
-    assert.equal(run('delete_quote', s, { text: 'keep' }).state.quotes.length, 0);
+    assert.equal(run('add_quote', s, { quote: 'keep going.' }).result.deduped, true, 'same text (normalised) is one quote');
+    assert.equal(run('add_quote', s, { text: 'Other', clientId: s.quotes[0].id }).result.deduped, true, 'clientId names the quote');
+    assert.deepEqual(s.quotes[0], { id: s.quotes[0].id, text: 'Keep going.', author: 'Me', createdAt: '2026-12-07T10:00:00.000Z' }, 'Unsorted and private by default (D108)');
+    // a collection named on add is created once; "life" finds "Life" afterwards
+    let out = run('add_quote', s, { text: 'Patience is light.', collection: 'Life' });
+    s = out.state;
+    assert.equal(s.quoteCollections.length, 1);
+    assert.match(out.result.message, /new collection Life/);
+    s = run('add_quote', s, { text: 'Start small.', collection: 'life', isPublic: true }).state;
+    assert.equal(s.quoteCollections.length, 1, 'a name in any case finds the collection');
+    const life = s.quoteCollections[0];
+    assert.equal(s.quotes[2].collectionId, life.id);
+    assert.equal(s.quotes[2].isPublic, true, 'an explicit Public choice wins');
+    // read: filter by collection, Unsorted, search; counts
+    assert.deepEqual(run('read_quotes', s, { collection: 'LIFE' }).result.quotes.map((q: any) => q.text), ['Patience is light.', 'Start small.']);
+    assert.deepEqual(run('read_quotes', s, { collection: 'Unsorted' }).result.quotes.map((q: any) => [q.text, q.collection]), [['Keep going.', 'Unsorted']]);
+    assert.deepEqual(run('read_quotes', s, { search: 'me' }).result.quotes.map((q: any) => q.text), ['Keep going.'], 'search covers the author');
+    assert.throws(() => run('read_quotes', s, { collection: 'Nope' }), /No quote collection/);
+    assert.deepEqual(run('read_quote_collections', s).result.collections.map((c: any) => [c.name, c.count]), [['Life', 2], ['Unsorted', 1]]);
+    // edit: text, author removed, move (a new name creates), back to Unsorted, public switch
+    s = run('edit_quote', s, { quote: 'keep going', text: 'Keep going, gently.', author: '' }).state;
+    assert.deepEqual([s.quotes[0].text, 'author' in s.quotes[0]], ['Keep going, gently.', false]);
+    s = run('edit_quote', s, { quoteId: s.quotes[0].id, collection: 'Motivation', isPublic: true }).state;
+    const mot = s.quoteCollections.find((c: any) => c.name === 'Motivation');
+    assert.deepEqual([s.quotes[0].collectionId, s.quotes[0].isPublic], [mot.id, true]);
+    s = run('edit_quote', s, { quoteId: s.quotes[0].id, collection: 'unsorted', isPublic: false }).state;
+    assert.deepEqual(['collectionId' in s.quotes[0], 'isPublic' in s.quotes[0]], [false, false]);
+    assert.throws(() => run('edit_quote', s, { quote: 'a' }), /2 quotes contain|quotes contain/, 'an ambiguous part asks for more');
+    assert.throws(() => run('edit_quote', s, { quoteId: s.quotes[0].id, text: ' ' }), /cannot be empty/);
+    // collections: add, rename (clash refused), recolour, colour removed, idempotent by name
+    s = run('set_quote_collection', s, { name: 'Faith', color: '#00BFFF' }).state;
+    assert.equal(run('set_quote_collection', s, { name: 'faith' }).state, undefined, 'naming an existing one changes nothing');
+    assert.throws(() => run('set_quote_collection', s, { name: 'Faith', newName: 'life' }), /already exists/);
+    assert.throws(() => run('set_quote_collection', s, { name: 'Unsorted' }), /pick another name/);
+    s = run('set_quote_collection', s, { name: 'Faith', newName: 'Deen', color: '' }).state;
+    assert.deepEqual(s.quoteCollections.find((c: any) => c.name === 'Deen'), { id: s.quoteCollections[2].id, name: 'Deen' });
+    // delete a collection: move (default) keeps its quotes as Unsorted; delete takes them
+    const moved = run('delete_quote_collection', s, { collection: 'Life' });
+    assert.deepEqual([moved.state.quoteCollections.length, moved.state.quotes.length, moved.state.quotes.filter((q: any) => !q.collectionId).length], [2, 3, 3]);
+    assert.match(moved.result.message, /2 quotes moved to Unsorted/);
+    const gone = run('delete_quote_collection', s, { collectionId: life.id, quotes: 'delete' });
+    assert.deepEqual(gone.state.quotes.map((q: any) => q.text), ['Keep going, gently.']);
+    assert.throws(() => run('delete_quote_collection', s, { collection: 'Nope' }), /No quote collection/);
+    // quote of the day: stable per date and per collection, independent of list order, changes by day
+    const many: any = { ...s, quotes: Array.from({ length: 30 }, (_, k) => ({ id: `q${k}`, text: `Line ${k}`, ...(k % 2 ? { collectionId: life.id } : {}) })) };
+    const pick = (st: any, i: any) => run('quote_of_the_day', st, i).result.quote?.id;
+    const a = pick(many, { date: '2026-12-07' });
+    assert.equal(pick({ ...many, quotes: [...many.quotes].reverse() }, { date: '2026-12-07' }), a, 'order does not matter');
+    assert.equal(pick(many, {}), a, 'default date = today');
+    const days = new Set(Array.from({ length: 10 }, (_, d) => pick(many, { date: `2026-12-${String(d + 10).padStart(2, '0')}` })));
+    assert.ok(days.size > 3, 'different days pick different quotes');
+    const fromLife = pick(many, { date: '2026-12-07', collection: 'Life' });
+    assert.ok(many.quotes.find((q: any) => q.id === fromLife).collectionId === life.id, 'from one collection only');
+    assert.equal(pick(many, { date: '2026-12-07', collection: 'Life' }), fromLife);
+    assert.equal(run('quote_of_the_day', createDefaultState(), {}).result.quote, null);
+    assert.match(run('quote_of_the_day', createDefaultState(), {}).result.message, /No quotes saved/);
+    // delete a quote: exact text, or the one quote containing the words
+    assert.equal(run('delete_quote', s, { text: 'start small.' }).state.quotes.length, 2);
     assert.throws(() => run('delete_quote', s, { text: 'nope' }), /not found/);
 
     assert.equal(run('set_currency', s, { currency: ' inr ' }).state.settings.currency, 'INR');
     assert.throws(() => run('set_currency', s, { currency: 'rupees' }), /3-letter/);
 }
-ok('quotes (dedupe, author), currency');
+ok('quotes: add (dedupe, clientId, collection by name creates once, any case), read (filter, search, counts), edit, collections (add, rename, recolour, delete move/delete), quote of the day stable; currency');
+{
+    // Public Mode (D134): public quotes only, and only the collections that hold one
+    const { publicState } = await import('../src/utils/publicState.ts');
+    const s: any = { ...createDefaultState(), quoteCollections: [{ id: 'c1', name: 'Life' }, { id: 'c2', name: 'Secret' }],
+        quotes: [{ id: 'a', text: 'Open', collectionId: 'c1', isPublic: true }, { id: 'b', text: 'Hidden', collectionId: 'c2' }, { id: 'c', text: 'Also hidden', collectionId: 'c1' }] };
+    const p = publicState(s);
+    assert.deepEqual([p.quotes.map((q: any) => q.id), p.quoteCollections.map((c: any) => c.id)], [['a'], ['c1']]);
+    assert.deepEqual(run('read_quotes', p).result.quotes.map((q: any) => q.text), ['Open'], 'a read in Public Mode sees public quotes only');
+    assert.equal(run('quote_of_the_day', p, {}).result.quote.id, 'a');
+    assert.throws(() => run('read_quotes', p, { collection: 'Secret' }), /No quote collection/, 'a private collection does not exist in Public Mode');
+    // review 8: an unknown collectionId is refused (never a collection named like the id); a name still creates
+    assert.throws(() => run('add_quote', s, { text: 'New', collectionId: 'c-typo' }), /No quote collection with id "c-typo"/);
+    assert.throws(() => run('edit_quote', s, { quoteId: 'a', collectionId: 'c-typo' }), /No quote collection with id/);
+    assert.equal(run('add_quote', s, { text: 'New', collectionId: 'c1' }).state.quotes.at(-1).collectionId, 'c1');
+    assert.equal(run('add_quote', s, { text: 'New', collectionId: 'Unsorted' }).state.quotes.at(-1).collectionId, undefined);
+    assert.deepEqual(run('add_quote', s, { text: 'New', collection: 'Fresh' }).state.quoteCollections.map((c: any) => c.name), ['Life', 'Secret', 'Fresh']);
+    assert.equal(run('delete_quote', s, { quoteId: 'b' }).result.quote.id, 'b', 'delete says which quote went');
+}
+ok('quotes in Public Mode: public quotes, and only collections that hold one; an unknown collectionId is refused (review 8)');
 
 // ---------- milestones (dedupe, Public switch by identity, delete ONE) and bundles ----------
 {

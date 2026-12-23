@@ -335,10 +335,13 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_quotes",
-            description: "Reads the list of motivational quotes.",
+            description: "Reads the user's saved quotes (lines that move them), with each quote's collection (Unsorted when none) and the collections with counts. Filter by collection or search words.",
             parameters: {
                 type: "object",
-                properties: {}
+                properties: {
+                    collection: { type: "string", description: "Only this collection (name or id, any case); \"Unsorted\" = quotes without one." },
+                    search: { type: "string", description: "Words to find in the quote text or author." }
+                }
             }
         }
     },
@@ -346,13 +349,87 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_quote",
-            description: "Adds a motivational quote to the quotes library.",
+            description: "Saves a quote the user wants to keep (\"save this to Life\"). Naming a collection that does not exist yet creates it, because the user named it. Quotes start private (Public Mode shows public ones only).",
             parameters: {
                 type: "object",
                 properties: {
-                    text: { type: "string", description: "The quote text" }
+                    text: { type: "string", description: "The quote text" },
+                    author: { type: "string", description: "Who said it (optional)" },
+                    collection: { type: "string", description: "Collection name or id (any case: \"life\" finds \"Life\"). \"Unsorted\" or \"\" = no collection." },
+                    isPublic: { type: "boolean", description: "Show it in Public Mode (default false)." }
                 },
                 required: ["text"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "edit_quote",
+            description: "Changes a saved quote: its text, author, collection or Public switch. Find it by quoteId, or by its current text in `quote`.",
+            parameters: {
+                type: "object",
+                properties: {
+                    quoteId: { type: "string", description: "ID of the quote (from read_quotes)" },
+                    quote: { type: "string", description: "The quote's current text (or a part only it contains), when quoteId is not known" },
+                    text: { type: "string", description: "New text" },
+                    author: { type: "string", description: "New author; \"\" removes it" },
+                    collection: { type: "string", description: "Move it to this collection; a new name creates it. " + "Collection name or id (any case: \"life\" finds \"Life\"). \"Unsorted\" or \"\" = no collection." },
+                    isPublic: { type: "boolean", description: "Public Mode switch" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "read_quote_collections",
+            description: "Lists the user's quote collections (folders such as Life or Motivation) with how many quotes each holds, plus Unsorted.",
+            parameters: { type: "object", properties: {} }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "set_quote_collection",
+            description: "Adds a quote collection, or renames or recolours one (found by collectionId, or by its current name in `name`).",
+            parameters: {
+                type: "object",
+                properties: {
+                    collectionId: { type: "string", description: "ID of the collection to change" },
+                    name: { type: "string", description: "Name of a new collection, or the current name of the one to change" },
+                    newName: { type: "string", description: "Rename to this" },
+                    color: { type: "string", description: "A hex colour such as #6A4C93; \"\" removes it" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "delete_quote_collection",
+            description: "Deletes a quote collection. Its quotes move to Unsorted (quotes: \"move\", the default) or are deleted with it (quotes: \"delete\"; ask the user first).",
+            parameters: {
+                type: "object",
+                properties: {
+                    collectionId: { type: "string", description: "ID of the collection" },
+                    collection: { type: "string", description: "Its name, when the id is not known" },
+                    quotes: { type: "string", enum: ["move", "delete"], description: "What happens to its quotes (default move)" }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "quote_of_the_day",
+            description: "Today's quote, as the Daily Gist shows it: the same one all day on every device. Optionally from one collection (\"read me a quote from Motivation\").",
+            parameters: {
+                type: "object",
+                properties: {
+                    date: { type: "string", description: "YYYY-MM-DD (default today)" },
+                    collection: { type: "string", description: "Pick from this collection only (name or id); absent = all quotes." }
+                }
             }
         }
     },
@@ -656,7 +733,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "delete_quote",
-            description: "Deletes a motivational quote by ID or quote text.",
+            description: "Deletes a saved quote by ID or by its text (exact, or a part only one quote contains).",
             parameters: {
                 type: "object",
                 properties: {
@@ -1137,7 +1214,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_daily_gist",
-            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title), and tomorrow's first block and special habits.",
+            description: "Reads the Daily Gist, the end-of-day screen, as data: habit score, today's habits in schedule order (weekly ones too), counters (today, target, carried over), open quick tasks, milestones due or overdue and coming up in 7 days, money this month vs target, habits carried over from earlier days (until done), journalNote (the month's journal note title) and journal.today (today's entries, from the daily note and the month note), and tomorrow's first block and special habits.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1150,7 +1227,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "read_journal",
-            description: "Reads the journal (one note per month; entries the user wrote from the Daily Gist) as parsed entries {date, time, routine, text, mentions[{name, id, kind}], missed[{habit, id, time, status, reason}]}, across months with from/to (up to 24). Use it for patterns over time, e.g. 'why do I skip Boxing?': look at missed reasons and mentions by habit id. A mention with no id names something renamed or deleted since. One month also returns the raw note text. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
+            description: "Reads the journal (entries the user wrote from the Daily Gist, kept in their Obsidian daily notes under \"## whatchadoin\" or in one note per month; both are read and merged by date and time) as parsed entries {date, time, routine, text, mentions[{name, id, kind}], missed[{habit, id, time, status, reason}]}, across months with from/to (up to 24). Use it for patterns over time, e.g. 'why do I skip Boxing?': look at missed reasons and mentions by habit id. A mention with no id names something renamed or deleted since. One month also returns the raw note text. Save what you distil where the user's setting says (journal.saveInsightsTo in the app state); if it is empty, ask the user. Never rewrite the journal note itself.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1165,7 +1242,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
         type: "function",
         function: {
             name: "add_journal_entry",
-            description: "Adds a journal entry (any length) for a date: appended under a heading with the day, time and routine name to the month's journal note 'Journal — <Month> <YYYY>', one note shared by every routine (in the Obsidian plugin: the note in the user's journal folder; in the web app: a life memo), created if missing. Ticks the routine's journal habit, if one is set. Each call adds a new entry; nothing is rewritten.",
+            description: "Adds a journal entry (any length) for a date, where the user's \"Journal goes to\" setting says: under \"## whatchadoin\" in that day's Obsidian daily note (made from their template if missing; nothing else in the note changes), or under a heading with the day, time and routine in the month note 'Journal — <Month> <YYYY>' (in the web app: a life memo), created if missing. Ticks the routine's journal habit, if one is set. Each call adds a new entry; nothing is rewritten.",
             parameters: {
                 type: "object",
                 properties: {
@@ -1204,7 +1281,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
 const IDEMPOTENT_TOOLS = new Set([
     'create_routine', 'add_life_goal', 'add_routine_goal', 'add_money_goal', 'add_habit', 'create_template',
     'schedule_myday_block', 'add_quick_task', 'add_counter', 'set_milestone', 'add_timelog', 'create_memo',
-    'add_quote', 'add_coins_entry'
+    'add_quote', 'set_quote_collection', 'add_coins_entry'
 ]);
 const IDEMPOTENCY_NOTE = ' Idempotent: pass a stable `clientId` to make retries safe (it becomes the item id; a second call with the same clientId returns the existing item). Without clientId, an existing item with the same normalized name (trimmed, case-insensitive; open items only for goals and tasks) in the same scope is returned instead of a duplicate. The result has `deduped: true` when nothing was added. Set `allowDuplicate: true` to force a new item.';
 const IDEMPOTENCY_PROPS = {

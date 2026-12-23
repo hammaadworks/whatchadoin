@@ -22,7 +22,6 @@ import {AI_CONFIG_EVENT, loadAIConfig, peekAIConfig, saveAIConfig, type AIConfig
 import {BookOpen, Calendar, ChevronDown, Clock, Hash, ListTodo, PanelLeftClose, PanelLeftOpen, Star, TrendingUp} from 'lucide-react';
 import './index.css';
 import MobileTabBar from './components/MobileTabBar';
-import QuotesWidget from './components/QuotesWidget';
 import PaneSkeleton from './components/PaneSkeleton';
 import Header from './components/Header';
 import {getVaultMemos, requestMemoOpen} from './services/vaultMemos';
@@ -930,20 +929,6 @@ export default function App() {
                 />
             </React.Suspense>)}
 
-            {/* Footer to convey end of scroll */}
-            <footer className="app-footer" style={{
-                textAlign: 'center',
-                padding: '4px 0 0 0',
-                color: 'var(--text-secondary)',
-                fontSize: '12px',
-                flexShrink: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px'
-            }}>
-                <QuotesWidget/>
-
-            </footer>
         </div>
         {/* End Main App Container */}
 

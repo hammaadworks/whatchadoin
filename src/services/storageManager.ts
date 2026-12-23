@@ -6,7 +6,6 @@ import {
     type QuickTask,
     type NoteItem,
     type FolderItem,
-    type QuoteItem,
     type SettingsState,
     createDefaultState,
     STORAGE_KEYS,
@@ -674,17 +673,6 @@ class StorageManager {
 
     public updateMilestonesDone(updater: (prev: Record<string, string> | undefined) => Record<string, string>): void {
         this.updateState(prev => ({ ...prev, milestonesDone: updater(prev.milestonesDone) }));
-    }
-
-    public getQuotes(): QuoteItem[] {
-        return this.getState().quotes;
-    }
-
-    public updateQuotes(updater: QuoteItem[] | ((prev: QuoteItem[]) => QuoteItem[])): void {
-        this.updateState(prev => ({
-            ...prev,
-            quotes: typeof updater === 'function' ? updater(prev.quotes) : updater
-        }));
     }
 
     public getMemos(routineId?: string): { routineMemos: NoteItem[]; routineFolders: FolderItem[]; lifeMemos: NoteItem[]; lifeFolders: FolderItem[] } {

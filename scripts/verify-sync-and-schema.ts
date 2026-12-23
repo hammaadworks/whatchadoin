@@ -38,7 +38,8 @@ full.tasks.quick = [{ id: 't1', name: 'Call', completed: false, createdAt: '2026
 full.counters = [{ id: 'c1', name: 'Zikr', cadence: 'daily', targetCount: 33, todayCount: 3, backlog: 0, lastActiveDate: '2026-12-07', createdAt: 1 }];
 full.milestones = { '2026-12-20': '**Launch**' };
 full.coins = { entries: [{ id: 'e1', year: 2026, month: 11, amount: 100, source: 'Job' }], targets: { 2026: 1000 } };
-full.quotes = [{ id: 'q1', text: 'Bismillah' }];
+full.quoteCollections = [{ id: 'qc1', name: 'Life', color: '#00BFFF' }];
+full.quotes = [{ id: 'q1', text: 'Bismillah', author: 'Me', collectionId: 'qc1', isPublic: true, createdAt: '2026-12-01T00:00:00.000Z' }, { id: 'q2', text: 'Sabr' }];
 full.settings.currency = 'INR';
 assert.equal(stateProblem(full), null);
 
@@ -117,6 +118,60 @@ ok('loadState: milestone Public flags migrate once from the old tag rule, then p
     for (const [name, load] of Object.entries(loaders)) assert.deepEqual(load(moved).timeLogs, moved.timeLogs, `${name}: timeLogs kept`);
 }
 ok('loadState: time logs move from routines to one shared list, nothing dropped');
+{
+    // Quotes (D134): old {id, text} quotes load as Unsorted and private; junk is dropped; a quote whose collection is gone
+    // is Unsorted; unknown keys are kept; id-less quotes get the same id on every load.
+    const old = loadState({ ...structuredClone(full), quoteCollections: undefined, quotes: [{ id: '1', text: 'Get up.' }, { quote: 'Legacy key' }, { text: '  ' }, 'junk', null, { id: '2', text: 'x', collectionId: 'gone', isPublic: 'yes', extra: 7 }] });
+    assert.deepEqual(old.quoteCollections, []);
+    assert.deepEqual(old.quotes.map((q: any) => [q.text, q.collectionId, q.isPublic]), [['Get up.', undefined, undefined], ['Legacy key', undefined, undefined], ['junk', undefined, undefined], ['x', undefined, undefined]], 'a plain string is a quote; null and blank text are dropped');
+    assert.equal((old.quotes[3] as any).extra, 7, 'unknown keys kept');
+    assert.equal(old.quotes[1]!.id, loadState({ quotes: [{ quote: 'Legacy key' }] }).quotes[0]!.id, 'an id-less quote keeps one id across loads');
+    // review 11: plain strings are quotes; numeric ids stay (as text)
+    const hand = loadState({ quotes: ['Plain line', { id: 7, text: 'Numbered' }, '  '] }).quotes;
+    assert.deepEqual(hand.map((q: any) => [q.text, typeof q.id]), [['Plain line', 'string'], ['Numbered', 'string']]);
+    assert.equal(hand[1]!.id, '7');
+    const cols = loadState({ quoteCollections: [{ id: 'a', name: ' Life ' }, { id: 'a', name: 'Dup' }, { id: '', name: 'x' }, { id: 'b' }, { id: 'c', name: 'Faith', color: 5 }] }).quoteCollections;
+    assert.deepEqual(cols, [{ id: 'a', name: 'Life' }, { id: 'c', name: 'Faith' }]);
+    for (const [name, load] of Object.entries(loaders)) assert.deepEqual([load(full).quotes, load(full).quoteCollections], [full.quotes, full.quoteCollections], `${name}: quotes and collections kept`);
+    // sync merge: union by id, local wins; a quote whose collection neither side has is Unsorted
+    const side = (quotes: any[], quoteCollections: any[]) => ({ ...structuredClone(full), quotes, quoteCollections });
+    const m: any = granularUnionMerge(side([{ id: 'q1', text: 'Local edit', collectionId: 'qc1' }], [{ id: 'qc1', name: 'Life' }]),
+        side([{ id: 'q1', text: 'Remote' }, { id: 'q9', text: 'From phone', collectionId: 'qc9' }, { id: 'q8', text: 'Orphan', collectionId: 'zz' }], [{ id: 'qc9', name: 'Phone' }]));
+    assert.deepEqual(m.quotes.map((q: any) => [q.id, q.text, q.collectionId]), [['q1', 'Local edit', 'qc1'], ['q9', 'From phone', 'qc9'], ['q8', 'Orphan', undefined]]);
+    assert.deepEqual(m.quoteCollections.map((c: any) => c.id), ['qc1', 'qc9']);
+}
+ok('quotes: old shape loads as Unsorted + private, junk dropped, collections sanitised, loaders keep both, sync merge unions by id');
+{
+    // The Quotes sheet's writes (components/quotes/quoteActions): the shared tools on the app state, each with an Undo
+    // that puts back only what it changed (delete a collection, moving or deleting its quotes, then Undo).
+    const { quoteAction } = await import('../src/components/quotes/quoteActions.ts');
+    const toasts: any[] = [];
+    (globalThis as any).window.dispatchEvent = (e: any) => { if (e.type === 'app:toast') toasts.push(e.init?.detail); return true; };
+    storageManager.setState({ ...createDefaultState(), quoteCollections: [{ id: 'c1', name: 'Life' }], quotes: [{ id: 'a', text: 'One', collectionId: 'c1' }, { id: 'b', text: 'Two', collectionId: 'c1' }, { id: 'u', text: 'Free' }] } as any, false);
+    const snapshot = structuredClone({ q: storageManager.getState().quotes, c: storageManager.getState().quoteCollections });
+    for (const mode of ['move', 'delete'] as const) {
+        quoteAction('delete_quote_collection', { collectionId: 'c1', quotes: mode });
+        const st = storageManager.getState();
+        assert.deepEqual([st.quoteCollections.length, st.quotes.length], [0, mode === 'move' ? 3 : 1], `${mode}: applied`);
+        // an unrelated edit after the delete must survive the Undo
+        storageManager.updateState((x: any) => ({ ...x, quotes: x.quotes.map((q: any) => (q.id === 'u' ? { ...q, text: 'Free, edited' } : q)) }));
+        toasts.at(-1).undo();
+        const back = storageManager.getState();
+        assert.deepEqual(back.quoteCollections, snapshot.c, `${mode}: Undo brings the collection back`);
+        assert.deepEqual(back.quotes.map((q: any) => [q.id, q.text, q.collectionId]), [['a', 'One', 'c1'], ['b', 'Two', 'c1'], ['u', 'Free, edited', undefined]], `${mode}: Undo puts the quotes back, the later edit stays`);
+        storageManager.updateState((x: any) => ({ ...x, quotes: snapshot.q }));
+    }
+    assert.equal(quoteAction('delete_quote', { quoteId: 'nope' }), undefined, 'a refusal is a toast, not a throw');
+    assert.match(toasts.at(-1).message, /not found/);
+    // review 9 (D142): saving in Public Mode never answers with a private quote, and starts public
+    const { saveQuote } = await import('../src/components/quotes/quoteActions.ts');
+    const draft = (text: string) => ({ text, author: '', collectionId: '', newCollection: '' });
+    const saved = saveQuote(draft('free'), true, []); // "Free" exists, private
+    assert.ok(saved && !(saved as any).deduped && (saved as any).quote.isPublic === true, 'a public copy, not the private one');
+    assert.equal(saveQuote(draft('FREE'), true, [{ text: 'free' }]), undefined, 'a public duplicate is caught');
+    assert.equal(toasts.at(-1).message, 'That quote is already saved.');
+}
+ok('Quotes sheet: delete a collection (move / delete its quotes) and Undo, through the shared tools; a later edit survives the Undo');
 ok('loadState: unknown settings kept, flat and whatchadoin_* backups load, dangling active routine fixed, junk → default');
 
 // ---------- slim template blocks (Phase 3.2): slim at rest, full in memory, one loader ----------

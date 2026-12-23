@@ -70,11 +70,22 @@ export interface FolderItem {
     isPublic?: boolean;
 }
 
+/** A quote (D134, utils/quotes.ts): no `collectionId` = Unsorted; private unless `isPublic` (D108). */
 export interface QuoteItem {
     id: string;
     text: string;
     author?: string;
-    createdAt?: number;
+    collectionId?: string;
+    isPublic?: boolean;
+    /** ISO time (older quotes: a number, or absent). */
+    createdAt?: number | string;
+}
+
+/** A named bucket of quotes ("Life", "Motivation"); colour from the app's colour picker. */
+export interface QuoteCollection {
+    id: string;
+    name: string;
+    color?: string;
 }
 
 export interface AIConfig {
@@ -160,6 +171,7 @@ export interface WhatchadoinState {
     milestonesPublic: Record<string, string[]>;
     coins: CoinsState;
     quotes: QuoteItem[];
+    quoteCollections: QuoteCollection[];
     settings: SettingsState;
     /** Time entries, shared across routines (utils/timeLog.ts); minutes are derived from start/end. */
     timeLogs: TimeEntry[];

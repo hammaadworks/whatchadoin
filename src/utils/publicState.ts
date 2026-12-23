@@ -1,6 +1,7 @@
 import type {WhatchadoinState} from '../types/schema.ts';
 import type {Habit} from '../types/routine.ts';
 import {publicMilestones, visibleIn} from './publicItems.ts';
+import {publicQuotes} from './quotes.ts';
 
 const pub = visibleIn(true);
 const habitsPublic = (h: unknown) => {
@@ -14,7 +15,7 @@ const habitsPublic = (h: unknown) => {
 
 /**
  * The planner as Public Mode shows it (one rule: `isPublic`, utils/publicItems): private goals, habits, blocks, tasks,
- * counters, memos, coins rows, time entries and milestones are gone, and the AI settings and the goal rescan's
+ * counters, memos, coins rows, time entries, milestones and quotes (with the collections only they fill) are gone, and the AI settings and the goal rescan's
  * names are dropped. For reading only:
  * never save it (that would delete the private items).
  */
@@ -40,6 +41,7 @@ export function publicState(s: WhatchadoinState): WhatchadoinState {
         coins: {...s.coins, entries: onlyPublic(s.coins.entries as Array<{isPublic?: unknown}>) as typeof s.coins.entries},
         timeLogs: onlyPublic(s.timeLogs as Array<{isPublic?: unknown}>) as typeof s.timeLogs,
         milestones: publicMilestones(s.milestones ?? {}, s.milestonesPublic),
+        ...publicQuotes(s),
         settings: (({goalRescan: _rescanNames, ...rest}) => ({...rest, aiConfig: {activeProfileId: '', profiles: []} as unknown as typeof s.settings.aiConfig}))(s.settings),
     };
 }

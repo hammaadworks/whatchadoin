@@ -11,7 +11,8 @@ import {useAppState} from '../hooks/useAppState';
 import {useToday} from '../hooks/useToday';
 import {buildDailyGist, clock, habitsOf, toggleMilestoneDone, type GistHabit} from '../utils/dailyGist';
 import {runTool} from '../services/sharedTools';
-import {addJournalEntry, addMissedNotes, journalNotePath, missedNotedToday} from '../services/journalStore';
+import {addJournalEntry, addMissedNotes, journalTargetFor, missedNotedToday} from '../services/journalStore';
+import type {JournalTarget} from '../services/vaultMemos';
 import type {MissedNote} from '../utils/journal';
 import {getVaultMemos} from '../services/vaultMemos';
 import MentionTextarea, {type MentionOption} from './MentionTextarea';
@@ -24,6 +25,8 @@ import {DayMinutes} from './timelog/DayMinutes';
 import {PlannedVsActual, TimerButton} from './timelog/HabitTimer';
 import {countdown, PICK_LABEL, pickIslandItem} from '../utils/nowIsland';
 import {dispatchAppEvent} from '../utils/events';
+import QuoteOfTheDay from './quotes/QuoteOfTheDay';
+import {toast} from '../utils/toast';
 
 const GIST_PERIOD: Partial<Record<CounterItem['cadence'], string>> = {daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year'};
 
@@ -136,12 +139,13 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         milestonesPublic: state.milestonesPublic
     }, today), [routine, state, counters, today, isPublicView]);
 
-    // Journal (section 38): one box; each save appends an entry to this month's note. Add as often as you like.
+    // Journal (section 38, D135): one box; each save appends an entry to today's daily note or this month's note, as
+    // "Journal goes to" says. Add as often as you like.
     const vault = getVaultMemos();
     const [entry, setEntry] = useState('');
     const [journalStatus, setJournalStatus] = useState<{ ok: boolean; text: string } | null>(null);
     const [saving, setSaving] = useState(false);
-    const [notePath, setNotePath] = useState<string | null>(null);
+    const [target, setTarget] = useState<JournalTarget | null>(null);
     // @ in the journal tags any goal, habit or habit tag (his ask, 2026-12-07).
     const mentionOptions = useMemo<MentionOption[]>(() => {
         const habits = habitsOf(routine);
@@ -150,14 +154,14 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         const tags = [...new Set(habits.flatMap(h => parseTags(h.tags)))].map(t => ({id: t, name: t, type: 'Tag'}));
         return [...named(habits, 'Habit'), ...named(routine.routineGoals, 'Routine goal'), ...named(state.goals.life, 'Life goal'), ...named(state.goals.money, 'Money goal'), ...tags];
     }, [routine, state.goals]);
-    useEffect(() => { void journalNotePath(today).then(setNotePath); }, [today]);
+    useEffect(() => { void journalTargetFor(today).then(setTarget); }, [today]);
 
     // What got in the way: planned habits whose block has ended, not done, and not noted yet today. Collapsed by default.
     const [noted, setNoted] = useState<Set<string> | null>(null);
     const [missOpen, setMissOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<string, MissDraft>>({});
     const [missAll, setMissAll] = useState(false);
-    useEffect(() => { void missedNotedToday(routine, today).then(setNoted); }, [routine.id, routine.name, today]);
+    useEffect(() => { void missedNotedToday(routine.name, today).then(setNoted); }, [routine.name, today]);
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     // D93: the same one habit the Now island shows (one rule, utils/nowIsland.ts)
     const pick = pickIslandItem(gist.habits, nowMin);
@@ -168,13 +172,14 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         if (!missReady.length || saving) return;
         setSaving(true);
         try {
-            await addMissedNotes(routine, today, missReady.map(h => ({name: h.name, start: h.startTime!, status: drafts[h.id]!.status!, reason: drafts[h.id]!.reason!})));
+            const {notice} = await addMissedNotes(routine, today, missReady.map(h => ({name: h.name, start: h.startTime!, status: drafts[h.id]!.status!, reason: drafts[h.id]!.reason!})));
+            if (notice) toast(notice);
             setNoted(prev => new Set([...(prev || []), ...missReady.map(h => h.name)]));
             setDrafts({});
             setMissOpen(false);
             const now = new Date();
             setJournalStatus({ok: true, text: `Noted at ${clock(now.getHours() * 60 + now.getMinutes())}`});
-            setNotePath(await journalNotePath(today));
+            setTarget(await journalTargetFor(today));
         } catch (err) {
             setJournalStatus({ok: false, text: `Not saved: ${err instanceof Error ? err.message : String(err)}`});
         } finally {
@@ -220,13 +225,15 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
         if (!text || saving) return !text;
         setSaving(true);
         try {
-            await addJournalEntry(routine, today, text);
+            const {notice} = await addJournalEntry(routine, today, text);
+            // entries went somewhere new (the mode changed, D141) or could not go to today's note: say so once
+            if (notice) toast(notice);
             // the one tick rule (steps and their counter links follow); a habit already done stays as it is
             if (gist.journalHabitId) runTool('toggle_habit_log', {habitId: gist.journalHabitId, date: today, completed: true});
             setEntry('');
             const now = new Date();
             setJournalStatus({ok: true, text: `Added at ${clock(now.getHours() * 60 + now.getMinutes())}`});
-            setNotePath(await journalNotePath(today));
+            setTarget(await journalTargetFor(today));
             return true;
         } catch (err) {
             setJournalStatus({ok: false, text: `Not saved: ${err instanceof Error ? err.message : String(err)}`});
@@ -235,14 +242,17 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
             setSaving(false);
         }
     };
+    // the note's name: today's daily note in daily mode (D135), else the month note
+    const noteName = target ? target.path.replace(/^.*\//, '').replace(/\.md$/, '') : gist.journalNote;
     const openJournal = () => {
-        if (vault && notePath) void vault.open(notePath);
+        if (vault && target?.exists) void vault.open(target.path);
         else if (!vault) onOpenMemos();
     };
 
     return (
         <BaseModal title="Daily Gist" onClose={onClose} maxWidth="640px" bodyClassName="gist-body">
             <div className="gist">
+                <QuoteOfTheDay today={today} publicView={!!isPublicView}/>
                 <div className="gist-score" aria-live="polite">
                     <span className="gist-date">{dayLabel(today, {weekday: 'long', day: 'numeric', month: 'long'})} · {gist.routineName}</span>
                     <span className="gist-score-line"><strong>{gist.score.done} / {gist.score.total}</strong> done</span>
@@ -431,13 +441,13 @@ export default function DailyGist({routine, updateRoutineWith, onClose, onOpenMe
 
                 {!isPublicView && <Fold id="gist-journal" title="Journal" open>
                     <div className="gist-section-head gist-fold-actions">
-                        {(vault ? notePath : true) ? (
+                        {(vault ? target?.exists : true) ? (
                             <button type="button" className="gist-link gist-journal-open" onClick={openJournal}
                                     title={vault ? 'Open the note to read or edit it' : 'Opens the Memo tab, where this month\'s journal memo lives'}>
-                                {gist.journalNote} <ExternalLink size={13} aria-hidden="true"/>
+                                {noteName} <ExternalLink size={13} aria-hidden="true"/>
                             </button>
                         ) : (
-                            <span className="gist-meta">Your first entry starts {gist.journalNote}</span>
+                            <span className="gist-meta">{target?.mode === 'daily' ? `Your first entry goes under "whatchadoin" in ${noteName}` : `Your first entry starts ${noteName}`}</span>
                         )}
                     </div>
                     <div className="gist-journal">

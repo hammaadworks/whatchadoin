@@ -427,11 +427,11 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
 
     // 7. Milestones & Quotes
     const mergedMilestones = { ...remote.milestones, ...local.milestones };
-    const localQuoteIds = new Set(local.quotes.map(q => q.id));
-    const mergedQuotes = [
-        ...local.quotes,
-        ...remote.quotes.filter(q => !localQuoteIds.has(q.id))
-    ];
+    // quotes and their collections: union by id, local wins (as tasks and coins); a quote whose collection is gone is Unsorted
+    const mergedQuoteCollections = unionById(local.quoteCollections ?? [], remote.quoteCollections ?? []);
+    const liveCollections = new Set(mergedQuoteCollections.map(c => c.id));
+    const mergedQuotes = unionById(local.quotes, remote.quotes)
+        .map(q => (q.collectionId && !liveCollections.has(q.collectionId) ? (({collectionId: _gone, ...rest}) => rest)(q) : q));
 
     return {
         version: Math.max(local.version, remote.version),
@@ -464,6 +464,7 @@ export const granularUnionMerge = (local: WhatchadoinState, remote: WhatchadoinS
             targets: mergedCoinsTargets
         },
         quotes: mergedQuotes,
+        quoteCollections: mergedQuoteCollections,
         settings: {
             ...remote.settings,
             ...local.settings,

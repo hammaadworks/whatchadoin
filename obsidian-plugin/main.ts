@@ -1,6 +1,8 @@
-import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf, normalizePath, requestUrl } from 'obsidian';
+import { App, FuzzySuggestModal, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf, moment, normalizePath, requestUrl } from 'obsidian';
 import { MEMO_KEY, memoFrontmatter, parseScopes, safeNoteName, splitFrontmatter } from '../src/services/memoScope';
-import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, newJournalNote } from '../src/utils/journal';
+import { appendEntry, cleanVaultFolder, DEFAULT_JOURNAL_FOLDER, journalNotePath, journalTitle, newJournalNote } from '../src/utils/journal';
+import { CONFIG_FILES, JOURNAL_HEADING, appendToJournalSection, dailyNotePath, fillDailyTemplate, holdsJournal, journalModeOf, journalSection, readDailyNotes, type DailyNotesSettings, type JournalMode, type ObsidianConfigFiles } from '../src/utils/dailyNotes';
+import { localDate } from '../src/utils/momentFormat';
 import { stateJsonProblem } from '../src/utils/stateShape';
 import { NoteWriteEngine, cleanVaultPath, foldPath, isInside, type AgentMode, type VaultIO } from './agentVault';
 import { inJournal } from '../src/utils/vaultPath';
@@ -26,6 +28,14 @@ interface WcdSettings {
     aiFolder: string;
     /** Where the Daily Gist journal's month notes live (vault-relative folder), section 38. */
     journalFolder: string;
+    /** "Journal goes to" (D135): the user's daily notes or one note per month. null = follow Obsidian (daily notes when they are on). */
+    journalGoesTo: JournalMode | null;
+    /** Obsidian's moment locale, saved on load so the MCP server knows whether month and day names in the date format are English. */
+    momentLocale?: string;
+    /** Obsidian's config folder (`.obsidian` unless the vault renamed it), saved on load for the MCP server. */
+    configDir?: string;
+    /** Where the last journal entry went, so the first one after a change says where entries go now (D141). */
+    lastJournalMode?: JournalMode;
     /** Told to the assistant: where to save what it distils from the journal (free text, e.g. "my brains wiki"). */
     insightsTarget: string;
     /** Tapping a memo opens it in the app's editor or in Obsidian's own. */
@@ -44,7 +54,7 @@ interface WcdSettings {
     readOnlyFolders: string[];
 }
 const DEFAULT_SETTINGS: WcdSettings = {
-    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: DEFAULT_JOURNAL_FOLDER, insightsTarget: '', editMemosIn: 'whatchadoin',
+    statePath: DEFAULT_STATE_PATH, aiConfig: null, memoFolder: 'whatchadoin_memo', aiFolder: 'whatchadoin_ai', journalFolder: DEFAULT_JOURNAL_FOLDER, journalGoesTo: null, insightsTarget: '', editMemosIn: 'whatchadoin',
     aiName: 'whatchadoin_ai', aiMode: 'safe', agentsReadPrivateMemos: true, aiCustomInstructions: '', instructionFiles: null, readOnlyFolders: [],
 };
 /** Instruction files: at most this many, each cut at this many characters (the prompt says where it was cut). */
@@ -88,7 +98,7 @@ create:function(o){return call('memoCreate',o);},setScopes:function(path,scopes)
 unlink:function(path){return call('memoUnlink',path);},rename:function(path,name){return call('memoRename',{path:path,name:name});},
 resolve:function(link,from){return call('memoResolve',{link:link,from:from});},open:function(path){return call('memoOpen',path);},
 graph:function(path){return call('memoGraph',path);},pick:function(scopes){return call('memoPick',scopes);},
-names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalPath:function(t){return call('journalPath',t);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
+names:function(){return call('memoNames');},journal:function(o){return call('journalAppend',o);},journalPath:function(t){return call('journalPath',t);},journalDays:function(r){return call('journalDays',r);},journalTarget:function(d){return call('journalTarget',d);},journalSetup:function(){return call('journalSetup');},journalSetMode:function(m){return call('journalSetMode',m);},config:function(){return call('memoConfig');},takeOpen:function(){return call('memoTakeOpen');},backupState:function(){return call('backupState');},
 onChange:function(cb){return sub(mcbs,cb);},onOpen:function(cb){var u=sub(ocbs,cb);if(heldOpen){var h=heldOpen;heldOpen=null;cb(h);}return u;}}};
 document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h)&&!a.target){a.target='_blank';a.rel='noopener noreferrer';}},true);})();</script>`;
 
@@ -123,7 +133,7 @@ function customHosts(aiConfig: string | null): string[] {
 const frameOrigin = () => (window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*');
 
 const MEMO_OPS = ['memoList', 'memoRead', 'memoWrite', 'memoCreate', 'memoSetScopes', 'memoUnlink', 'memoRename',
-    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalPath'] as const;
+    'memoResolve', 'memoOpen', 'memoGraph', 'memoPick', 'memoNames', 'memoConfig', 'memoTakeOpen', 'backupState', 'journalAppend', 'journalPath', 'journalDays', 'journalTarget', 'journalSetup', 'journalSetMode'] as const;
 /** whatchadoin_ai: its settings and its vault tools (rules enforced in the plugin: agentVault.ts, D19-D21, D46). */
 const AGENT_OPS = ['agentGet', 'agentSet', 'vaultInstructions', 'vaultSearch', 'vaultRead', 'vaultList', 'vaultBacklinks', 'vaultChanged', 'vaultChangedCount', 'vaultWrite', 'vaultCapture', 'vaultUndo'] as const;
 type BridgeOp = 'read' | 'write' | 'aiGet' | 'aiSet' | 'http' | (typeof MEMO_OPS)[number] | (typeof AGENT_OPS)[number];
@@ -174,6 +184,13 @@ export default class WhatchadoinPlugin extends Plugin {
 
     async onload() {
         this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<WcdSettings> | null) };
+        const locale = moment.locale();
+        const configDir = this.app.vault.configDir;
+        if ((locale && locale !== this.settings.momentLocale) || configDir !== this.settings.configDir) {
+            this.settings.momentLocale = locale || this.settings.momentLocale;
+            this.settings.configDir = configDir;
+            await this.saveSettings();
+        }
         this.registerView(VIEW_TYPE, (leaf) => new WhatchadoinView(leaf, this));
         this.addRibbonIcon('calendar-check', 'Open whatchadoin', () => void this.openView());
         this.addCommand({ id: 'open-whatchadoin', name: 'Open whatchadoin', callback: () => void this.openView() });
@@ -404,19 +421,166 @@ export default class WhatchadoinPlugin extends Plugin {
         return normalizePath(journalNotePath(cleanFolder(this.settings.journalFolder, DEFAULT_JOURNAL_FOLDER), title));
     }
 
-    /** Appends one entry to the month note, creating the folder and note (as a life memo, shared by every routine) when missing. Returns the path. */
-    async appendJournal(req: unknown): Promise<string> {
-        const r = (req ?? {}) as { title?: unknown; entry?: unknown };
+    // ---- the journal: month notes (D62b) or the user's daily notes (D135) ------------------------------------------
+
+    /** A file in Obsidian's config folder (`.obsidian/…`), or null. The vault index never lists these, so the adapter reads them. */
+    private async configText(rel: string): Promise<string | null> {
+        const p = normalizePath(`${this.app.vault.configDir}/${rel}`);
+        try { return (await this.app.vault.adapter.exists(p)) ? await this.app.vault.adapter.read(p) : null; } catch { return null; }
+    }
+
+    /** The user's daily notes as Obsidian is set up (core Daily Notes, or Periodic Notes when it is on). */
+    async dailyNotes(): Promise<{ enabled: boolean; settings: DailyNotesSettings }> {
+        const files: ObsidianConfigFiles = {};
+        for (const [k, rel] of Object.entries(CONFIG_FILES) as Array<[keyof ObsidianConfigFiles, string]>) files[k] = await this.configText(rel);
+        return readDailyNotes(files);
+    }
+
+    /** "Journal goes to" as it applies now, and what it is read from (the app's Settings and this tab show it). */
+    async journalSetup() {
+        const dn = await this.dailyNotes();
+        return { mode: journalModeOf(this.settings.journalGoesTo, dn.enabled), chosen: this.settings.journalGoesTo, dailyNotesOn: dn.enabled, dailyNotes: dn.settings };
+    }
+
+    async setJournalMode(mode: unknown) {
+        this.settings.journalGoesTo = mode === 'daily' || mode === 'month' ? mode : null;
+        await this.saveSettings();
+        if (this.settingTab?.containerEl.isConnected) this.settingTab.display();
+        return this.journalSetup();
+    }
+
+    /** A date's daily note path, named with Obsidian's own moment and the user's format (null when it would leave the vault). */
+    private dailyPath(date: string, s: DailyNotesSettings): string | null {
+        const p = dailyNotePath(s.folder, moment(localDate(date)).format(s.format));
+        return p ? normalizePath(p) : null;
+    }
+
+    /** Creates every missing folder on the way to `path` (a date format may hold folders: YYYY/MM/…). */
+    private async ensureFolders(path: string) {
+        const parts = parentDir(path).split('/').filter(Boolean);
+        for (let i = 1; i <= parts.length; i++) {
+            const dir = parts.slice(0, i).join('/');
+            const node = this.app.vault.getAbstractFileByPath(dir);
+            if (node instanceof TFile) throw new Error(`"${dir}" is a note, not a folder.`);
+            if (!node) await this.app.vault.createFolder(dir);
+        }
+    }
+
+    /** The user's daily template, found like Obsidian finds it (a link path); '' when none or unreadable. */
+    private async dailyTemplate(template: string): Promise<string> {
+        if (!template) return '';
+        const f = this.app.metadataCache.getFirstLinkpathDest(normalizePath(template), '');
+        return f instanceof TFile ? this.app.vault.read(f) : '';
+    }
+
+    /** Where today's entry goes (`date` = YYYY-MM-DD): the mode, the note's path, and whether it exists yet. */
+    async journalTarget(date: unknown): Promise<{ mode: JournalMode; path: string; exists: boolean }> {
+        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Journal date missing.');
+        const setup = await this.journalSetup();
+        const daily = setup.mode === 'daily' ? this.dailyPath(date, setup.dailyNotes) : null;
+        const path = daily ?? this.journalPath(journalTitle(date));
+        const f = this.noteAt(path);
+        return { mode: daily ? 'daily' : 'month', path: f?.path ?? path, exists: !!f };
+    }
+
+    /**
+     * Appends one entry. Daily mode (D135): under `## whatchadoin` in that day's note, created from the user's folder,
+     * format and template when missing; nothing else in the note changes. Month mode (D62b): the month note in the
+     * journal folder, created as a life memo. `entry` is the month form, `dayEntry` the daily form. Returns the path,
+     * and `notice` for the user when the entry went somewhere new: the mode changed since the last entry (D141), or
+     * the day's note could not be used.
+     */
+    async appendJournal(req: unknown): Promise<{ path: string; notice?: string }> {
+        const r = (req ?? {}) as { title?: unknown; entry?: unknown; date?: unknown; dayEntry?: unknown };
         if (typeof r.entry !== 'string' || !r.entry.trim()) throw new Error('Journal entry is empty.');
         const entry = r.entry;
-        const path = this.journalPath(r.title);
-        const dir = parentDir(path);
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        const notices: string[] = [];
+        if (typeof r.date === 'string' && typeof r.dayEntry === 'string' && r.dayEntry.trim()) {
+            const setup = await this.journalSetup();
+            const path = setup.mode === 'daily' ? this.dailyPath(r.date, setup.dailyNotes) : null;
+            const dn = setup.dailyNotes;
+            if (path) {
+                const date = r.date, dayEntry = r.dayEntry;
+                const written = await this.writeNote(path, (data) => appendToJournalSection(data, dayEntry),
+                    async () => appendToJournalSection(fillDailyTemplate(await this.dailyTemplate(dn.template), date, new Date(), dn.format, (d, fmt) => moment(d).format(fmt)), dayEntry));
+                return this.withModeNotice('daily', written, notices, setup);
+            }
+            if (setup.mode === 'daily') notices.push(`Today's daily note would sit outside the vault (folder "${dn.folder}", format "${dn.format}"), so this entry went to the month note. Check Daily Notes' settings.`);
+            const written = await this.writeNote(this.journalPath(r.title), (data) => appendEntry(data, entry), () => newJournalNote(entry));
+            return this.withModeNotice('month', written, notices, setup);
+        }
+        // an app build from before D135 sends only the month form
+        return { path: await this.writeNote(this.journalPath(r.title), (data) => appendEntry(data, entry), () => newJournalNote(entry)) };
+    }
+
+    /** The first entry after "Journal goes to" changed (or Obsidian's Daily Notes was turned on) says where entries go now (D141). */
+    private async withModeNotice(used: JournalMode, path: string, notices: string[], setup: Awaited<ReturnType<WhatchadoinPlugin['journalSetup']>>) {
+        const before = this.settings.lastJournalMode ?? 'month'; // before D135 every entry went to the month note
+        if (before !== used) {
+            const dn = setup.dailyNotes;
+            notices.push(used === 'daily'
+                ? `Journal entries now go to your daily notes (${dn.folder || 'the vault root'}, named ${dn.format}), under "## whatchadoin". Change it in Settings → Journal goes to.`
+                : `Journal entries now go to one note per month (${this.memoConfig().journalFolder}). Change it in Settings → Journal goes to.`);
+            this.settings.lastJournalMode = used;
+            await this.saveSettings();
+        }
+        return { path, ...(notices.length ? { notice: notices.join(' ') } : {}) };
+    }
+
+    /** The note at `path` as Obsidian indexes it, or one whose path differs only in case (Mac and iPhone file systems ignore case). */
+    private noteAt(path: string): TFile | null {
         const f = this.app.vault.getAbstractFileByPath(path);
-        if (f instanceof TFile) await this.app.vault.process(f, (data) => appendEntry(data, entry));
-        else if (f) throw new Error(`"${path}" is a folder, not a note.`);
-        else await this.app.vault.create(path, newJournalNote(entry));
+        if (f instanceof TFile) return f;
+        const low = path.toLowerCase();
+        return this.app.vault.getMarkdownFiles().find((x) => x.path.toLowerCase() === low) ?? null;
+    }
+
+    /**
+     * Changes the note at `path` with `edit`, never creating over a file: an indexed note goes through vault.process; a
+     * file on disk Obsidian has not indexed yet (the MCP or iCloud just wrote it) through the adapter; only a path with
+     * nothing there is created, with `fresh()`. Returns the path written.
+     */
+    private async writeNote(path: string, edit: (text: string) => string, fresh: () => string | Promise<string>): Promise<string> {
+        const viaAdapter = async () => { const a = this.app.vault.adapter; await a.write(path, edit(await a.read(path))); return path; };
+        const f = this.noteAt(path);
+        if (f) { await this.app.vault.process(f, edit); return f.path; }
+        if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`"${path}" is a folder, not a note.`);
+        if (await this.app.vault.adapter.exists(path)) return viaAdapter();
+        await this.ensureFolders(path);
+        const text = await fresh();
+        try {
+            await this.app.vault.create(path, text);
+        } catch (err) {
+            if (await this.app.vault.adapter.exists(path)) return viaAdapter(); // it appeared meanwhile
+            throw err;
+        }
         return path;
+    }
+
+    /** The text of the note at `path` (indexed, other case, or only on disk), or null. */
+    private async noteText(path: string): Promise<{ path: string; text: string } | null> {
+        const f = this.noteAt(path);
+        if (f) return { path: f.path, text: await this.app.vault.read(f) };
+        if (this.app.vault.getAbstractFileByPath(path)) return null;
+        return (await this.app.vault.adapter.exists(path)) ? { path, text: await this.app.vault.adapter.read(path) } : null;
+    }
+
+    /** Daily notes from `from` to `to` (YYYY-MM-DD, at most 800 days) that hold a journal section: only that section's text. */
+    async journalDays(req: unknown): Promise<Array<{ date: string; note: string; text: string }>> {
+        const r = (req ?? {}) as { from?: unknown; to?: unknown };
+        const ymd = /^\d{4}-\d{2}-\d{2}$/;
+        if (typeof r.from !== 'string' || typeof r.to !== 'string' || !ymd.test(r.from) || !ymd.test(r.to)) throw new Error('from and to must be YYYY-MM-DD.');
+        const { settings } = await this.dailyNotes();
+        const out: Array<{ date: string; note: string; text: string }> = [];
+        const day = localDate(r.from), end = localDate(r.to);
+        for (let n = 0; day <= end && n < 800; n++, day.setDate(day.getDate() + 1)) {
+            const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+            const path = this.dailyPath(date, settings);
+            const note = path ? await this.noteText(path) : null;
+            const text = note ? journalSection(note.text) : null;
+            if (note && text !== null) out.push({ date, note: note.path, text });
+        }
+        return out;
     }
 
     takePendingOpen(): string | null {
@@ -489,15 +653,30 @@ export default class WhatchadoinPlugin extends Plugin {
     }
 
     /**
-     * Public Mode (the app sets `hideJournal`): the journal folder is private (D108, D131), so its notes are neither
-     * read nor listed. Returns the folder to hide, or null. Paths are compared cleaned and folded (any case, "/", "\\").
+     * Public Mode (the app sets `hideJournal`): the journal is private (D108, D131), so its notes are neither read nor
+     * listed: the month notes' folder, and every note holding a `## whatchadoin` section (daily notes, D136: the whole
+     * note is hidden, not only the section). Returns the check, or null outside Public Mode. Folder paths are compared
+     * cleaned and folded (any case, "/", "\\").
      */
-    private hiddenJournal(req: unknown): string | null {
-        return (req as { hideJournal?: unknown } | null)?.hideJournal === true ? cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder) : null;
+    private hiddenJournal(req: unknown): ((path: unknown, text?: string) => boolean) | null {
+        if ((req as { hideJournal?: unknown } | null)?.hideJournal !== true) return null;
+        const folder = cleanFolder(this.settings.journalFolder, DEFAULT_SETTINGS.journalFolder);
+        return (path, text) => {
+            if (inJournal(path, folder)) return true;
+            if (text !== undefined && holdsJournal(text)) return true;
+            const clean = typeof path === 'string' ? cleanVaultPath(path) : null;
+            const f = clean ? this.app.vault.getAbstractFileByPath(clean) : null;
+            return f instanceof TFile && this.cachedJournal(f);
+        };
     }
 
-    private refuseJournal(path: unknown, req: unknown) {
-        if (inJournal(path, this.hiddenJournal(req))) throw new Error('The journal is private while Public Mode is on.');
+    /** Obsidian's index says the note has a `## whatchadoin` heading. */
+    private cachedJournal(f: TFile): boolean {
+        return !!this.app.metadataCache.getFileCache(f)?.headings?.some((h) => h.level === 2 && h.heading.trim().toLowerCase() === JOURNAL_HEADING);
+    }
+
+    private refuseJournal(path: unknown, req: unknown, text?: string) {
+        if (this.hiddenJournal(req)?.(path, text)) throw new Error('The journal is private while Public Mode is on.');
     }
 
     private agentNote(path: unknown, hide: boolean): TFile {
@@ -539,9 +718,12 @@ export default class WhatchadoinPlugin extends Plugin {
         const hits: Array<{ path: string; name: string; snippet?: string }> = [];
         for (const f of this.app.vault.getMarkdownFiles()) {
             if (hits.length >= limit) break;
-            if ((hide && this.isPrivateMemo(f)) || inJournal(f.path, journal)) continue;
+            if ((hide && this.isPrivateMemo(f)) || journal?.(f.path)) continue;
+            // Public Mode: a note whose index is stale may still hold a journal section, so its text is checked too
+            let text = journal ? await this.app.vault.cachedRead(f) : undefined;
+            if (text !== undefined && journal?.(f.path, text)) continue;
             if (f.basename.toLowerCase().includes(q)) { hits.push({ path: f.path, name: f.basename }); continue; }
-            const text = await this.app.vault.cachedRead(f);
+            text ??= await this.app.vault.cachedRead(f);
             const i = text.toLowerCase().indexOf(q);
             if (i >= 0) hits.push({ path: f.path, name: f.basename, snippet: this.stripPrivateEmbeds(text.slice(Math.max(0, i - 80), i + q.length + 80), f.path, hide).replace(/\s+/g, ' ') });
         }
@@ -552,7 +734,9 @@ export default class WhatchadoinPlugin extends Plugin {
         this.refuseJournal((req as { path?: unknown } | null)?.path, req);
         const hide = this.hides(req);
         const f = this.agentNote((req as { path?: unknown } | null)?.path, hide);
-        return { path: f.path, text: this.stripPrivateEmbeds(await this.app.vault.read(f), f.path, hide) };
+        const text = await this.app.vault.read(f);
+        this.refuseJournal(f.path, req, text);
+        return { path: f.path, text: this.stripPrivateEmbeds(text, f.path, hide) };
     }
 
     vaultList(req: unknown) {
@@ -564,8 +748,8 @@ export default class WhatchadoinPlugin extends Plugin {
         if (!(node instanceof TFolder)) throw new Error(`No folder at "${String(raw)}".`);
         const hide = this.hides(req);
         return {
-            folders: node.children.filter((c): c is TFolder => c instanceof TFolder && !inJournal(c.path, journal)).map((c) => c.path),
-            notes: node.children.filter((c): c is TFile => c instanceof TFile && c.extension === 'md' && !inJournal(c.path, journal))
+            folders: node.children.filter((c): c is TFolder => c instanceof TFolder && !journal?.(c.path)).map((c) => c.path),
+            notes: node.children.filter((c): c is TFile => c instanceof TFile && c.extension === 'md' && !journal?.(c.path))
                 .map((f) => ({ path: f.path, name: f.basename, ...(hide && this.isPrivateMemo(f) ? { private: true } : {}) })),
         };
     }
@@ -578,7 +762,7 @@ export default class WhatchadoinPlugin extends Plugin {
         return Object.entries(this.app.metadataCache.resolvedLinks)
             .filter(([src, links]) => links[f.path] && src !== f.path)
             .map(([src]) => src)
-            .filter((src) => { const s = this.app.vault.getAbstractFileByPath(src); return !inJournal(src, journal) && !(hide && s instanceof TFile && this.isPrivateMemo(s)); });
+            .filter((src) => { const s = this.app.vault.getAbstractFileByPath(src); return !journal?.(src) && !(hide && s instanceof TFile && this.isPrivateMemo(s)); });
     }
 
     /**
@@ -592,7 +776,7 @@ export default class WhatchadoinPlugin extends Plugin {
         const hide = this.hides(req);
         const journal = this.hiddenJournal(req);
         return this.app.vault.getMarkdownFiles()
-            .filter((f) => f.stat.mtime >= since && !isInside(f.path, this.aiFolder) && !(hide && this.isPrivateMemo(f)) && !inJournal(f.path, journal))
+            .filter((f) => f.stat.mtime >= since && !isInside(f.path, this.aiFolder) && !(hide && this.isPrivateMemo(f)) && !journal?.(f.path))
             .sort((a, b) => a.stat.mtime - b.stat.mtime || a.path.localeCompare(b.path))
             .filter((f) => afterP === null || f.stat.mtime > afterM || (f.stat.mtime === afterM && f.path.localeCompare(afterP) > 0));
     }
@@ -600,7 +784,9 @@ export default class WhatchadoinPlugin extends Plugin {
     async vaultChanged(req: unknown) {
         const limit = Math.min(Math.max(Number((req as { limit?: unknown } | null)?.limit) || 40, 1), 100);
         const hide = this.hides(req);
-        return Promise.all(this.changedFiles(req).slice(0, limit).map(async (f) => ({ path: f.path, mtime: f.stat.mtime, text: this.stripPrivateEmbeds((await this.app.vault.cachedRead(f)).slice(0, 6000), f.path, hide) })));
+        const journal = this.hiddenJournal(req);
+        const page = await Promise.all(this.changedFiles(req).slice(0, limit).map(async (f) => ({ f, text: await this.app.vault.cachedRead(f) })));
+        return page.filter(({ f, text }) => !journal?.(f.path, text)).map(({ f, text }) => ({ path: f.path, mtime: f.stat.mtime, text: this.stripPrivateEmbeds(text.slice(0, 6000), f.path, hide) }));
     }
 
     /** How many notes vaultChanged would page through (the app asks the user before a long, costly rescan). */
@@ -958,6 +1144,10 @@ class WhatchadoinView extends ItemView {
                     result = this.app.vault.getAbstractFileByPath(p) instanceof TFile ? p : null;
                     break;
                 }
+                case 'journalDays': result = await this.plugin.journalDays(req.payload); break;
+                case 'journalTarget': result = await this.plugin.journalTarget(req.payload); break;
+                case 'journalSetup': result = await this.plugin.journalSetup(); break;
+                case 'journalSetMode': result = await this.plugin.setJournalMode(req.payload); break;
             }
             reply({ ok: true, result });
         } catch (err) {
@@ -1012,7 +1202,15 @@ class WhatchadoinSettingTab extends PluginSettingTab {
             );
         folderSetting('Memo folder', 'New memos ("+ Life memo", "+ Routine memo") are created here. Any note anywhere becomes a memo by adding whatchadoin-memo to its frontmatter.', 'memoFolder');
         folderSetting('AI folder', 'Where whatchadoin_ai leaves captures, proposals and its change log for you to review.', 'aiFolder');
-        folderSetting('Journal folder', 'The Daily Gist journal appends every entry to one note per month here ("Journal — December 2026"). Edit those notes freely.', 'journalFolder');
+        const goesTo = new Setting(containerEl).setName('Journal goes to').setDesc('Reading your Daily Notes settings…');
+        void this.plugin.journalSetup().then((j) => {
+            const where = `${j.dailyNotes.folder || 'the vault root'}, named ${j.dailyNotes.format}${j.dailyNotes.template ? `, from the template ${j.dailyNotes.template}` : ''}`;
+            const from = j.dailyNotes.source === 'periodic-notes' ? 'Periodic Notes' : 'Daily Notes';
+            goesTo.setDesc(`Your daily notes: each entry is added under "## whatchadoin" in that day's note (${where}, as set in ${from}); a missing day note is made from your template, and nothing else in the note changes. One note per month: every entry goes to the month note in the journal folder below. Reading the journal covers both, so switching loses nothing.${j.chosen ? '' : ` Not chosen yet: ${j.dailyNotesOn ? 'your daily notes, because Daily Notes is on' : 'one note per month, because Daily Notes is off'}.`}`);
+            goesTo.addDropdown((d) => d.addOption('daily', 'Your daily notes').addOption('month', 'One note per month').setValue(j.mode)
+                .onChange((v) => void this.plugin.setJournalMode(v)));
+        });
+        folderSetting('Journal folder', 'With "One note per month", the Daily Gist journal appends every entry to one note per month here ("Journal — December 2026"). Edit those notes freely.', 'journalFolder');
 
         new Setting(containerEl)
             .setName('Save journal insights to')

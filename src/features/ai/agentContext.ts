@@ -86,6 +86,7 @@ const TALK_RULES = [
     'This is a spoken conversation: answer in one or two short sentences, no lists, no Markdown, no ids read aloud.',
     '- The summary below is from when the talk started: call a read tool for anything that may have changed since.',
     '- Reading habit steps: read them one at a time. When the user says "done" or "next", tick that step (toggle_habit_step) and read the next.',
+    '- Quotes: "what\'s today\'s quote" or "read me a quote from Motivation" = quote_of_the_day (with the collection); "save this to Life" = add_quote with that collection (a new name creates it). Read the quote and its author only.',
     '- Counting along ("count with me on Pushups"): do not call a tool per number. At each pause, call update_counter once with how many they counted since your last call, then say the new total.',
     '- Before any delete, ask "Delete … ?" and wait for a spoken yes (or the user taps Yes on screen, which reaches you as "Yes, go ahead."); then call the tool again with confirm: true.',
 ].join('\n');

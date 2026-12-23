@@ -7,6 +7,7 @@
 import { safeNoteName } from '../services/memoScope.ts';
 import { mentionTag, normName } from './lookup.ts';
 import { parseClock } from './timeLog.ts';
+import { lf, safeEntryBody, walkFences } from './markdownBlocks.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -42,6 +43,15 @@ export function journalHeading(date: string, at: Date, routine = ''): string {
     return `### ${day} ${d} ${MONTHS[m - 1]!.slice(0, 3)} · ${clockLabel(at.getHours() * 60 + at.getMinutes())}${name ? ` · ${name}` : ''}`;
 }
 
+/** "### 9:14 pm · Trains": an entry in the day's own note (D135) needs no date, the note is the day. */
+export function dayHeading(at: Date, routine = ''): string {
+    const name = routine.replace(/[·\n]/g, ' ').trim();
+    return `### ${clockLabel(at.getHours() * 60 + at.getMinutes())}${name ? ` · ${name}` : ''}`;
+}
+
+/** One entry in both forms: under a dated heading in the month note, and under a time heading in a daily note. */
+export interface JournalText { month: string; day: string }
+
 /** Top of every month note, so the user knows growth is expected. */
 export const JOURNAL_INTRO = '> [!info] Raw log\n> Every entry is kept here with the time it was written, so this note keeps growing. That is fine: ask the assistant to make sense of it whenever you are free.';
 
@@ -53,6 +63,18 @@ export interface MissedNote { name: string; start: number; status: 'late' | 'ski
 /** One entry listing planned habits that did not happen on time, each with why: "- Boxing 30m (5:10 pm): skipped, tired". */
 export const missedEntry = (date: string, at: Date, items: MissedNote[], routine = '') =>
     [`${journalHeading(date, at, routine)} · ${MISSED_TITLE}`, ...items.map(i => `- ${i.name} (${clockLabel(i.start)}): ${i.status}, ${i.reason}`)].join('\n');
+
+/** A "what got in the way" entry in both forms (month note, daily note). */
+export function missedText(date: string, at: Date, items: MissedNote[], routine = ''): JournalText {
+    const lines = items.map(i => `- ${i.name} (${clockLabel(i.start)}): ${i.status}, ${i.reason}`);
+    return { month: missedEntry(date, at, items, routine), day: [`${dayHeading(at, routine)} · ${MISSED_TITLE}`, ...lines].join('\n') };
+}
+
+/** Habit names noted as missed on a date in parsed entries (month and daily notes alike; of that routine, when given). */
+export function missedNotedIn(entries: ParsedEntry[], date: string, routine = ''): Set<string> {
+    const name = routine.replace(/[·\n]/g, ' ').trim();
+    return new Set(entries.filter(e => e.date === date && (!name || e.routine === name)).flatMap(e => e.missed.map(m => m.habit)));
+}
 
 /** Habit names already noted in that day's "what got in the way" entries (of that routine, when given). */
 export function missedNotedOn(content: string, date: string, routine = ''): Set<string> {
@@ -69,9 +91,31 @@ export function missedNotedOn(content: string, date: string, routine = ''): Set<
     return names;
 }
 
-/** One entry: its heading, then the text as written (trailing spaces trimmed). */
+/**
+ * One entry: its heading, then the text as written (trailing spaces trimmed; a heading in the text becomes level 4
+ * and an open code fence is closed, so the entry can never break the note's sections, D140).
+ */
 export const journalEntry = (date: string, text: string, at: Date, routine = '') =>
-    `${journalHeading(date, at, routine)}\n${text.trim().split('\n').map(l => l.trimEnd()).join('\n')}`;
+    `${journalHeading(date, at, routine)}\n${safeEntryBody(text)}`;
+
+/** An entry in both forms (month note, daily note). */
+export const journalText = (date: string, text: string, at: Date, routine = ''): JournalText =>
+    ({ month: journalEntry(date, text, at, routine), day: `${dayHeading(at, routine)}\n${safeEntryBody(text)}` });
+
+/** Blocks that start at a level-3 heading `starts` accepts, outside code fences (CRLF read as LF). */
+function blocks(content: string, starts: (line: string) => boolean): string[] {
+    const out: string[] = [];
+    let cur: string[] | null = null;
+    walkFences(lf(content).split('\n'), (line, _i, inFence) => {
+        if (!inFence && line.startsWith('### ') && starts(line)) { if (cur) out.push(cur.join('\n').trim()); cur = [line]; }
+        else if (cur) cur.push(line);
+    }, isEntryHeading);
+    if (cur) out.push((cur as string[]).join('\n').trim());
+    return out;
+}
+
+/** The entries (heading + text) in a daily note's whatchadoin section, in order. */
+export const dayEntries = (section: string): string[] => blocks(section, (line) => DAY_HEADING.test(line));
 
 /** The note's text with the entry added at the end, one blank line between entries. */
 export function appendEntry(content: string, entry: string): string {
@@ -85,16 +129,7 @@ export const newJournalNote = (entry: string) => `---\nwhatchadoin-memo: [life]\
 /** The entries written on a date (heading + text), in order. */
 export function entriesOn(content: string, date: string): string[] {
     const prefix = journalHeading(date, new Date(2000, 0, 1)).replace(/ · .*$/, ' · ');
-    const out: string[] = [];
-    let cur: string[] | null = null;
-    for (const line of content.split('\n')) {
-        if (line.startsWith('### ')) {
-            if (cur) out.push(cur.join('\n').trim());
-            cur = line.startsWith(prefix) ? [line] : null;
-        } else if (cur) cur.push(line);
-    }
-    if (cur) out.push(cur.join('\n').trim());
-    return out;
+    return blocks(content, () => true).filter((e) => e.startsWith(prefix));
 }
 
 // ---------- reading the journal for AI (audit Phase 3.3): parsed entries across months ----------
@@ -136,18 +171,24 @@ function mentionsIn(text: string, known: Mentionable[]): ParsedEntry['mentions']
     return found.sort((a, b) => a.at - b.at).map((f) => f.m);
 }
 
-/** A month note (`month` = YYYY-MM) as entries an AI can reason over: when, which routine, what, who/what was mentioned, why things slipped. */
-export function parseJournal(content: string, month: string, known: Mentionable[]): ParsedEntry[] {
+const DAY_HEADING = /^### (\d{1,2}:\d{2} [ap]m)(?: · (.*))?$/;
+/** A journal entry heading (month or daily form) always starts a new entry, even after a code fence an old entry left open (D143). */
+const isEntryHeading = (line: string) => HEADING.test(line) || DAY_HEADING.test(line);
+
+/** Entries under headings `head` understands (it gives the entry's date, clock and the rest of the heading). */
+/**
+ * `ownSection`: the text is only ours (a daily note's whatchadoin section), so a level-3 heading that is not an entry
+ * heading stays in the entry instead of ending it. Headings inside code fences never count; CRLF is read as LF.
+ */
+function parseWith(content: string, known: Mentionable[], head: (line: string) => { date: string; clock: string; tail: string } | null, ownSection = false): ParsedEntry[] {
     const byName = (n: string) => known.find((k) => k.kind === 'habit' && normName(k.name) === normName(n));
     const out: ParsedEntry[] = [];
-    let cur: { head: RegExpExecArray; lines: string[] } | null = null;
+    let cur: { head: { date: string; clock: string; tail: string }; lines: string[] } | null = null;
     const flush = () => {
         if (!cur) return;
-        const [, day, mon, clock, tail = ''] = cur.head;
+        const { date, clock, tail } = cur.head;
         const missedEntry = tail === MISSED_TITLE || tail.endsWith(` · ${MISSED_TITLE}`);
         const routine = (missedEntry ? tail.slice(0, -MISSED_TITLE.length).replace(/ · $/, '') : tail).trim();
-        const m = MONTHS.findIndex((x) => x.startsWith(mon!));
-        const date = `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}-${day!.padStart(2, '0')}`;
         const missed: ParsedEntry['missed'] = [];
         const free: string[] = [];
         for (const line of cur.lines) {
@@ -156,14 +197,33 @@ export function parseJournal(content: string, month: string, known: Mentionable[
             else free.push(line);
         }
         const text = free.join('\n').trim();
-        out.push({ date, time: parseClock(clock) ?? clock!, routine, text, mentions: mentionsIn(text, known), missed });
+        out.push({ date, time: parseClock(clock) ?? clock, routine, text, mentions: mentionsIn(text, known), missed });
     };
-    for (const line of content.split('\n')) {
-        const head = HEADING.exec(line);
-        if (head) { flush(); cur = { head, lines: [] }; } else if (line.startsWith('### ')) { flush(); cur = null; } else if (cur) cur.lines.push(line);
-    }
+    walkFences(lf(content).split('\n'), (line, _i, inFence) => {
+        const h = inFence ? null : head(line);
+        if (h) { flush(); cur = { head: h, lines: [] }; } else if (!inFence && !ownSection && line.startsWith('### ')) { flush(); cur = null; } else if (cur) cur.lines.push(line);
+    }, isEntryHeading);
     flush();
     return out;
+}
+
+/** A month note (`month` = YYYY-MM) as entries an AI can reason over: when, which routine, what, who/what was mentioned, why things slipped. */
+export function parseJournal(content: string, month: string, known: Mentionable[]): ParsedEntry[] {
+    return parseWith(content, known, (line) => {
+        const m = HEADING.exec(line);
+        if (!m) return null;
+        const [, day, mon, clock, tail = ''] = m;
+        const mi = MONTHS.findIndex((x) => x.startsWith(mon!));
+        return { date: `${month.slice(0, 4)}-${String(mi + 1).padStart(2, '0')}-${day!.padStart(2, '0')}`, clock: clock!, tail };
+    });
+}
+
+/** A daily note's whatchadoin section (D135) as entries: the note gives the date, each heading the time. */
+export function parseDayJournal(section: string, date: string, known: Mentionable[]): ParsedEntry[] {
+    return parseWith(section, known, (line) => {
+        const m = DAY_HEADING.exec(line);
+        return m ? { date, clock: m[1]!, tail: m[2] ?? '' } : null;
+    }, true);
 }
 
 /** Every month from `from` to `to` (YYYY-MM), at most 24, so one read cannot pull years of notes by accident. */

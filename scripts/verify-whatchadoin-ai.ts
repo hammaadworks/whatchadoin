@@ -138,6 +138,26 @@ const textReply = (t: string) => ({ type: 'text' as const, message: { role: 'ass
     ok('Public Mode: context and reads show public items only; writes reach public items only');
 }
 
+{ // review 9 (D142): Public Mode quote writes touch only what the public view found
+    storageManager.updateState((s: any) => ({ ...s, quoteCollections: [{ id: 'cs', name: 'Secret' }, { id: 'cl', name: 'Life' }],
+        quotes: [{ id: 'qp', text: 'Keep going', collectionId: 'cl', isPublic: true }, { id: 'qx', text: 'keep', collectionId: 'cs' }, { id: 'qy', text: 'Hidden line', collectionId: 'cs' }] }));
+    const run = createToolRunner({ executeTool: executeAppTool, publicMode: true, settings, notify: false });
+    // "keep" is the exact text of a PRIVATE quote; on the public view it only matches "Keep going" by substring
+    assert.equal((await run('delete_quote', { text: 'keep' })).ok, true);
+    assert.deepEqual(storageManager.getState().quotes.map((q: any) => q.id), ['qx', 'qy'], 'the public quote went; the private one with that exact text stayed');
+    // an add whose text matches a private quote never answers with it, and starts public
+    const added = await run('add_quote', { text: 'Hidden line' });
+    assert.ok(added.ok && !added.content.includes('Secret') && !added.content.includes('"qy"'), 'nothing private in the answer');
+    const mine = storageManager.getState().quotes.filter((q: any) => q.text === 'Hidden line');
+    assert.equal(mine.length, 2);
+    assert.equal(mine.find((q: any) => q.id !== 'qy').isPublic, true);
+    assert.equal((await run('add_quote', { text: 'x', clientId: 'qx' })).ok, false, 'a clientId naming a private quote is refused');
+    assert.equal((await run('edit_quote', { quote: 'hidden line', text: 'Renamed' })).ok, true);
+    assert.equal(storageManager.getState().quotes.find((q: any) => q.id === 'qy').text, 'Hidden line', 'an edit by text reaches the public one only');
+    assert.match((await run('delete_quote_collection', { collection: 'Life' })).label, /Public Mode/);
+}
+ok('review 9: Public Mode quote delete/edit go by the id the public view found; adds never dedupe against private quotes');
+
 // ---- C/D: Safe and Direct mode in the plugin (NoteWriteEngine on an in-memory vault) --------------------------------
 {
     const { NoteWriteEngine, cleanVaultPath } = await import('../obsidian-plugin/agentVault.ts');

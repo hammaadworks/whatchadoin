@@ -35,6 +35,8 @@ export async function executeAppTool(name: string, inputs: Record<string, unknow
     if (isJournalTool(name)) {
         const out = await journalTools[name]({store: appJournalStore(), get: () => storageManager.getState()}, inputs);
         if (out.state) storageManager.updateState(() => out.state!);
+        // where entries go changed (D141) or a daily note could not be used/read: on screen too, not only to the model
+        if (typeof out.result.notice === 'string') toast(out.result.notice);
         return out.result;
     }
     if (isSharedTool(name)) return applyTool(name, inputs);

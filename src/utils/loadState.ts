@@ -10,6 +10,7 @@ import { milestoneIdentity, type PublicMilestones } from './publicItems.ts';
 import { migrateRoutineTimeLogs } from './timeLog.ts';
 import { fillRoutine } from './templateBlocks.ts';
 import { paintGoals, paintRoutine, sanitizeAreas } from './lifeAreas.ts';
+import { sanitizeQuoteCollections, sanitizeQuotes } from './quotes.ts';
 
 export const createDefaultState = (): WhatchadoinState => ({
     version: 1,
@@ -39,6 +40,7 @@ export const createDefaultState = (): WhatchadoinState => ({
     milestonesPublic: {},
     coins: { entries: [], targets: {} },
     quotes: [],
+    quoteCollections: [],
     settings: { currency: 'USD', aiConfig: {} },
     timeLogs: []
 });
@@ -64,6 +66,7 @@ export function loadState(input: unknown): WhatchadoinState {
     // At least one routine stays live (two devices could each archive the other's active one); it is the one to show.
     if (routines.every((r) => r.archivedAt)) delete (routines.find((r) => r.id === raw.activeRoutineId) ?? routines[0]!).archivedAt;
     const live = routines.filter((r) => !r.archivedAt);
+    const quoteCollections = sanitizeQuoteCollections(raw.quoteCollections);
     return {
         version: raw.version || 1,
         updatedAt: raw.updatedAt || new Date().toISOString(),
@@ -80,7 +83,8 @@ export function loadState(input: unknown): WhatchadoinState {
             : publicMilestonesFromTags(raw, routines.find((r) => r.id === raw.activeRoutineId) ?? routines[0]!),
         ...(isObj(raw.milestonesDone) ? { milestonesDone: raw.milestonesDone } : {}),
         coins: { entries: listOf(raw.coins?.entries, raw.coinsEntries), targets: objOf(raw.coins?.targets, raw.coinsTargets) },
-        quotes: listOf(raw.quotes),
+        quotes: sanitizeQuotes(raw.quotes, quoteCollections),
+        quoteCollections,
         // settings keys this loader does not name yet are kept, so a newer build's setting survives an older reader
         settings: { ...settings, currency: settings.currency || raw.currency || 'USD', aiConfig: objOf(settings.aiConfig, raw.aiConfig), ...(lifeAreas ? { lifeAreas } : {}), ...(goalRescan ? { goalRescan } : {}) },
         timeLogs: timeLogsFrom(raw, routines),

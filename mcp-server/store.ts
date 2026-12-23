@@ -14,7 +14,6 @@ import type {
     QuickTask,
     CounterItem,
     CoinsEntry,
-    QuoteItem,
     NoteItem
 } from '../src/types/schema.ts';
 
@@ -33,13 +32,40 @@ function expandHome(p: string): string {
     return p;
 }
 
+/**
+ * The whatchadoin plugin's data.json in a vault. Obsidian's config folder is `.obsidian` unless the vault renamed it
+ * (then the plugin records the name as `configDir`, D140); a renamed one is found as the hidden folder holding the
+ * plugin's data.
+ */
+export function pluginDataFile(vaultRoot: string): string {
+    const rel = path.join('plugins', 'whatchadoin', 'data.json');
+    const standard = path.join(vaultRoot, '.obsidian', rel);
+    if (fs.existsSync(standard)) return standard;
+    try {
+        for (const e of fs.readdirSync(vaultRoot, { withFileTypes: true })) {
+            if (e.isDirectory() && e.name.startsWith('.') && fs.existsSync(path.join(vaultRoot, e.name, rel))) return path.join(vaultRoot, e.name, rel);
+        }
+    } catch { /* unreadable vault root: the standard place */ }
+    return standard;
+}
+
+/** The plugin's saved settings, or {}. */
+export function pluginSettings(vaultRoot: string): Record<string, any> {
+    try { return JSON.parse(fs.readFileSync(pluginDataFile(vaultRoot), 'utf8')) ?? {}; } catch { return {}; }
+}
+
+/** Obsidian's config folder (vault-relative): the one the plugin recorded, else the folder holding its data, else `.obsidian`. */
+export function vaultConfigDir(vaultRoot: string): string {
+    const recorded = pluginSettings(vaultRoot).configDir;
+    if (typeof recorded === 'string' && /^[^/\\]+$/.test(recorded) && recorded !== '..' && recorded !== '.' && fs.existsSync(path.join(vaultRoot, recorded))) return recorded;
+    return path.basename(path.dirname(path.dirname(path.dirname(pluginDataFile(vaultRoot)))));
+}
+
 /** The plugin's configured data path inside a vault, if it is a safe vault-relative .json path; else the default. */
 export function vaultStateRelative(vaultRoot: string): string {
-    try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(vaultRoot, '.obsidian', 'plugins', 'whatchadoin', 'data.json'), 'utf8'));
-        const p = typeof cfg?.statePath === 'string' ? cfg.statePath.trim().replace(/^\/+/, '') : '';
-        if (p.endsWith('.json') && !p.split('/').some((seg: string) => seg === '..' || seg === '.')) return p;
-    } catch { /* no plugin settings yet: use the default */ }
+    const cfg = pluginSettings(vaultRoot);
+    const p = typeof cfg?.statePath === 'string' ? cfg.statePath.trim().replace(/^\/+/, '') : '';
+    if (p.endsWith('.json') && !p.split('/').some((seg: string) => seg === '..' || seg === '.')) return p;
     return VAULT_STATE_RELATIVE;
 }
 
@@ -51,11 +77,7 @@ export function vaultRoot(argv: string[] = process.argv.slice(2)): string | null
 
 /** The plugin's "Journal folder" setting (safe vault-relative folder), else its default. */
 export function vaultJournalFolder(vaultRoot: string): string {
-    try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(vaultRoot, '.obsidian', 'plugins', 'whatchadoin', 'data.json'), 'utf8'));
-        return cleanVaultFolder(cfg?.journalFolder, DEFAULT_JOURNAL_FOLDER);
-    } catch { /* no plugin settings yet: use the default */ }
-    return DEFAULT_JOURNAL_FOLDER;
+    return cleanVaultFolder(pluginSettings(vaultRoot).journalFolder, DEFAULT_JOURNAL_FOLDER);
 }
 
 function readArg(argv: string[], flag: string): string | undefined {
@@ -372,15 +394,6 @@ class Store {
 
     public setMilestones(milestones: Record<string, string>): void {
         this.getState().milestones = milestones;
-        this.save();
-    }
-
-    public getQuotes(): QuoteItem[] {
-        return this.getState().quotes;
-    }
-
-    public setQuotes(quotes: QuoteItem[]): void {
-        this.getState().quotes = quotes;
         this.save();
     }
 

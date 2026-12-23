@@ -128,6 +128,8 @@ for (const [tool, args] of [
     ['add_counter', { name: 'Pages', targetCount: 20 }],
     ['create_memo', { name: 'Q1 memo', content: 'x' }],
     ['add_quote', { text: 'Be of benefit.' }],
+    ['add_quote', { text: 'Patience is light.', collection: 'Life' }],
+    ['set_quote_collection', { name: 'Motivation', color: '#00BFFF' }],
     ['add_coins_entry', { year: 2026, month: 11, amount: 50, source: 'Gig' }],
     ['add_timelog', { startTime: '09:00', endTime: '09:45', desc: 'deep work' }],
     ['set_milestone', { date: '2026-12-01', name: 'Launch' }],
@@ -146,7 +148,15 @@ assert.equal(d.coins.entries.length, 1);
 assert.equal(d.milestones['2026-12-01'], '**Launch**');
 assert.equal(d.routines.length, 1);
 assert.equal(d.routines[0].templates.find((t: any) => t.id === 't1').blocks.length, 1);
-ok('3 add_*/create_* are idempotent (normalized name per scope, clientId, allowDuplicate)');
+assert.deepEqual(d.quoteCollections.map((c: any) => c.name), ['Life', 'Motivation'], 'a named collection is created once');
+// quotes over the MCP: same tools, same file (D134)
+res = await call('add_quote', { text: 'Start small.', collection: 'motivation', author: 'Anon' });
+assert.equal(res.quote.collection, 'Motivation', 'any case finds the collection');
+assert.equal((await call('read_quotes', { collection: 'Life' })).totalQuotes, 1);
+assert.equal((await call('quote_of_the_day', { collection: 'Motivation' })).quote.text, 'Start small.');
+await call('delete_quote_collection', { collection: 'Motivation' });
+assert.deepEqual([disk().quoteCollections.length, disk().quotes.find((q: any) => q.text === 'Start small.').collectionId], [1, undefined], 'its quote moved to Unsorted');
+ok('3 add_*/create_* are idempotent (normalized name per scope, clientId, allowDuplicate); quotes and collections over the MCP');
 
 // ---- 4. field names follow the app ----
 res = await call('add_quick_task', { text: 'Alias task' });
