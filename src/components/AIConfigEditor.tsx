@@ -292,7 +292,7 @@ export default function AIConfigEditor({config, setConfig}: AIConfigEditorProps)
                             : modelState.error
                                 ? modelState.error
                                 : models.length
-                                    ? `${models.length} chat models available with this key. Switch any time from the model chip in the Assistant.`
+                                    ? `${models.length} chat models listed for this key (from the last check with the provider). Switch any time from the model chip in whatchadoin_ai.`
                                     : modelState.loading ? 'Asking the provider which models your key can use…' : 'Type the model name.'}
                         {typingModel && models.length > 0 && (
                             <> <button type="button" className="ai-link-btn" onClick={() => setTypingModel(false)}>Back to the list</button></>

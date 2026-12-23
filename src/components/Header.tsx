@@ -7,6 +7,8 @@ import {useCurrency} from '../hooks/useCurrency';
 import {useSyncStatus} from '../hooks/useSyncStatus';
 import {useTheme, type ThemeChoice} from '../hooks/useTheme';
 import NowIsland, {type NowIslandProps} from './NowIsland';
+import {loadAgentSettings, onAgentSettings, peekAgentSettings} from '../services/agentSettings';
+import {AI_CONFIG_EVENT, activeProfile, loadAIConfig, peekAIConfig} from '../services/aiConfigStore';
 
 interface Routine {
     id?: string;
@@ -44,6 +46,17 @@ export default function Header({
     const syncState = useSyncStatus();
     const {choice: themeChoice, setChoice: setThemeChoice} = useTheme();
     const [menuOpen, setMenuOpen] = useState(false);
+    // the AI button names the AI as the user named it, and only asks for a key when none is saved
+    const [aiName, setAiName] = useState(() => peekAgentSettings().name);
+    const [hasKey, setHasKey] = useState(() => !!activeProfile(peekAIConfig()).apiKey);
+    useEffect(() => {
+        void loadAgentSettings().then(s => setAiName(s.name));
+        void loadAIConfig().then(c => setHasKey(!!activeProfile(c).apiKey));
+        const offName = onAgentSettings(s => setAiName(s.name));
+        const onCfg = (e: Event) => setHasKey(!!activeProfile((e as CustomEvent).detail).apiKey);
+        window.addEventListener(AI_CONFIG_EVENT, onCfg);
+        return () => { offName(); window.removeEventListener(AI_CONFIG_EVENT, onCfg); };
+    }, []);
     const [reorder, setReorder] = useState(false);
     const headerRef = useRef<HTMLElement>(null);
 
@@ -122,11 +135,11 @@ export default function Header({
                     setMenuOpen(false);
                     setAiDockState(prev => (prev === 'closed' ? 'right' : 'closed'));
                 }}
-                title="Open whatchadoin_ai (add your key in Settings → AI)"
-                aria-label="whatchadoin_ai"
+                title={hasKey ? `Open ${aiName}` : `Open ${aiName} (add your key in Settings → AI)`}
+                aria-label={aiName}
             >
                 <Sparkles size={16}/>
-                <span className="header-btn-text">whatchadoin_ai</span>
+                <span className="header-btn-text">{aiName}</span>
             </button>
 
             {walletTotal !== undefined && (

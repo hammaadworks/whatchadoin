@@ -8,12 +8,12 @@ One planner state file that the app (Mac + iPhone), the MCP (Hazel) and git all 
 
 ## Architecture
 ```
-iPhone / Mac Obsidian ─ plugin view ─▶ hazel/data/whatchadoin/routine.json ◀─ MCP (Hazel, Claude Code)
+iPhone / Mac Obsidian ─ plugin view ─▶ hazel/whatchadoin/data/routine.json ◀─ MCP (Hazel, Claude Code)
         (iCloud syncs the vault)            (git-tracked, private repo)
 ```
 - The file is the single source of truth. `revision` decides who wins; stale writes are refused (see `src/services/storageManager.ts`).
 - The app talks to a host through `window.__WHATCHADOIN_HOST__` (`read`, `write`, `onChange`). Without a host it falls back to the Vite `/api/state` bridge.
-- `whatchadoin/data` is a symlink to `hazel/data/whatchadoin/`. Config for the plugin is plain `.obsidian` (no mobile copy exists).
+- `whatchadoin/data` is a symlink to `hazel/whatchadoin/data/`. Config for the plugin is plain `.obsidian` (no mobile copy exists).
 
 ## Phase 0: done
 - [x] Live refresh + revision-guarded writes (`storageManager.ts`), tested both directions with Playwright at 390 px.
@@ -34,7 +34,7 @@ Hazel re-runs the end-to-end test (MCP edit appears in UI; UI edit appears in fi
 
 ## Rules for every agent
 - No git writes (no commit, push, branch, tag). Leave changes in the working tree.
-- Never edit `hazel/data/whatchadoin/routine.json` by hand. Use the app or the MCP. It holds Hammaad's real data.
+- Never edit `hazel/whatchadoin/data/routine.json` by hand. Use the app or the MCP. It holds Hammaad's real data.
 - Never print or copy money figures or personal data into reports beyond what the task needs.
 - Follow `docs/code_rules.md`. Lean, lossless, no placeholders, no dead code left behind.
 - Use the dev server already running at http://localhost:5174 (do not start another).

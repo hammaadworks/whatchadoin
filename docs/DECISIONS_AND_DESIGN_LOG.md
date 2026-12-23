@@ -39,7 +39,7 @@
 - One truth: "keep just one source of truth ... without leaking things into the brain, but accessible using AI or humans through the brains". Tools: "MCPs can do what the UI can, so we are in sync".
 
 ## 2. Data, storage, sync
-- **D1** Source of truth = `hazel/data/whatchadoin/routine.json` (git, private `hammaadworks/hazel`); `whatchadoin/data` symlinks the FOLDER (atomic writes rename over the target). App, MCP, Hazel read/edit it.
+- **D1** Source of truth = `hazel/whatchadoin/data/routine.json` (git, private `hammaadworks/hazel`); `whatchadoin/data` symlinks the FOLDER (atomic writes rename over the target). App, MCP, Hazel read/edit it.
 - **D2** Money lives in the data, never in brain `state/`/`wiki/`; on close/delete Hazel asks if it deserves a brain note (`hazel/AGENTS.md` "Planner data and money").
 - **D3** Seeded 2026-11-29 from his backup via the app normalizer (2 routines, 13 life goals, 8 money goals, 10 tasks, 220 coin entries, 16 counters).
 - **D4** No always-on Mac: plugin uses Obsidian's vault API; iCloud syncs to iPhone (real desktop Obsidian tested since 0.1.0). **D5** Same vault; `data/` outside `wiki/` and `raw/`. **D6** Plugin config only in `.obsidian` (no `.obsidian.mobile`).
@@ -181,7 +181,7 @@
 ## 12. Architecture
 ```
 iPhone / Mac Obsidian ─ plugin view (iframe, single-file app build) ─┐
-Claude Code / Hazel ─ MCP server (mcp-server/, shared src/tools) ────├─▶ hazel/data/whatchadoin/routine.json (git + iCloud)
+Claude Code / Hazel ─ MCP server (mcp-server/, shared src/tools) ────├─▶ hazel/whatchadoin/data/routine.json (git + iCloud)
 Standalone dev app ─ Vite /api/state bridge (same-origin only) ──────┘
 ```
 - Host contract (`src/services/storageManager.ts`): `window.__WHATCHADOIN_HOST__ = { read(), write(json), onChange?(cb) }`; no host → `/api/state`. Refresh: poll 3 s, focus, visibility, host events; guarded writes (D9, D70).
