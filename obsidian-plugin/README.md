@@ -16,7 +16,7 @@ Open it with the calendar-check ribbon icon or the command **Open whatchadoin**.
 
 | What | Where | Synced by | In git? |
 |---|---|---|---|
-| Your planner data | `data/whatchadoin/routine.json` (change it in plugin settings) | your vault sync (iCloud) | your choice |
+| Your planner data | `whatchadoin/data/routine.json` (older installs: `data/whatchadoin/routine.json`; change it in plugin settings → Folders) | your vault sync (iCloud) | your choice |
 | Plugin settings + AI keys | `.obsidian/plugins/whatchadoin/data.json` | your vault sync (iCloud) | keep it out (ignore `.obsidian/plugins/`) |
 
 **One source of truth, by design.** whatchadoin keeps what changes every day: goals and their status, amounts, dates, habits, counters, money. Your notes keep the why, the plan and the story. Nothing is copied between them; they are linked:

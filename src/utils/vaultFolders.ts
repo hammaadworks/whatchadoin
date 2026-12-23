@@ -59,3 +59,25 @@ export function legacyFolderPins(saved: Record<string, unknown> | null | undefin
     }
     return out;
 }
+
+/** The planner data file (D149): new installs keep it in `whatchadoin/data`; an install from before keeps `data/whatchadoin`. */
+export const DEFAULT_STATE_PATH = 'whatchadoin/data/routine.json';
+export const LEGACY_STATE_PATH = 'data/whatchadoin/routine.json';
+
+/** A vault-relative path to a .json file, never escaping the vault (one rule for plugin and MCP); null when unusable. */
+export function cleanStatePath(input: unknown): string | null {
+    const p = (typeof input === 'string' ? input : '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+/, '');
+    if (!p || !p.toLowerCase().endsWith('.json') || p.split('/').some((s) => s === '..' || s === '.')) return null;
+    return p;
+}
+
+/**
+ * Where the data file is for this install: the saved setting when it is a usable path, else the old default when that
+ * file exists (an install from before D149 keeps working, nothing moves under the user; an unusable hand-edited value
+ * falls back the same way in plugin and MCP), else the new default.
+ */
+export function resolveStatePath(saved: Record<string, unknown> | null | undefined, exists: (file: string) => boolean): string {
+    const v = cleanStatePath(saved?.statePath);
+    if (v) return v;
+    return exists(LEGACY_STATE_PATH) ? LEGACY_STATE_PATH : DEFAULT_STATE_PATH;
+}

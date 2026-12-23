@@ -8,7 +8,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
     process.stderr.write([
         'whatchadoin MCP server (stdio JSON-RPC)',
         'Usage: node --experimental-strip-types mcp-server/index.ts [--vault <vaultRoot> | --state <routine.json>] [--no-sync]',
-        '  --vault <root>   use <root>/data/whatchadoin/routine.json',
+        '  --vault <root>   use the plugin\'s data-file setting, else <root>/whatchadoin/data/routine.json (old installs: data/whatchadoin)',
         '  --state <file>   use this state file (wins over --vault)',
         '  --no-sync        never pull from / push to a GitHub Gist (also WHATCHADOIN_SYNC=off)',
         'Precedence: --state > --vault > WHATCHADOIN_STATE_PATH > <repo>/data/routine.json',

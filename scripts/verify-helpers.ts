@@ -75,6 +75,12 @@ ok('one weekday parser for app and MCP');
     assert.deepEqual(legacyFolderPins(null, none), {});
     assert.equal(legacyMonthPath('whatchadoin_journal', '2026-12-07'), 'whatchadoin_journal/Journal — December 2026.md');
     assert.equal(legacyMonthPath('../evil', '2026-12-07'), 'whatchadoin/journal/Journal — December 2026.md', 'unsafe folder cleaned');
+    const { resolveStatePath: rs } = await import('../src/utils/vaultFolders.ts');
+    assert.equal(rs(null, () => false), 'whatchadoin/data/routine.json');
+    assert.equal(rs({}, (f) => f === 'data/whatchadoin/routine.json'), 'data/whatchadoin/routine.json');
+    assert.equal(rs({ statePath: ' x/y.json ' }, () => true), 'x/y.json');
+    assert.equal(rs({ statePath: '../x.json' }, (f) => f === 'data/whatchadoin/routine.json'), 'data/whatchadoin/routine.json', 'unusable value falls back like the MCP');
+    assert.equal(rs({ statePath: 'wiki\\Planner.JSON' }, () => false), 'wiki/Planner.JSON', 'backslashes and any-case .json, same as the plugin');
     ok('folders: whatchadoin/ai|memo|journal defaults, old folders kept for existing installs, paths stay in the vault');
 }
 

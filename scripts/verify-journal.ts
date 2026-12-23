@@ -595,6 +595,23 @@ ok('D145: a note two rules name (a day note that is also the daily note) is read
     disk.plugin.loadData = async () => ({});
     await disk.plugin.loadSettings();
     assert.equal(disk.plugin.folder('memo'), 'whatchadoin_memo');
+    // D149: the data file. A new install: whatchadoin/data; an old install with the file at data/whatchadoin keeps it, written explicitly
+    assert.equal(fresh.plugin.statePath, 'whatchadoin/data/routine.json', 'new install keeps data in whatchadoin/data');
+    const oldData = await loadPlugin({}, {}, { 'data/whatchadoin/routine.json': '{}' });
+    let wrote: any = null;
+    oldData.plugin.loadData = async () => ({});
+    oldData.plugin.saveSettings = async () => { wrote = { ...oldData.plugin.settings }; };
+    await oldData.plugin.loadSettings();
+    assert.equal(oldData.plugin.statePath, 'data/whatchadoin/routine.json', 'old install keeps its data file');
+    assert.equal(wrote?.statePath, 'data/whatchadoin/routine.json', 'and the pin is saved for the MCP');
+    const custom = await loadPlugin({}, {}, { 'data/whatchadoin/routine.json': '{}' });
+    custom.plugin.loadData = async () => ({ statePath: 'wiki/planner.json' });
+    await custom.plugin.loadSettings();
+    assert.equal(custom.plugin.statePath, 'wiki/planner.json', 'a set data path is never overridden');
+    const bad = await loadPlugin({}, {}, { 'data/whatchadoin/routine.json': '{}' });
+    bad.plugin.loadData = async () => ({ statePath: '../x.json' });
+    await bad.plugin.loadSettings();
+    assert.equal(bad.plugin.statePath, 'data/whatchadoin/routine.json', 'an unusable hand-edited path falls back to the existing old file, like the MCP');
 }
 ok('D146 first load: an absent folder setting keeps the old folder when it exists (indexed or on disk) and is written; new installs get whatchadoin/ai|memo|journal');
 { // new defaults are nested folders: memos and AI captures make every missing folder

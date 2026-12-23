@@ -4,7 +4,7 @@ import { appendEntry } from '../src/utils/journal';
 import { CONFIG_FILES, JOURNAL_HEADING, appendToJournalSection, dailyNotePath, fillDailyTemplate, holdsJournal, readDailyNotes, type DailyNotesSettings, type ObsidianConfigFiles } from '../src/utils/dailyNotes';
 import { localDate } from '../src/utils/momentFormat';
 import { DEFAULT_DAY_FORMAT, DEFAULT_MONTH_FORMAT, JOURNAL_GOES_TO_LABEL, checkNameFormat, destinationNotice, journalDestinationKey, journalGoesToOf, journalNotesConfig, journalWritePath, legacyDestinationKey, journalFolders, readJournalNotes, safePastFolders, sharedTokensOnly, withPastFormat, type JournalGoesTo, type JournalNotesConfig, type JournalRead, type NoteKind } from '../src/utils/journalNotes';
-import { FOLDER_KINDS, FOLDER_SETTING, LEGACY_VAULT_FOLDERS, VAULT_FOLDERS, cleanVaultFolder, legacyFolderPins, type VaultFolderKind } from '../src/utils/vaultFolders';
+import { DEFAULT_STATE_PATH, FOLDER_KINDS, FOLDER_SETTING, LEGACY_STATE_PATH, LEGACY_VAULT_FOLDERS, VAULT_FOLDERS, cleanVaultFolder, legacyFolderPins, resolveStatePath, type VaultFolderKind } from '../src/utils/vaultFolders';
 import { todayYmd } from '../src/utils/localDate';
 import { stateJsonProblem } from '../src/utils/stateShape';
 import { NoteWriteEngine, cleanVaultPath, foldPath, isInside, type AgentMode, type VaultIO } from './agentVault';
@@ -14,7 +14,6 @@ import { inJournal } from '../src/utils/vaultPath';
 declare const __WCD_APP_HTML__: string;
 
 const VIEW_TYPE = 'whatchadoin-view';
-const DEFAULT_STATE_PATH = 'data/whatchadoin/routine.json';
 const POLL_MS = 5_000;
 const CONFLICT_RE = /^routine [^/]*\.json$|conflict/i;
 
@@ -217,7 +216,11 @@ export default class WhatchadoinPlugin extends Plugin {
             const legacy = LEGACY_VAULT_FOLDERS[kind];
             if (this.app.vault.getAbstractFileByPath(legacy) instanceof TFolder || await this.app.vault.adapter.exists(legacy).catch(() => false)) present.add(legacy);
         }
-        const pins = legacyFolderPins(saved as Record<string, unknown> | null, (f) => present.has(f));
+        const pins: Record<string, string> = legacyFolderPins(saved as Record<string, unknown> | null, (f) => present.has(f));
+        // D149: an install from before keeps its data file at the old default (written explicitly, so the MCP agrees).
+        const legacyData = this.app.vault.getAbstractFileByPath(LEGACY_STATE_PATH) instanceof TFile || await this.app.vault.adapter.exists(LEGACY_STATE_PATH).catch(() => false);
+        const statePath = resolveStatePath(saved as Record<string, unknown> | null, (f) => f === LEGACY_STATE_PATH && legacyData);
+        if (statePath !== saved?.statePath) pins.statePath = statePath; // absent, empty or unusable: write the resolved path, so the MCP agrees
         this.settings = { ...DEFAULT_SETTINGS, ...saved, ...pins };
         const locale = moment.locale();
         const configDir = this.app.vault.configDir;
@@ -624,7 +627,8 @@ export default class WhatchadoinPlugin extends Plugin {
             const dir = parts.slice(0, i).join('/');
             const node = this.app.vault.getAbstractFileByPath(dir);
             if (node instanceof TFile) throw new Error(`"${dir}" is a note, not a folder.`);
-            if (!node) await this.app.vault.createFolder(dir);
+            // on disk but not indexed yet (fresh iCloud delivery): it exists, creating it would throw
+            if (!node && !(await this.app.vault.adapter.exists(dir).catch(() => false))) await this.app.vault.createFolder(dir);
         }
     }
 
@@ -1074,7 +1078,7 @@ export default class WhatchadoinPlugin extends Plugin {
             return;
         }
         const dir = parentDir(path);
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+        if (dir) await this.ensureFolders(path); // nested default (whatchadoin/data); safe when the folder is on disk but not indexed
         await this.app.vault.create(path, json);
     }
 
@@ -1320,6 +1324,8 @@ class WhatchadoinSettingTab extends PluginSettingTab {
         const { containerEl } = this;
         containerEl.empty();
 
+        // ---- Where whatchadoin keeps things (D146, D149): the data file and three folders, each a path inside the vault ----
+        new Setting(containerEl).setName('Folders').setHeading();
         new Setting(containerEl)
             .setName('Planner data file')
             .setDesc(`Where your planner data lives (vault-relative .json path), e.g. inside your knowledge base: wiki/whatchadoin/routine.json. Changing it moves the file safely (copy, verify, then remove the old one). Default: ${DEFAULT_STATE_PATH}. The MCP server started with --vault follows this setting.`)
@@ -1345,8 +1351,6 @@ class WhatchadoinSettingTab extends PluginSettingTab {
                     })
             );
 
-        // ---- Folders (D146): whatchadoin's three folders together, each a path inside the vault ----
-        new Setting(containerEl).setName('Folders').setHeading();
         const folderSetting = (kind: VaultFolderKind, name: string, desc: string) => {
             const row = new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
                 t.setPlaceholder(VAULT_FOLDERS[kind]).setValue(this.plugin.folder(kind)).then((t) => {

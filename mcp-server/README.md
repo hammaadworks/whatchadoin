@@ -26,7 +26,7 @@ The server finds `routine.json` in this order (first match wins):
 | Option | Meaning |
 |---|---|
 | `--state <file>` | use exactly this file |
-| `--vault <vaultRoot>` | use the Obsidian plugin's *Planner data file* setting (`.obsidian/plugins/whatchadoin/data.json` → `statePath`), else `<vaultRoot>/data/whatchadoin/routine.json`: app and agents always share one file |
+| `--vault <vaultRoot>` | use the Obsidian plugin's *Planner data file* setting (`.obsidian/plugins/whatchadoin/data.json` → `statePath`), else `<vaultRoot>/whatchadoin/data/routine.json` (an older install with `data/whatchadoin/routine.json` keeps it): app and agents always share one file |
 | `WHATCHADOIN_STATE_PATH=<file>` | environment variable |
 | default | `<this repo>/data/routine.json` |
 

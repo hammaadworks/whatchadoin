@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { stateProblem } from '../src/utils/stateShape.ts';
 import { createDefaultState, loadState } from '../src/utils/loadState.ts';
 import { storedState } from '../src/utils/templateBlocks.ts';
-import { resolveVaultFolder, type VaultFolderKind } from '../src/utils/vaultFolders.ts';
+import { resolveStatePath as resolveVaultStatePath, resolveVaultFolder, type VaultFolderKind } from '../src/utils/vaultFolders.ts';
 import type {
     WhatchadoinState,
     Routine,
@@ -23,9 +23,6 @@ const __dirname = path.dirname(__filename);
 // Default anchors to <project_root>/data/routine.json
 export const PROJECT_ROOT = path.resolve(__dirname, '..');
 export const DEFAULT_STATE_PATH = path.resolve(PROJECT_ROOT, 'data/routine.json');
-/** Where the planner lives inside an Obsidian vault (used by `--vault <vaultRoot>`). */
-export const VAULT_STATE_RELATIVE = path.join('data', 'whatchadoin', 'routine.json');
-
 function expandHome(p: string): string {
     if (p === '~') return process.env.HOME || p;
     if (p.startsWith('~/')) return path.join(process.env.HOME || '~', p.slice(2));
@@ -64,9 +61,8 @@ export function vaultConfigDir(vaultRoot: string): string {
 /** The plugin's configured data path inside a vault, if it is a safe vault-relative .json path; else the default. */
 export function vaultStateRelative(vaultRoot: string): string {
     const cfg = pluginSettings(vaultRoot);
-    const p = typeof cfg?.statePath === 'string' ? cfg.statePath.trim().replace(/^\/+/, '') : '';
-    if (p.endsWith('.json') && !p.split('/').some((seg: string) => seg === '..' || seg === '.')) return p;
-    return VAULT_STATE_RELATIVE;
+    // D149: the saved setting (cleaned like the plugin), else the old default when that file exists, else whatchadoin/data/routine.json
+    return resolveVaultStatePath(cfg, (f) => fs.existsSync(path.join(vaultRoot, f)));
 }
 
 /** The vault root given with `--vault`, or null (design log section 38: the journal then lives in the vault). */
@@ -101,7 +97,7 @@ function readArg(argv: string[], flag: string): string | undefined {
 /**
  * Resolves the state file. Precedence: `--state <file>` > `--vault <vaultRoot>` > WHATCHADOIN_STATE_PATH > default.
  * `--vault <root>` follows the Obsidian plugin's "Planner data file" setting (`<root>/.obsidian/plugins/whatchadoin/data.json`
- * → statePath), so the app and every agent always share one file; without that setting it is `<root>/data/whatchadoin/routine.json`.
+ * → statePath), so the app and every agent always share one file; without a usable setting it is the old `<root>/data/whatchadoin/routine.json` when that file exists, else `<root>/whatchadoin/data/routine.json` (D149).
  */
 export function resolveStatePath(argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env): { path: string; source: 'arg:state' | 'arg:vault' | 'env' | 'default' } {
     const stateArg = readArg(argv, '--state');

@@ -424,22 +424,25 @@ ok('14 memos with --vault: read, create, dedupe, edit, rename, unlink on vault n
     await call('edit_goal', { goalId: g.id, noteLink: '' });
     assert.equal(disk().goals.life.find((x: any) => x.id === g.id).noteLink, undefined, 'empty noteLink unlinks');
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'wcd-vault-'));
-    assert.equal(vaultStateRelative(vault), path.join('data', 'whatchadoin', 'routine.json'), 'no plugin settings: default');
+    assert.equal(vaultStateRelative(vault), 'whatchadoin/data/routine.json', 'no plugin settings, new install: whatchadoin/data (D149)');
+    fs.mkdirSync(path.join(vault, 'data', 'whatchadoin'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'data', 'whatchadoin', 'routine.json'), '{}');
+    assert.equal(vaultStateRelative(vault), 'data/whatchadoin/routine.json', 'old install keeps data/whatchadoin (D149)');
     fs.mkdirSync(path.join(vault, '.obsidian', 'plugins', 'whatchadoin'), { recursive: true });
     const cfg = path.join(vault, '.obsidian', 'plugins', 'whatchadoin', 'data.json');
     fs.writeFileSync(cfg, JSON.stringify({ statePath: 'wiki/whatchadoin/routine.json' }));
     assert.equal(vaultStateRelative(vault), 'wiki/whatchadoin/routine.json', 'follows the plugin setting');
     assert.equal(resolveStatePath(['--vault', vault], {}).path, path.join(vault, 'wiki/whatchadoin/routine.json'));
     fs.writeFileSync(cfg, JSON.stringify({ statePath: '../escape.json' }));
-    assert.equal(vaultStateRelative(vault), path.join('data', 'whatchadoin', 'routine.json'), 'unsafe setting ignored');
+    assert.equal(vaultStateRelative(vault), 'data/whatchadoin/routine.json', 'unsafe setting ignored: falls back to the existing old file');
     fs.rmSync(vault, { recursive: true, force: true });
     ok('9 goal noteLink set/validated/unlinked; --vault follows the plugin data-path setting, unsafe paths ignored');
 }
 
 // ---- 8. state path, payload guard, key stripping ----
 assert.deepEqual(resolveStatePath(['--state', '/a/s.json', '--vault', '/v'], { WHATCHADOIN_STATE_PATH: '/e.json' }), { path: '/a/s.json', source: 'arg:state' });
-assert.deepEqual(resolveStatePath(['--vault', '/v'], { WHATCHADOIN_STATE_PATH: '/e.json' }), { path: '/v/data/whatchadoin/routine.json', source: 'arg:vault' });
-assert.deepEqual(resolveStatePath(['--vault=/v'], {}), { path: '/v/data/whatchadoin/routine.json', source: 'arg:vault' });
+assert.deepEqual(resolveStatePath(['--vault', '/v'], { WHATCHADOIN_STATE_PATH: '/e.json' }), { path: '/v/whatchadoin/data/routine.json', source: 'arg:vault' });
+assert.deepEqual(resolveStatePath(['--vault=/v'], {}), { path: '/v/whatchadoin/data/routine.json', source: 'arg:vault' });
 assert.deepEqual(resolveStatePath([], { WHATCHADOIN_STATE_PATH: '/e.json' }), { path: '/e.json', source: 'env' });
 assert.equal(resolveStatePath([], {}).source, 'default');
 assert.throws(() => resolveStatePath(['--state'], {}), /needs a path/);
