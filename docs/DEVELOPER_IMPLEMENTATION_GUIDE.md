@@ -60,7 +60,6 @@ export interface WhatchadoinState {
         currency: string;
         aiConfig: AIConfig;
     };
-    contentDispatch: any | null;
 }
 ```
 

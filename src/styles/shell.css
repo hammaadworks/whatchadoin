@@ -233,8 +233,7 @@ input, textarea {
     flex-shrink: 0;
 }
 
-.header-action,
-.header-controls .header-mic-btn {
+.header-action {
     display: inline-flex;
     align-items: center;
     gap: var(--s-2);
@@ -249,8 +248,7 @@ input, textarea {
     white-space: nowrap;
 }
 
-.header-action:hover,
-.header-controls .header-mic-btn:hover {
+.header-action:hover {
     background: var(--surface-2);
     color: var(--text-strong);
 }
@@ -273,11 +271,6 @@ input, textarea {
 .header-action-hint,
 .header-wallet-amount-compact {
     display: none;
-}
-
-.header-mic-wrap {
-    position: relative;
-    display: inline-flex;
 }
 
 .theme-switch {
@@ -414,18 +407,12 @@ input, textarea {
         animation: popIn var(--dur-med) var(--ease-out) both;
     }
 
-    .header-controls .header-action,
-    .header-controls .header-mic-btn {
+    .header-controls .header-action {
         width: 100%;
         min-height: var(--tap);
         justify-content: flex-start;
         gap: var(--s-3);
         font-size: var(--fs-md);
-    }
-
-    .header-mic-wrap {
-        display: flex;
-        width: 100%;
     }
 
     .header-action-value {
@@ -2244,17 +2231,11 @@ button > svg {
         animation: popIn var(--dur-med) var(--ease-out) both;
     }
 
-    .header-controls .header-action,
-    .header-controls .header-mic-btn {
+    .header-controls .header-action {
         width: 100%;
         min-height: var(--tap);
         justify-content: flex-start;
         gap: var(--s-3);
-    }
-
-    .header-controls .header-mic-wrap {
-        display: flex;
-        width: 100%;
     }
 
     .header-controls .header-action-value {

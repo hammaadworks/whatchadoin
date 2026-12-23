@@ -73,8 +73,6 @@ export default function Header({
         };
     }, [menuOpen]);
 
-    // follows the store: the tab, the assistant and the MCP (file) all change it
-
     const getLogoTooltip = () => {
         if (syncState.status === 'error') {
             return `Cloud Sync Error: ${syncState.lastError || 'Failed to sync'} (Click to fix in Settings)`;
@@ -234,7 +232,6 @@ export default function Header({
                 <div className="header-menu-primary">
                     {primaryActions()}
                 </div>
-
 
                 <button
                     type="button"

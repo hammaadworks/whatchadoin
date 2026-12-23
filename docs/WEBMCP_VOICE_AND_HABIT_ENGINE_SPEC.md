@@ -1,6 +1,6 @@
 # WebMCP Voice & Habit Backfill Engine Specification
 
-> **Status:** Approved Architecture Plan  
+> **Status:** Superseded (2026-12-22). The header mic is gone (D123); voice is Talk mode inside whatchadoin_ai (`docs/TALK_MODE.md`), and WebMCP loads only in browsers with a native `navigator.modelContext` (D124). Kept as history.  
 > **Target:** 100% WebMCP-Native (No proprietary/native AI backend dependencies)  
 > **Key Protocols:** Web Model Context Protocol (`modelContext`), Web Speech API (`SpeechRecognition`, `SpeechSynthesis`), Reactive Event Sync  
 

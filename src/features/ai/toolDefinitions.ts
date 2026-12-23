@@ -23,7 +23,7 @@ const BASE_DEFINITIONS: ToolDefinition[] = [
             parameters: {
                 type: "object",
                 properties: {
-                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "memo", "coins", "counters"], description: "Main center view: tasks, myday, calendar, memos, coins, counters, dispatch" },
+                    centerTab: { type: "string", enum: ["tasks", "myday", "calendar", "memo", "coins", "counters"], description: "Main center view: tasks, myday, calendar, memos, coins, counters" },
                     leftTab: { type: "string", enum: ["life", "money", "routine", "habits"], description: "Left sidebar view: life, money, routine, habits" }
                 }
             }
