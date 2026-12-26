@@ -1170,12 +1170,79 @@ input, textarea {
     z-index: 5;
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    min-height: 40px;
-    padding: 0 var(--s-4);
+    justify-content: space-between;
+    gap: var(--s-2);
+    min-height: 44px;
+    padding: 6px var(--s-3);
     border-bottom: 1px solid var(--hairline);
-    cursor: pointer;
     background: var(--bg);
+}
+
+.myday-day-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(46px, 1fr));
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.myday-day-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.myday-strip-day {
+    min-height: 36px;
+    padding: 4px 4px 7px;
+    border-radius: 8px;
+}
+
+.myday-strip-day .week-day-name {
+    font-size: 11px;
+    line-height: 1.1;
+}
+
+.myday-strip-day .week-day-tpl {
+    font-size: 9.5px;
+    line-height: 1.1;
+    padding: 0 2px;
+}
+
+.myday-strip-manage {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--panel-border);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.myday-strip-manage:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--panel-border));
+    color: var(--text-strong);
+}
+
+@container app (max-width: 560px) {
+    .myday-day-strip {
+        grid-template-columns: repeat(7, minmax(40px, 1fr));
+        gap: 3px;
+    }
+
+    .myday-strip-day .week-day-tpl {
+        display: none;
+    }
+
+    .myday-strip-day {
+        min-height: 34px;
+        padding: 4px 2px 7px;
+    }
 }
 
 .myday-maker-badge {

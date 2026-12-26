@@ -201,10 +201,10 @@
 .wai-settings .wai-secondary { align-self: flex-start; }
 
 /* Goals area header: the type tabs + "Rescan notes" (components/GoalsPane.tsx, RescanGoalsButton.tsx) */
-.goals-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--panel-border); min-width: 0; }
-.goals-head > :first-child { flex: 1; min-width: 0; }
+.goals-head { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--hairline, var(--panel-border)); min-width: 0; }
+.goals-head > .tabs { flex: 1; min-width: 0; margin-bottom: 0; border-bottom: 0; }
 .goals-rescan {
-    display: inline-grid; place-items: center; flex-shrink: 0; min-width: 40px; min-height: 40px; padding: 0; margin-right: 2px;
+    display: inline-grid; place-items: center; flex-shrink: 0; min-width: 36px; min-height: 36px; padding: 0; margin: 0;
     border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .goals-rescan:disabled { opacity: 0.6; cursor: default; }

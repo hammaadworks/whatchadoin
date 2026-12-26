@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, ChevronDown, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Copy, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import Dropdown from './Dropdown';
 import BaseModal from './BaseModal';
 import type { Template } from '../types/routine';
@@ -83,27 +83,42 @@ export default function MyDayMaker({
 
     return (
         <>
-            {/* Minimal Sticky Header */}
-            <div
-                className="myday-maker-sticky"
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsModalOpen(true); } }}
-                onClick={() => setIsModalOpen(true)}
-            >
-                <div className="myday-maker-badge">
-                    <div className="myday-maker-top-row">
-                        <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Template:</span>
-                        <span style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            {activeTemplate?.name || 'Select'}
-                            <ChevronDown size={14} />
-                        </span>
-                    </div>
-                    <div className="myday-maker-divider" />
-                    <span className="myday-maker-days" style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '500' }} title={`Weekly Schedule: ${activeDaysStr}`}>
-                        {activeDaysStr}
-                    </span>
+            {/* Minimal Sticky 7-Day Strip: tap any day to view its template; gear opens template management */}
+            <div className="myday-maker-sticky">
+                <div className="myday-day-strip" role="group" aria-label="Switch day template">
+                    {days.map(day => {
+                        const tplId = dayMapping[day];
+                        const isUnscheduled = !templates.some((t: Template) => t.id === tplId);
+                        const isToday = day === todayName;
+                        const tplName = isUnscheduled ? '—' : templateName(tplId);
+                        return (
+                            <button
+                                key={day}
+                                type="button"
+                                aria-pressed={day === shownDay}
+                                onClick={() => showDay(day)}
+                                className="week-day myday-strip-day"
+                                data-shown={day === shownDay ? 'true' : undefined}
+                                data-same={day !== shownDay && !isUnscheduled && tplId === activeTemplateId ? 'true' : undefined}
+                                data-unscheduled={isUnscheduled ? 'true' : undefined}
+                                title={`${day}${isToday ? ' (today)' : ''}: ${templateName(tplId)}`}
+                            >
+                                <span className="week-day-name">{day.substring(0, 3)}</span>
+                                <span className="week-day-tpl">{tplName}</span>
+                                {isToday && <span className="week-day-today" aria-label="today"/>}
+                            </button>
+                        );
+                    })}
                 </div>
+                <button
+                    type="button"
+                    className="myday-strip-manage icon-btn"
+                    onClick={() => setIsModalOpen(true)}
+                    aria-label="Manage templates and weekly schedule"
+                    title={`Templates & Weekly Schedule (${activeTemplate?.name || 'Select'} · ${activeDaysStr})`}
+                >
+                    <Settings2 size={16} aria-hidden="true" />
+                </button>
             </div>
 
             {/* Configuration Modal */}
